@@ -671,11 +671,15 @@ text_font_family = " "
     QCOMPARE(restored.size(), normal.boundedTo(available).expandedTo(restored.minimumSize()));
   }
 
-  void editorStylesResetBetweenCaptures() {
+  void editorRemembersToolDefaults() {
+    using Tool = EditorDocument::Tool;
     Registry registry;
     registry.advertiseWindows(true);
     registry.advertise(sourceProtocol);
     registry.advertise(imageProtocol);
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
     QVERIFY(writeConfig(R"(
 [editor]
@@ -684,40 +688,148 @@ text_font_family = "DejaVu Sans"
 text_font_weight = 650
 text_font_size = 36
 )"));
+    QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+    const QSize normal(770, 530);
+    state.setValue("width", normal.width());
+    state.setValue("height", normal.height());
+    state.setValue("maximized", false);
+    state.setValue("tools/ellipse/width", 257);
+    state.setValue("tools/text/size", "invalid");
+    state.setValue("tools/text/italic", "invalid");
+    state.setValue("tools/arrow/color", "invalid");
+    state.sync();
+    QCOMPARE(state.status(), QSettings::NoError);
+
+    QSettings launcherState(statePath("launcher.ini"), QSettings::IniFormat);
+    launcherState.setValue("target", "window");
+    launcherState.sync();
+
     QVERIFY(registry.connectInProcess());
-    Workflow workflow({});
-    workflow.start();
-    QTRY_COMPARE(workflow.target(), QString("window"));
-    workflow.setOpenEditor(true);
-    auto* document = qobject_cast<EditorDocument*>(workflow.document());
-    for (int capture = 0; capture < 2; ++capture) {
-      workflow.startCapture();
+    const auto confirmCapture = [](Workflow& workflow) {
       QTRY_COMPARE(workflow.page(), QString("picker"));
       workflow.selectWindow("second");
+      QCOMPARE(workflow.selectedWindow(), QString("second"));
       workflow.confirmWindow();
       QTRY_COMPARE(workflow.page(), QString("editor"));
-      QCOMPARE(document->tool(), EditorDocument::Select);
+    };
+    const auto verifyInitialView = [](EditorDocument* document) {
+      QCOMPARE(document->tool(), Tool::Select);
       auto* window = QGuiApplication::focusWindow();
       QVERIFY(window);
       auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
       QVERIFY(zoom);
       QCOMPARE(zoom->property("currentIndex").toInt(), 0);
-      QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 5)));
-      for (const auto tool : {EditorDocument::Pen, EditorDocument::Rectangle, EditorDocument::Ellipse,
-                              EditorDocument::Arrow, EditorDocument::Line}) {
-        document->setTool(tool);
-        QCOMPARE(document->properties().value("width").toInt(), 12);
-        document->setPropertyValue("width", 40);
+    };
+    const struct {
+      Tool tool;
+      const char* key;
+      QVariant value;
+    } edits[] = {
+        {Tool::Rectangle, "width", 40},
+        {Tool::Rectangle, "color", QColor("#b02020")},
+        {Tool::Rectangle, "radius", 0},
+        {Tool::Rectangle, "fill", QColor(Qt::transparent)},
+        {Tool::Ellipse, "fill", QColor("#40203040")},
+        {Tool::Line, "width", 9},
+        {Tool::Text, "color", QColor("#1010b0")},
+        {Tool::Text, "weight", 700},
+        {Tool::Number, "color", QColor("#10b010")},
+        {Tool::Number, "size", 32},
+        {Tool::Number, "square", true},
+        {Tool::Blur, "strength", 25},
+    };
+    const auto verifyDefaults = [&](EditorDocument* document) {
+      for (const auto& edit : edits) {
+        document->setTool(edit.tool);
+        QCOMPARE(document->properties().value(edit.key), edit.value);
       }
-      document->setTool(EditorDocument::Text);
-      QCOMPARE(document->properties().value("family").toString(), QString("DejaVu Sans"));
-      QCOMPARE(document->properties().value("weight").toInt(), 650);
+      document->setTool(Tool::Pen);
+      QCOMPARE(document->properties().value("width").toInt(), 13);
+      document->setTool(Tool::Ellipse);
+      QCOMPARE(document->properties().value("width").toInt(), 12);
+      document->setTool(Tool::Arrow);
+      QCOMPARE(document->properties().value("width").toInt(), 12);
+      QCOMPARE(document->properties().value("color").value<QColor>(), QColor("#8b6dff"));
+      document->setTool(Tool::Text);
       QCOMPARE(document->properties().value("size").toInt(), 36);
-      document->setPropertyValue("weight", 700);
-      document->setPropertyValue("size", 20);
+      QCOMPARE(document->properties().value("family").toString(), QString("DejaVu Sans"));
+      QCOMPARE(document->properties().value("italic"), QVariant(false));
+    };
+
+    {
+      Workflow workflow({});
+      workflow.start();
+      QTRY_COMPARE(workflow.target(), QString("window"));
+      workflow.setOpenEditor(true);
+      workflow.startCapture();
+      confirmCapture(workflow);
+      auto* document = qobject_cast<EditorDocument*>(workflow.document());
+      verifyInitialView(document);
+      auto* window = QGuiApplication::focusWindow();
+      QVERIFY(window);
+      QCOMPARE(window->size(), normal.boundedTo(window->screen()->availableGeometry().size()));
+      auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+      QVERIFY(zoom);
+      QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 5)));
+
+      document->setTool(Tool::Pen);
+      auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
+      QVERIFY(width && width->isVisible());
+      const auto increaseWidth = [&] {
+        auto* input = width->property("contentItem").value<QQuickItem*>();
+        QVERIFY(input);
+        input->forceActiveFocus();
+        QTRY_VERIFY(input->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Up);
+      };
+      increaseWidth();
+      QCOMPARE(document->properties().value("width").toInt(), 13);
+      QCOMPARE(state.value("tools/pen/width").toInt(), 13);
+
+      document->setTool(Tool::Rectangle);
+      document->setPropertyValue("fill", QColor(Qt::red));
+      for (const auto& edit : edits) {
+        document->setTool(edit.tool);
+        document->setPropertyValue(edit.key, edit.value);
+      }
+
+      document->setTool(Tool::Pen);
+      document->begin({0, 0}, 1);
+      document->finish({0, 0});
+      const auto original = document->render();
+      document->setTool(Tool::Select);
+      document->begin({0, 0}, 1);
+      document->finish({0, 0});
+      QCOMPARE(document->propertyTool(), Tool::Pen);
+      increaseWidth();
+      QCOMPARE(document->properties().value("width").toInt(), 14);
+      QCOMPARE(state.value("tools/pen/width").toInt(), 13);
+      document->undo();
+      QCOMPARE(document->render(), original);
+      document->begin({0, 0}, 1);
+      document->finish({0, 0});
+      QCOMPARE(document->propertyTool(), Tool::Pen);
+      QCOMPARE(document->properties().value("width").toInt(), 13);
+      QCOMPARE(state.value("tools/pen/width").toInt(), 13);
+      QCOMPARE(state.value("width").toInt(), normal.width());
+      QCOMPARE(state.value("height").toInt(), normal.height());
+      QCOMPARE(state.value("maximized"), QVariant(false));
+
       workflow.closeWindow();
       QCOMPARE(workflow.page(), QString("launcher"));
+      workflow.startCapture();
+      confirmCapture(workflow);
+      verifyInitialView(document);
+      verifyDefaults(document);
+      workflow.closeWindow();
     }
+
+    Workflow fresh({.target = CaptureTarget::Screen, .editor = true});
+    fresh.start();
+    QTRY_COMPARE(fresh.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(fresh.document());
+    verifyInitialView(document);
+    verifyDefaults(document);
   }
 
   void editorOutputLifecycle_data() {

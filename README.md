@@ -24,12 +24,12 @@ The app reads `$XDG_CONFIG_HOME/holonight-screenshot/config.toml` at startup. An
 | `[general]` | `close_on_region_cancel` | `true`. Canceling a launcher region capture exits the app. Set to `false` to return to the launcher. |
 | `[general]` | `close_after_copy` | `true`. Successful editor Copy and launcher quick capture exit. Set to `false` to keep the editor open or return to the launcher. |
 | `[general]` | `close_after_save` | `true`. Successful editor Save exits. Set to `false` to keep the editor open. |
-| `[editor]` | `stroke_width` | `3` image pixels (1–256). Applies to Pen, Rectangle, Ellipse, and Arrow. |
+| `[editor]` | `stroke_width` | `3` image pixels (1–256). Applies to Pen, Rectangle, Ellipse, Arrow, and Line. |
 | `[editor]` | `text_font_family` | The application's default font family. |
 | `[editor]` | `text_font_weight` | `400` (normal). Accepts Qt font weights 1–1000. The Bold control toggles between `700` and `400`. |
 | `[editor]` | `text_font_size` | `24` image pixels (1–256). |
 
-For example, this configuration keeps the editor open after an export and starts each capture with a wider stroke. Omitted keys use their defaults.
+For example, this configuration keeps the editor open after an export and sets a wider fallback stroke. Omitted keys use their built-in defaults.
 
 ```toml
 [general]
@@ -40,7 +40,17 @@ close_after_save = false
 stroke_width = 5
 ```
 
-Each capture starts at **Fit** with **Select** active. Annotation styles start with the configured defaults, and sidebar changes apply to the current capture. The editor restores its normal size and maximized state from `editor.ini`. Without a valid saved size, it requests 1600 × 900 logical pixels. The app fits the requested size to the available screen space where the 760 × 520 minimum allows. The compositor places the window. Both `editor.ini` and `launcher.ini` live under `$XDG_STATE_HOME/holonight-screenshot/` or `~/.local/state/holonight-screenshot/` when the variable is unset, empty or relative.
+Each capture starts at **Fit** with **Select** active. When no annotation is selected, sidebar changes are saved immediately in `editor.ini` and restored on later captures and launches, including with `--editor`. Missing or invalid saved values fall back individually to TOML or built-in defaults. Editing a selected annotation changes only that annotation and can be undone.
+
+The editor remembers these settings:
+
+- Pen, Rectangle, Ellipse, Arrow, and Line each remember their stroke color and width.
+- Rectangle and Ellipse also remember fill, including transparent fill. Rectangle remembers corner radius.
+- Text remembers color, size, bold, and italic.
+- Number remembers color, size, and badge shape.
+- Blur remembers strength.
+
+The editor restores its normal size and maximized state from `editor.ini`. Without a valid saved size, it requests 1600 × 900 logical pixels. The app fits the requested size to the available screen space where the 760 × 520 minimum allows. The compositor places the window. Both `editor.ini` and `launcher.ini` live under `$XDG_STATE_HOME/holonight-screenshot/` or `~/.local/state/holonight-screenshot/` when the variable is unset, empty or relative.
 
 ## Code quality
 

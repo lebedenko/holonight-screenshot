@@ -14,6 +14,7 @@
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMetaEnum>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickImageProvider>
@@ -41,6 +42,87 @@ void savePreference(const QString& key, const QVariant& value) {
   settings.sync();
   if (settings.status() != QSettings::NoError) {
     qWarning() << "Could not save launcher preference" << key << "to" << settings.fileName();
+  }
+}
+
+enum class SettingType { Color, Boolean, Integer };
+
+struct ToolSetting {
+  EditorDocument::Tool tool;
+  const char* key;
+  SettingType type;
+  int minimum = 1;
+  int maximum = 256;
+
+  QString path() const {
+    const auto name = QMetaEnum::fromType<EditorDocument::Tool>().valueToKey(tool);
+    return QStringLiteral("tools/%1/%2").arg(QString::fromLatin1(name).toLower(), QString::fromLatin1(key));
+  }
+
+  QVariant validated(const QVariant& value) const {
+    switch (type) {
+      case SettingType::Color: {
+        const auto color = value.value<QColor>();
+        return color.isValid() ? QVariant(color) : QVariant();
+      }
+      case SettingType::Boolean: {
+        const auto text = value.toString();
+        if (text == "true" || text == "false") {
+          return text == "true";
+        }
+        return {};
+      }
+      case SettingType::Integer: {
+        bool ok = false;
+        const int number = value.toString().toInt(&ok);
+        return ok && number >= minimum && number <= maximum ? QVariant(number) : QVariant();
+      }
+    }
+    return {};
+  }
+};
+
+using Tool = EditorDocument::Tool;
+constexpr ToolSetting toolSettings[] = {
+    {Tool::Pen, "color", SettingType::Color},       {Tool::Pen, "width", SettingType::Integer},
+    {Tool::Rectangle, "color", SettingType::Color}, {Tool::Rectangle, "width", SettingType::Integer},
+    {Tool::Rectangle, "fill", SettingType::Color},  {Tool::Rectangle, "radius", SettingType::Integer, 0},
+    {Tool::Ellipse, "color", SettingType::Color},   {Tool::Ellipse, "width", SettingType::Integer},
+    {Tool::Ellipse, "fill", SettingType::Color},    {Tool::Arrow, "color", SettingType::Color},
+    {Tool::Arrow, "width", SettingType::Integer},   {Tool::Line, "color", SettingType::Color},
+    {Tool::Line, "width", SettingType::Integer},    {Tool::Text, "color", SettingType::Color},
+    {Tool::Text, "size", SettingType::Integer},     {Tool::Text, "weight", SettingType::Integer, 1, 1000},
+    {Tool::Text, "italic", SettingType::Boolean},   {Tool::Number, "color", SettingType::Color},
+    {Tool::Number, "size", SettingType::Integer},   {Tool::Number, "square", SettingType::Boolean},
+    {Tool::Blur, "strength", SettingType::Integer},
+};
+
+EditorDocument::ToolDefaults loadToolDefaults() {
+  const QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+  EditorDocument::ToolDefaults defaults;
+  for (const auto& setting : toolSettings) {
+    const auto value = setting.validated(state.value(setting.path()));
+    if (value.isValid()) {
+      defaults[setting.tool].insert(QString::fromLatin1(setting.key), value);
+    }
+  }
+  return defaults;
+}
+
+void saveToolDefault(Tool tool, const QString& key, const QVariant& value) {
+  const auto* setting = std::ranges::find_if(toolSettings, [&](const ToolSetting& setting) {
+    return setting.tool == tool && key == QString::fromLatin1(setting.key);
+  });
+  if (setting == std::end(toolSettings)) {
+    return;
+  }
+
+  const auto path = setting->path();
+  QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+  state.setValue(path, value);
+  state.sync();
+  if (state.status() != QSettings::NoError) {
+    qWarning() << "Could not save editor tool setting" << path << "to" << state.fileName();
   }
 }
 
@@ -149,7 +231,9 @@ bool presetDelay(int delay) { return delay == 0 || delay == 3000 || delay == 500
 }  // namespace
 
 Workflow::Workflow(Options options)
-    : options_(std::move(options)), config_(loadConfig()), launcher_(!options_.target && !options_.list) {}
+    : options_(std::move(options)), config_(loadConfig()), launcher_(!options_.target && !options_.list) {
+  connect(&document_, &EditorDocument::toolDefaultChanged, this, saveToolDefault);
+}
 
 Workflow::~Workflow() = default;
 
@@ -417,7 +501,7 @@ void Workflow::captured(const CaptureFrame& frame) {
 void Workflow::handleResult(const QImage& image) {
   if (options_.editor) {
     releaseCapture();
-    document_.reset(image, config_.annotations);
+    document_.reset(image, config_.annotations, loadToolDefaults());
     if (loadUi()) {
       setPage(QStringLiteral("editor"));
     }

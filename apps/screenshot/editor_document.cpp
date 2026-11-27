@@ -154,7 +154,7 @@ void EditorDocument::Mark::paint(QImage& image) const {
   }
 }
 
-void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations) {
+void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, const ToolDefaults& saved) {
   original_ = std::move(image);
   state_ = {{}, original_.rect()};
   undo_.clear();
@@ -182,6 +182,9 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations) 
   defaults_[Text]["family"] = annotations.textFontFamily.isEmpty() ? QFont().family() : annotations.textFontFamily;
   defaults_[Text]["weight"] = annotations.textFontWeight;
   defaults_[Text]["size"] = annotations.textFontSize;
+  for (std::size_t tool = 0; tool < defaults_.size(); ++tool) {
+    defaults_[tool].insert(saved[tool]);
+  }
   notify();
 }
 
@@ -267,6 +270,7 @@ void EditorDocument::setPropertyValue(const QString& key, const QVariant& value)
     state_.marks[selected_].style.insert(key, normalized);
   } else {
     defaults_[tool_].insert(key, normalized);
+    emit toolDefaultChanged(tool_, key, normalized);
   }
   notify();
 }

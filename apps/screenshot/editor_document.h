@@ -8,6 +8,7 @@
 #include <QPolygonF>
 #include <QVariantMap>
 
+#include <array>
 #include <optional>
 
 namespace screenshot {
@@ -36,7 +37,9 @@ class EditorDocument final : public QObject {
   enum Tool { Select, Pen, Rectangle, Ellipse, Arrow, Text, Number, Blur, Line, ToolCount };
   Q_ENUM(Tool)
 
-  void reset(QImage image, const AnnotationDefaults& annotations = {});
+  using ToolDefaults = std::array<QVariantMap, ToolCount>;
+
+  void reset(QImage image, const AnnotationDefaults& annotations = {}, const ToolDefaults& saved = {});
   QImage render(bool canvas = false) const;
   int revision() const { return revision_; }
   int tool() const { return tool_; }
@@ -74,6 +77,7 @@ class EditorDocument final : public QObject {
 
  signals:
   void changed();
+  void toolDefaultChanged(Tool tool, const QString& key, const QVariant& value);
 
  private:
   struct Mark {
@@ -110,7 +114,7 @@ class EditorDocument final : public QObject {
   State state_;
   QList<State> undo_;
   QList<State> redo_;
-  QVariantMap defaults_[ToolCount];
+  ToolDefaults defaults_;
   std::optional<Gesture> gesture_;
   std::optional<QRectF> pendingCrop_;
   std::optional<Mark> textDraft_;
