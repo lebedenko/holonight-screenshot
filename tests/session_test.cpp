@@ -830,7 +830,9 @@ text_font_size = 36
     auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
     auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
     auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
-    QVERIFY(canvas && zoom);
+    auto* copyButton = window->findChild<QQuickItem*>("editor-copy");
+    auto* saveButton = window->findChild<QQuickItem*>("editor-save");
+    QVERIFY(canvas && zoom && copyButton && saveButton);
 
     QHash<QString, QQuickItem*> railButtons;
     QSet<QUrl> loadedIcons;
@@ -849,8 +851,8 @@ text_font_size = 36
         loadedIcons.insert(source);
       }
     }
-    const QStringList icons{"select", "pen",  "rectangle", "ellipse", "arrow",        "text", "number",
-                            "blur",   "crop", "minus",     "plus",    "window-close", "undo", "redo"};
+    const QStringList icons{"select", "pen",  "rectangle",    "ellipse", "arrow", "text", "number", "blur", "crop",
+                            "minus",  "plus", "window-close", "undo",    "redo",  "zoom", "copy",   "save"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));
@@ -894,7 +896,12 @@ text_font_size = 36
     fitImage(exactWidth);
     QTRY_COMPARE(canvas->width() / exactWidth, 0.5);
     QVERIFY(zoomIn->isEnabled() && zoomOut->isEnabled());
-    click(zoomIn);
+    zoom->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(zoomOut->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(zoomIn->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
     QCOMPARE(canvas->width() / exactWidth, 0.75);
     fitImage(exactWidth);
     click(zoomOut);
@@ -920,6 +927,11 @@ text_font_size = 36
     QTRY_COMPARE(crop->height(), 44);
     window->resize(window->minimumSize());
     QTRY_COMPARE(window->size(), QSize(760, 520));
+    QCOMPARE(zoomOut->width(), 44);
+    QCOMPARE(zoomIn->width(), 44);
+    QCOMPARE(zoomOut->height(), zoom->height());
+    QCOMPARE(zoomIn->height(), zoom->height());
+    QCOMPARE(zoomOut->mapToScene({zoomOut->width(), 0}), zoomIn->mapToScene({0, 0}));
     QList<QQuickItem*> buttons;
     for (const auto& [name, tool] : tools) {
       auto* button = railButtons.value(name);
@@ -1026,9 +1038,9 @@ text_font_size = 36
     QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
     QTRY_VERIFY(!document->editingText());
     QVERIFY(document->render() != rendered);
-    workflow.copy();
+    click(copyButton);
     QVERIFY(!QFileInfo::exists(destination));
-    workflow.save();
+    click(saveButton);
     const QImage saved(destination);
     const QImage clipboard(copied);
     QCOMPARE(saved.size(), QSize(140, 80));

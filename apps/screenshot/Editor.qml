@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.impl as Impl
 
 FocusScope {
     id: editor
@@ -17,6 +18,38 @@ FocusScope {
         display: AbstractButton.IconOnly
         icon.width: 20
         icon.height: 20
+    }
+
+    component ZoomButton: IconButton {
+        id: button
+
+        required property bool leftSegment
+        required property real cornerRadius
+        width: 44
+        height: parent.height
+        focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
+        icon.color: button.enabled ? editor.palette.buttonText : editor.palette.disabled.buttonText
+
+        background: Rectangle {
+            topLeftRadius: button.leftSegment ? button.cornerRadius : 0
+            bottomLeftRadius: topLeftRadius
+            topRightRadius: button.leftSegment ? 0 : button.cornerRadius
+            bottomRightRadius: topRightRadius
+            color: button.enabled && (button.down || button.hovered)
+                ? Qt.tint(editor.palette.button, Qt.alpha(editor.palette.highlight, button.down ? 0.24 : 0.12))
+                : editor.palette.button
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                visible: button.visualFocus
+                radius: 4
+                color: "transparent"
+                border.color: editor.palette.highlight
+                border.width: 2
+            }
+        }
     }
 
     focus: true
@@ -78,44 +111,87 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
 
-            ToolButton {
-                text: qsTr("Crop")
-                enabled: !editor.document.busy
-                onClicked: editor.document.startCrop()
+            Impl.IconImage {
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
+                source: "qrc:/screenshot/icons/zoom.svg"
+                color: zoomLabel.color
+            }
+            Label {
+                id: zoomLabel
+                text: qsTr("Zoom")
             }
             ComboBox {
+                id: zoom
                 objectName: "editor-zoom"
                 Accessible.name: qsTr("Zoom")
                 model: [qsTr("Fit")].concat(canvas.zoomLevels.map(level => qsTr("%1%").arg(level * 100)))
                 currentIndex: canvas.zoomIndex
                 onActivated: index => canvas.zoomIndex = index
             }
-            IconButton {
-                objectName: "editor-zoom-out"
-                icon.source: "qrc:/screenshot/icons/minus.svg"
-                Accessible.name: qsTr("Zoom out")
-                enabled: canvas.zoomOutIndex > 0
-                onClicked: if (enabled)
-                    canvas.zoomIndex = canvas.zoomOutIndex
-            }
-            IconButton {
-                objectName: "editor-zoom-in"
-                icon.source: "qrc:/screenshot/icons/plus.svg"
-                Accessible.name: qsTr("Zoom in")
-                enabled: canvas.zoomInIndex > 0
-                onClicked: if (enabled)
-                    canvas.zoomIndex = canvas.zoomInIndex
+            Item {
+                id: zoomButtons
+
+                readonly property real cornerRadius: 8
+                Layout.preferredWidth: segments.implicitWidth
+                Layout.preferredHeight: zoom.height
+
+                Row {
+                    id: segments
+                    anchors.fill: parent
+
+                    ZoomButton {
+                        objectName: "editor-zoom-out"
+                        leftSegment: true
+                        cornerRadius: zoomButtons.cornerRadius
+                        icon.source: "qrc:/screenshot/icons/minus.svg"
+                        Accessible.name: qsTr("Zoom out")
+                        enabled: canvas.zoomOutIndex > 0
+                        onClicked: if (enabled)
+                            canvas.zoomIndex = canvas.zoomOutIndex
+                    }
+                    ZoomButton {
+                        objectName: "editor-zoom-in"
+                        leftSegment: false
+                        cornerRadius: zoomButtons.cornerRadius
+                        icon.source: "qrc:/screenshot/icons/plus.svg"
+                        Accessible.name: qsTr("Zoom in")
+                        enabled: canvas.zoomInIndex > 0
+                        onClicked: if (enabled)
+                            canvas.zoomIndex = canvas.zoomInIndex
+                    }
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 1
+                    width: 1
+                    height: parent.height - 2
+                    color: editor.palette.mid
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: zoomButtons.cornerRadius
+                    color: "transparent"
+                    border.color: editor.palette.mid
+                }
             }
 
             Item { Layout.fillWidth: true }
 
             Button {
+                objectName: "editor-copy"
                 text: qsTr("Copy")
+                display: AbstractButton.TextBesideIcon
+                icon.source: "qrc:/screenshot/icons/copy.svg"
                 enabled: !editor.document.busy
                 onClicked: editor.workflow.copy()
             }
             Button {
+                objectName: "editor-save"
                 text: editor.workflow.fixedSavePath ? qsTr("Save") : qsTr("Save…")
+                display: AbstractButton.TextBesideIcon
+                icon.source: "qrc:/screenshot/icons/save.svg"
                 enabled: !editor.document.busy
                 onClicked: editor.workflow.save()
             }
