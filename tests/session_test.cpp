@@ -988,6 +988,25 @@ text_font_size = 36
     const auto rendered = document->render();
     QVERIFY(rendered.pixelColor(35, 20) != QColor(Qt::black));
     QVERIFY(rendered.pixelColor(105, 60) != QColor(Qt::black));
+
+    auto* strokeWidth = window->findChild<QQuickItem*>("editor-stroke-width");
+    QVERIFY(strokeWidth);
+    auto* widthInput = strokeWidth->property("contentItem").value<QQuickItem*>();
+    QVERIFY(widthInput);
+    click(widthInput);
+    QTRY_VERIFY(widthInput->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(document->render(), rendered);
+    QVERIFY(!document->canRedo());
+
+    zoom->forceActiveFocus();
+    QTRY_VERIFY(zoom->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(document->render().pixelColor(105, 60), QColor(Qt::black));
+    QVERIFY(document->canRedo());
+    click(redo);
+    QCOMPARE(document->render(), rendered);
+
     document->setTool(screenshot::EditorDocument::Text);
     auto* input = window->findChild<QQuickItem*>("annotation-text-input");
     QVERIFY(input);

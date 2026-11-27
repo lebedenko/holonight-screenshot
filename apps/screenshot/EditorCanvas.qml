@@ -1,0 +1,216 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Rectangle {
+    id: canvas
+
+    required property var document
+    required property bool showGuides
+    readonly property bool textInputFocused: draftInput.activeFocus
+    signal editorFocusRequested()
+
+    function commitText() {
+        document.commitText(draftInput.text);
+    }
+
+    readonly property var zoomLevels: [0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
+    property int zoomIndex: 0
+    readonly property real fitScale: Math.min(viewport.width / Math.max(1, document.view.width),
+        viewport.height / Math.max(1, document.view.height))
+    readonly property real scaleFactor: zoomIndex === 0 ? Math.max(0.001, fitScale) : zoomLevels[zoomIndex - 1]
+    readonly property int zoomInIndex: zoomLevels.findIndex(level => level > scaleFactor) + 1
+    readonly property int zoomOutIndex: zoomLevels.filter(level => level < scaleFactor).length
+
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    color: canvas.palette.base
+
+    Flickable {
+        id: viewport
+
+        objectName: "editor-viewport"
+        anchors.fill: parent
+        clip: true
+        contentWidth: Math.max(width, raster.width)
+        contentHeight: Math.max(height, raster.height)
+        interactive: false
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.horizontal: ScrollBar {}
+        ScrollBar.vertical: ScrollBar {}
+
+        Image {
+            id: raster
+            objectName: "editor-canvas"
+            x: Math.max(0, (viewport.width - width) / 2)
+            y: Math.max(0, (viewport.height - height) / 2)
+            width: canvas.document.view.width * canvas.scaleFactor
+            height: canvas.document.view.height * canvas.scaleFactor
+            source: "image://capture/" + canvas.document.revision
+            cache: false
+
+            readonly property rect outline: canvas.document.cropping ? canvas.document.pendingCrop
+                : canvas.document.selection
+
+            Rectangle {
+                id: outline
+                visible: raster.outline.width > 0 && raster.outline.height > 0
+                x: (raster.outline.x - canvas.document.view.x) * canvas.scaleFactor
+                y: (raster.outline.y - canvas.document.view.y) * canvas.scaleFactor
+                width: raster.outline.width * canvas.scaleFactor
+                height: raster.outline.height * canvas.scaleFactor
+                color: "transparent"
+                border.color: canvas.palette.highlight
+                border.width: 2
+
+                Repeater {
+                    model: canvas.document.cropping ? [0, 0.5, 1] : []
+                    Item {
+                        id: handleRow
+                        required property real modelData
+                        Repeater {
+                            model: [0, 0.5, 1]
+                            Rectangle {
+                                required property real modelData
+                                visible: modelData !== 0.5 || handleRow.modelData !== 0.5
+                                x: modelData * outline.width - width / 2
+                                y: handleRow.modelData * outline.height - height / 2
+                                width: 8
+                                height: 8
+                                color: canvas.palette.highlightedText
+                                border.color: canvas.palette.highlight
+                            }
+                        }
+                    }
+                }
+            }
+
+            Item {
+                id: grid
+                visible: canvas.showGuides
+                readonly property bool useCrop: canvas.document.cropping && outline.visible
+                x: useCrop ? outline.x : 0
+                y: useCrop ? outline.y : 0
+                width: useCrop ? outline.width : raster.width
+                height: useCrop ? outline.height : raster.height
+
+                Repeater {
+                    model: [1 / 3, 2 / 3]
+                    Item {
+                        id: third
+                        required property real modelData
+                        Rectangle {
+                            x: third.modelData * grid.width
+                            width: 1
+                            height: grid.height
+                            color: canvas.palette.highlightedText
+                            opacity: 0.6
+                        }
+                        Rectangle {
+                            y: third.modelData * grid.height
+                            width: grid.width
+                            height: 1
+                            color: canvas.palette.highlightedText
+                            opacity: 0.6
+                        }
+                    }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: canvas.document.tool === 0 && !canvas.document.cropping
+                    ? Qt.ArrowCursor : Qt.CrossCursor
+                function imagePoint(x: real, y: real): point {
+                    return Qt.point(canvas.document.view.x + x / canvas.scaleFactor,
+                        canvas.document.view.y + y / canvas.scaleFactor);
+                }
+                onPressed: mouse => {
+                    if (canvas.document.editingText) {
+                        canvas.commitText();
+                        mouse.accepted = false;
+                        return;
+                    }
+                    canvas.editorFocusRequested();
+                    canvas.document.begin(imagePoint(mouse.x, mouse.y), 6 / canvas.scaleFactor);
+                }
+                onPositionChanged: mouse => {
+                    if (pressed)
+                        canvas.document.move(imagePoint(mouse.x, mouse.y));
+                }
+                onReleased: mouse => canvas.document.finish(imagePoint(mouse.x, mouse.y))
+                onCanceled: canvas.document.cancelGesture()
+            }
+
+            Rectangle {
+                id: textBox
+                readonly property rect bounds: canvas.document.textBox
+                visible: bounds.width > 0 && bounds.height > 0
+                x: (bounds.x - canvas.document.view.x) * canvas.scaleFactor
+                y: (bounds.y - canvas.document.view.y) * canvas.scaleFactor
+                width: bounds.width
+                height: bounds.height
+                scale: canvas.scaleFactor
+                transformOrigin: Item.TopLeft
+                color: canvas.document.editingText ? canvas.palette.base : "transparent"
+                border.width: 1 / canvas.scaleFactor
+                border.color: canvas.palette.highlight
+
+                Flickable {
+                    id: textViewport
+                    anchors.fill: parent
+                    visible: canvas.document.editingText
+                    clip: true
+                    contentWidth: width
+                    contentHeight: Math.max(height, draftInput.contentHeight)
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    onVisibleChanged: {
+                        if (visible) {
+                            draftInput.text = canvas.document.draftText;
+                            draftInput.cursorPosition = draftInput.length;
+                            contentY = 0;
+                            draftInput.forceActiveFocus();
+                        } else if (draftInput.activeFocus) {
+                            canvas.editorFocusRequested();
+                        }
+                    }
+
+                    TextEdit {
+                        id: draftInput
+                        objectName: "annotation-text-input"
+                        width: textViewport.width
+                        height: textViewport.contentHeight
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        color: canvas.document.properties.color
+                        // This font is drawn in source pixels, then scaled with the canvas.
+                        font: canvas.document.annotationFont
+                        Accessible.name: qsTr("Annotation text")
+                        onCursorRectangleChanged: {
+                            const bottom = cursorRectangle.y + cursorRectangle.height;
+                            if (cursorRectangle.y < textViewport.contentY)
+                                textViewport.contentY = cursorRectangle.y;
+                            else if (bottom > textViewport.contentY + textViewport.height)
+                                textViewport.contentY = bottom - textViewport.height;
+                        }
+                    }
+                }
+            }
+        }
+
+        WheelHandler {
+            onWheel: event => {
+                const delta = event.pixelDelta.x || event.pixelDelta.y
+                    ? event.pixelDelta : Qt.point(event.angleDelta.x / 3, event.angleDelta.y / 3);
+                const horizontal = (event.modifiers & Qt.ShiftModifier) !== 0;
+                viewport.contentX = Math.max(0, Math.min(viewport.contentWidth - viewport.width,
+                    viewport.contentX - (horizontal ? delta.y : delta.x)));
+                viewport.contentY = Math.max(0, Math.min(viewport.contentHeight - viewport.height,
+                    viewport.contentY - (horizontal ? 0 : delta.y)));
+            }
+        }
+    }
+}

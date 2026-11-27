@@ -1,0 +1,159 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+ScrollView {
+    id: sidebar
+
+    required property var document
+    required property var tools
+    required property color panelColor
+    readonly property bool textInputFocused: widthControl.activeFocus
+        || radiusControl.activeFocus || sizeControl.activeFocus || strengthControl.activeFocus
+
+    component PropertyNumber: SpinBox {
+        required property string key
+        editable: true
+        from: 1
+        to: 256
+        value: sidebar.document.properties[key] ?? from
+        onValueModified: sidebar.document.setPropertyValue(key, value)
+    }
+
+    component PropertyColor: Button {
+        id: swatch
+        required property string key
+        readonly property color value: sidebar.document.properties[key] ?? "transparent"
+        text: value.a === 0 ? qsTr("None") : String(value)
+        onClicked: {
+            colorPicker.key = key;
+            colorPicker.selectedColor = value.a === 0 ? sidebar.document.properties.color : value;
+            colorPicker.open();
+        }
+        contentItem: Row {
+            spacing: 6
+            Rectangle {
+                width: 16
+                height: 16
+                radius: 3
+                color: swatch.value
+                border.color: swatch.palette.mid
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Label { text: swatch.text }
+        }
+    }
+
+    ColorDialog {
+        id: colorPicker
+        property string key
+        options: ColorDialog.ShowAlphaChannel
+        onAccepted: sidebar.document.setPropertyValue(key, selectedColor)
+    }
+
+    Layout.preferredWidth: 208
+    padding: 12
+    background: Rectangle {
+        color: sidebar.panelColor
+        radius: 6
+    }
+    Layout.fillHeight: true
+    contentWidth: availableWidth
+    clip: true
+
+    ColumnLayout {
+        width: sidebar.availableWidth
+        enabled: !sidebar.document.busy
+        readonly property int tool: sidebar.document.propertyTool
+        id: properties
+
+        RowLayout {
+            Label {
+                Layout.fillWidth: true
+                text: sidebar.tools[properties.tool] ?? ""
+                font.bold: true
+            }
+            ToolButton {
+                text: qsTr("Delete")
+                visible: sidebar.document.selection.width > 0
+                onClicked: sidebar.document.deleteSelection()
+            }
+        }
+        Label { text: qsTr("Fill"); visible: fillControl.visible }
+        RowLayout {
+            id: fillControl
+            visible: properties.tool === 2 || properties.tool === 3
+            PropertyColor { key: "fill"; Accessible.name: qsTr("Fill color") }
+            ToolButton {
+                text: qsTr("Clear")
+                onClicked: sidebar.document.setPropertyValue("fill", Qt.rgba(0, 0, 0, 0))
+            }
+        }
+        Label {
+            text: properties.tool <= 4 ? qsTr("Stroke") : qsTr("Color")
+            visible: ink.visible
+        }
+        PropertyColor {
+            id: ink
+            key: "color"
+            Accessible.name: qsTr("Annotation color")
+            visible: properties.tool > 0 && properties.tool < 7
+        }
+        Label { text: qsTr("Stroke width"); visible: widthControl.visible }
+        PropertyNumber {
+            id: widthControl
+            objectName: "editor-stroke-width"
+            key: "width"
+            Accessible.name: qsTr("Stroke width")
+            visible: properties.tool > 0 && properties.tool <= 4
+        }
+        Label { text: qsTr("Corner radius"); visible: radiusControl.visible }
+        PropertyNumber {
+            id: radiusControl
+            key: "radius"
+            from: 0
+            Accessible.name: qsTr("Corner radius")
+            visible: properties.tool === 2
+        }
+        Button {
+            text: qsTr("Edit text")
+            visible: properties.tool === 5 && sidebar.document.selection.width > 0
+            onClicked: sidebar.document.editSelectedText()
+        }
+        CheckBox {
+            text: qsTr("Bold")
+            visible: properties.tool === 5
+            checked: (sidebar.document.properties.weight ?? Font.Normal) >= Font.Bold
+            onToggled: sidebar.document.setPropertyValue("weight", checked ? Font.Bold : Font.Normal)
+        }
+        CheckBox {
+            text: qsTr("Italic")
+            visible: properties.tool === 5
+            checked: sidebar.document.properties.italic
+            onToggled: sidebar.document.setPropertyValue("italic", checked)
+        }
+        ComboBox {
+            visible: properties.tool === 6
+            Accessible.name: qsTr("Number badge style")
+            model: [qsTr("Circle"), qsTr("Rounded square")]
+            currentIndex: sidebar.document.properties.square ? 1 : 0
+            onActivated: index => sidebar.document.setPropertyValue("square", index === 1)
+        }
+        Label { text: qsTr("Size"); visible: sizeControl.visible }
+        PropertyNumber {
+            id: sizeControl
+            key: "size"
+            Accessible.name: qsTr("Size")
+            visible: properties.tool === 5 || properties.tool === 6
+        }
+        Label { text: qsTr("Blur strength"); visible: strengthControl.visible }
+        PropertyNumber {
+            id: strengthControl
+            key: "strength"
+            Accessible.name: qsTr("Blur strength")
+            visible: properties.tool === 7
+        }
+    }
+}

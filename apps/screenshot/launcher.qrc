@@ -2,6 +2,10 @@
   <qresource prefix="/screenshot">
     <file>Launcher.qml</file>
     <file>Editor.qml</file>
+    <file>EditorProperties.qml</file>
+    <file>EditorCanvas.qml</file>
+    <file>EditorToolRail.qml</file>
+    <file>WindowPicker.qml</file>
     <file>holonight-screenshot.svg</file>
     <file>icons/arrow.svg</file>
     <file>icons/blur.svg</file>
