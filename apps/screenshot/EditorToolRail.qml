@@ -23,8 +23,13 @@ Rectangle {
         icon.source: "qrc:/screenshot/icons/" + iconName + ".svg"
         icon.color: selected ? rail.palette.highlightedText : rail.palette.buttonText
         Accessible.name: text
-        ToolTip.text: text
-        ToolTip.visible: hovered
+        ToolTip {
+            objectName: "editor-rail-tooltip"
+            x: button.width + 4
+            y: (button.height - height) / 2
+            text: button.text
+            visible: button.hovered
+        }
 
         background: Rectangle {
             radius: 8
@@ -72,6 +77,7 @@ Rectangle {
                 { tool: 2, icon: "rectangle" },
                 { tool: 3, icon: "ellipse" },
                 { tool: 4, icon: "arrow" },
+                { tool: 8, icon: "line" },
                 { tool: 5, icon: "text" },
                 { tool: 6, icon: "number" },
                 { tool: 7, icon: "blur" },

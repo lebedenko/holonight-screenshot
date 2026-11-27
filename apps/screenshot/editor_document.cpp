@@ -51,6 +51,10 @@ QPainterPath EditorDocument::Mark::path() const {
     case Pen:
       shape.addPolygon(points);
       break;
+    case Line:
+      shape.moveTo(points.front());
+      shape.lineTo(points.back());
+      break;
     case Arrow: {
       const auto tip = points.back();
       const auto delta = tip - points.front();
@@ -85,7 +89,7 @@ QPainterPath EditorDocument::Mark::path() const {
 
 bool EditorDocument::Mark::hits(QPointF point, qreal tolerance) const {
   const auto shape = path();
-  if (tool != Pen && tool != Arrow && shape.contains(point)) {
+  if (tool != Pen && tool != Arrow && tool != Line && shape.contains(point)) {
     return true;
   }
   const auto width = style.value("width").toInt() / 2.0 + tolerance;
@@ -172,7 +176,7 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations) 
              {"square", false},
              {"strength", 12}};
   }
-  for (const auto tool : {Pen, Rectangle, Ellipse, Arrow}) {
+  for (const auto tool : {Pen, Rectangle, Ellipse, Arrow, Line}) {
     defaults_[tool]["width"] = annotations.strokeWidth;
   }
   defaults_[Text]["family"] = annotations.textFontFamily.isEmpty() ? QFont().family() : annotations.textFontFamily;
@@ -351,7 +355,7 @@ void EditorDocument::move(QPointF point) {
     if (mark.tool == Pen && point != mark.points.back()) {
       mark.points.append(point);
     } else if (mark.tool == Rectangle || mark.tool == Ellipse || mark.tool == Arrow || mark.tool == Blur ||
-               mark.tool == Text) {
+               mark.tool == Text || mark.tool == Line) {
       mark.points = QPolygonF{gesture_->start, point};
     }
   } else {
@@ -391,7 +395,7 @@ void EditorDocument::finish(QPointF point) {
       textDraft_->points = QPolygonF{box.topLeft(), box.bottomRight()};
     } else if ((mark.tool == Rectangle || mark.tool == Ellipse || mark.tool == Blur) && mark.bounds().isEmpty()) {
       state_.marks.removeLast();
-    } else if (mark.tool == Arrow && mark.points.front() == mark.points.back()) {
+    } else if ((mark.tool == Arrow || mark.tool == Line) && mark.points.front() == mark.points.back()) {
       state_.marks.removeLast();
     } else {
       remember(std::move(gesture_->before));

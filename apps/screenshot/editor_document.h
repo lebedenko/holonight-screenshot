@@ -32,7 +32,7 @@ class EditorDocument final : public QObject {
   Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
 
  public:
-  enum Tool { Select, Pen, Rectangle, Ellipse, Arrow, Text, Number, Blur, ToolCount };
+  enum Tool { Select, Pen, Rectangle, Ellipse, Arrow, Text, Number, Blur, Line, ToolCount };
   Q_ENUM(Tool)
 
   void reset(QImage image, const AnnotationDefaults& annotations = {});

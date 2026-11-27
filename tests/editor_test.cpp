@@ -49,6 +49,45 @@ class EditorTest final : public QObject {
     QCOMPARE(document.render().pixelColor(22, 20), QColor(Qt::green));
   }
 
+  void linePreviewSelectionAndHistory() {
+    QImage original(80, 60, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::black);
+    EditorDocument document;
+    document.reset(original);
+    document.setTool(EditorDocument::Line);
+    document.setPropertyValue("color", QColor(Qt::red));
+    document.setPropertyValue("width", 6);
+    document.begin({50, 20}, 1);
+    document.finish({50, 20});
+    QVERIFY(!document.canUndo());
+
+    document.begin({50, 20}, 1);
+    document.move({30, 35});
+    document.move({10, 20});
+    QCOMPARE(document.render(true).pixelColor(30, 20), QColor(Qt::red));
+    QCOMPARE(document.render(true).pixelColor(30, 35), QColor(Qt::black));
+    QCOMPARE(document.render(), original);
+    document.finish({10, 20});
+    const auto committed = document.render();
+    QCOMPARE(committed.pixelColor(30, 22), QColor(Qt::red));
+    QCOMPARE(committed.pixelColor(30, 28), QColor(Qt::black));
+    document.undo();
+    QCOMPARE(document.render(), original);
+    document.redo();
+    QCOMPARE(document.render(), committed);
+
+    document.setTool(EditorDocument::Select);
+    document.begin({30, 20}, 1);
+    document.finish({30, 30});
+    QCOMPARE(document.propertyTool(), EditorDocument::Line);
+    QVERIFY(!document.selection().isEmpty());
+    document.setPropertyValue("color", QColor(Qt::green));
+    QCOMPARE(document.render().pixelColor(30, 20), QColor(Qt::black));
+    QCOMPARE(document.render().pixelColor(30, 30), QColor(Qt::green));
+    document.deleteSelection();
+    QCOMPARE(document.render(), original);
+  }
+
   void cropBoundsAndRendering() {
     QImage original(50, 40, QImage::Format_RGB32);
     original.setColorSpace(QColorSpace::DisplayP3);

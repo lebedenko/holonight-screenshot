@@ -67,6 +67,7 @@ ScrollView {
         width: sidebar.availableWidth
         enabled: !sidebar.document.busy
         readonly property int tool: sidebar.document.propertyTool
+        readonly property bool hasStroke: (tool > 0 && tool <= 4) || tool === 8
         id: properties
 
         RowLayout {
@@ -92,14 +93,14 @@ ScrollView {
             }
         }
         Label {
-            text: properties.tool <= 4 ? qsTr("Stroke") : qsTr("Color")
+            text: properties.hasStroke ? qsTr("Stroke") : qsTr("Color")
             visible: ink.visible
         }
         PropertyColor {
             id: ink
             key: "color"
             Accessible.name: qsTr("Annotation color")
-            visible: properties.tool > 0 && properties.tool < 7
+            visible: properties.hasStroke || properties.tool === 5 || properties.tool === 6
         }
         Label { text: qsTr("Stroke width"); visible: widthControl.visible }
         PropertyNumber {
@@ -107,7 +108,7 @@ ScrollView {
             objectName: "editor-stroke-width"
             key: "width"
             Accessible.name: qsTr("Stroke width")
-            visible: properties.tool > 0 && properties.tool <= 4
+            visible: properties.hasStroke
         }
         Label { text: qsTr("Corner radius"); visible: radiusControl.visible }
         PropertyNumber {

@@ -10,7 +10,7 @@ FocusScope {
     required property var workflow
     readonly property var document: workflow.document
     readonly property var tools: [qsTr("Select"), qsTr("Pen"), qsTr("Rectangle"), qsTr("Ellipse"),
-        qsTr("Arrow"), qsTr("Text"), qsTr("Number"), qsTr("Blur")]
+        qsTr("Arrow"), qsTr("Text"), qsTr("Number"), qsTr("Blur"), qsTr("Line")]
     readonly property color panelColor: Qt.tint(palette.window, Qt.alpha(palette.buttonText, 0.045))
     readonly property bool textFocused: canvas.textInputFocused || propertiesPanel.textInputFocused
 

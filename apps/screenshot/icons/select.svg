@@ -11,6 +11,6 @@
  .ColorScheme-NegativeText { color:#ff718c; }
 </style>
   </defs>
-  <path class="ColorScheme-Text" d="M5 3L18.5 13L12 14.5L8.5 20Z"
-        fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="ColorScheme-Text" d="M5 3L19 14H12.5L16 20.5L13.5 22L10 15.5L5 20Z"
+        transform="translate(0.75 -0.75)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

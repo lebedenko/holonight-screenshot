@@ -703,8 +703,8 @@ text_font_size = 36
       QVERIFY(zoom);
       QCOMPARE(zoom->property("currentIndex").toInt(), 0);
       QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 5)));
-      for (const auto tool :
-           {EditorDocument::Pen, EditorDocument::Rectangle, EditorDocument::Ellipse, EditorDocument::Arrow}) {
+      for (const auto tool : {EditorDocument::Pen, EditorDocument::Rectangle, EditorDocument::Ellipse,
+                              EditorDocument::Arrow, EditorDocument::Line}) {
         document->setTool(tool);
         QCOMPARE(document->properties().value("width").toInt(), 12);
         document->setPropertyValue("width", 40);
@@ -963,8 +963,8 @@ text_font_size = 36
         loadedIcons.insert(source);
       }
     }
-    const QStringList icons{"select", "pen",  "rectangle",    "ellipse", "arrow", "text", "number", "blur", "crop",
-                            "minus",  "plus", "window-close", "undo",    "redo",  "zoom", "copy",   "save"};
+    const QStringList icons{"select", "pen",   "rectangle", "ellipse",      "arrow", "line", "text", "number", "blur",
+                            "crop",   "minus", "plus",      "window-close", "undo",  "redo", "zoom", "copy",   "save"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));
@@ -1024,10 +1024,9 @@ text_font_size = 36
 
     using Document = screenshot::EditorDocument;
     const QList<std::pair<QString, Document::Tool>> tools{
-        {"select", Document::Select},   {"rectangle", Document::Rectangle},
-        {"ellipse", Document::Ellipse}, {"arrow", Document::Arrow},
-        {"text", Document::Text},       {"number", Document::Number},
-        {"blur", Document::Blur},       {"pen", Document::Pen}};
+        {"select", Document::Select}, {"rectangle", Document::Rectangle}, {"ellipse", Document::Ellipse},
+        {"arrow", Document::Arrow},   {"line", Document::Line},           {"text", Document::Text},
+        {"number", Document::Number}, {"blur", Document::Blur},           {"pen", Document::Pen}};
     auto* rail = window->findChild<QQuickItem*>("editor-tool-rail");
     auto* crop = railButtons.value("crop");
     auto* undo = railButtons.value("undo");
@@ -1052,6 +1051,17 @@ text_font_size = 36
       click(button);
       QCOMPARE(document->tool(), tool);
       QVERIFY(button->property("selected").toBool());
+      if (tool == Document::Line) {
+        auto* strokeWidth = window->findChild<QQuickItem*>("editor-stroke-width");
+        QVERIFY(strokeWidth && strokeWidth->isVisible());
+        auto* tooltip = button->findChild<QObject*>("editor-rail-tooltip");
+        QVERIFY(tooltip);
+        QTest::mouseMove(window, button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
+        QTRY_VERIFY(tooltip->property("opened").toBool());
+        QCOMPARE(tooltip->property("text").toString(), QString("Line"));
+        QVERIFY(tooltip->property("x").toReal() > button->width());
+        QCOMPARE(tooltip->property("y").toReal() + tooltip->property("height").toReal() / 2, button->height() / 2);
+      }
       click(button);
       QVERIFY(button->property("selected").toBool());
     }
