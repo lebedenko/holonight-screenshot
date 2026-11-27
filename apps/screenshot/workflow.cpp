@@ -49,20 +49,26 @@ void exitWithError(const QString& reason) {
   QCoreApplication::exit(1);
 }
 
-void notifyOutput(QObject* context, const QString& title, const QString& error) {
+void notifyOutput(QObject* context, const QString& title, const QString& error, std::function<void()> done = {}) {
   auto message = QDBusMessage::createMethodCall(
       QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"),
       QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
   message.setArguments({QStringLiteral("HoloNight Screenshot"), uint{0}, QStringLiteral("holonight-screenshot"), title,
                         error.toHtmlEscaped(), QStringList{}, QVariantMap{}, -1});
-  auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), context);
-  QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context, [](QDBusPendingCallWatcher* finished) {
-    const QDBusPendingReply<uint> reply = *finished;
-    if (reply.isError()) {
-      qWarning() << "Could not deliver screenshot notification:" << reply.error().message();
-    }
-    finished->deleteLater();
-  });
+  constexpr int cliNotificationTimeoutMs = 1000;
+  auto* watcher = new QDBusPendingCallWatcher(
+      QDBusConnection::sessionBus().asyncCall(message, done ? cliNotificationTimeoutMs : -1), context);
+  QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context,
+                   [done = std::move(done)](QDBusPendingCallWatcher* finished) {
+                     const QDBusPendingReply<uint> reply = *finished;
+                     if (reply.isError()) {
+                       qWarning() << "Could not deliver screenshot notification:" << reply.error().message();
+                     }
+                     finished->deleteLater();
+                     if (done) {
+                       done();
+                     }
+                   });
   // The Qt parent also destroys the watcher if the call is still pending at shutdown.
 }  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
 
@@ -430,6 +436,10 @@ void Workflow::handleResult(const QImage& image) {
       setPage(QStringLiteral("launcher"));
       return;
     }
+  }
+  if (!launcher_ && options_.path.isEmpty()) {
+    notifyOutput(this, tr("Copied to clipboard."), {}, [] { QCoreApplication::exit(0); });
+    return;
   }
   QCoreApplication::exit(0);
 }
