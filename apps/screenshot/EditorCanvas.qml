@@ -11,6 +11,16 @@ Rectangle {
     readonly property bool textInputFocused: draftInput.activeFocus
     signal editorFocusRequested()
 
+    function refreshShapePreview(event: KeyEvent, constrain: bool) {
+        if (event.key === Qt.Key_Control && pointerArea.pressed && document.drawingShape) {
+            document.move(pointerArea.lastImagePoint, constrain);
+            event.accepted = true;
+        }
+    }
+
+    Keys.onPressed: event => refreshShapePreview(event, true)
+    Keys.onReleased: event => refreshShapePreview(event, false)
+
     function commitText() {
         document.commitText(draftInput.text);
     }
@@ -131,6 +141,7 @@ Rectangle {
                 id: pointerArea
                 property bool panning: false
                 property point lastPanPoint
+                property point lastImagePoint
 
                 anchors.fill: parent
                 cursorShape: canvas.document.tool === 0 && !canvas.document.cropping
@@ -146,7 +157,8 @@ Rectangle {
                         return;
                     }
                     canvas.editorFocusRequested();
-                    canvas.document.begin(imagePoint(mouse.x, mouse.y), 6 / canvas.scaleFactor);
+                    lastImagePoint = imagePoint(mouse.x, mouse.y);
+                    canvas.document.begin(lastImagePoint, 6 / canvas.scaleFactor);
                     // A Select miss clears the selection and leaves no document gesture.
                     panning = canvas.document.tool === 0 && !canvas.document.busy;
                     if (panning)
@@ -158,12 +170,14 @@ Rectangle {
                         canvas.panBy(lastPanPoint.x - point.x, lastPanPoint.y - point.y);
                         lastPanPoint = point;
                     } else if (pressed) {
-                        canvas.document.move(imagePoint(mouse.x, mouse.y));
+                        lastImagePoint = imagePoint(mouse.x, mouse.y);
+                        canvas.document.move(lastImagePoint, (mouse.modifiers & Qt.ControlModifier) !== 0);
                     }
                 }
                 onReleased: mouse => {
                     if (!panning)
-                        canvas.document.finish(imagePoint(mouse.x, mouse.y));
+                        canvas.document.finish(imagePoint(mouse.x, mouse.y),
+                            (mouse.modifiers & Qt.ControlModifier) !== 0);
                     panning = false;
                 }
                 onCanceled: {

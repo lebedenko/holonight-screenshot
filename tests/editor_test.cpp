@@ -88,6 +88,80 @@ class EditorTest final : public QObject {
     QCOMPARE(document.render(), original);
   }
 
+  void shapeDragGeometry_data() {
+    QTest::addColumn<int>("tool");
+    QTest::addColumn<QPointF>("start");
+    QTest::addColumn<QPointF>("end");
+    QTest::addColumn<bool>("constrain");
+    QTest::addColumn<bool>("crop");
+    QTest::addColumn<QPointF>("expectedEnd");
+
+    for (const auto tool : {EditorDocument::Rectangle, EditorDocument::Ellipse}) {
+      const QByteArray prefix = tool == EditorDocument::Rectangle ? "rectangle-" : "ellipse-";
+      const auto row = [&](const char* name, QPointF start, QPointF end, bool constrain, bool crop,
+                           QPointF expectedEnd) {
+        QTest::newRow(prefix + name) << int(tool) << start << end << constrain << crop << expectedEnd;
+      };
+      row("ordinary", {20, 20}, {50, 30}, false, false, {50, 30});
+      row("reverse", {55, 45}, {40, 15}, true, false, {25, 15});
+      row("horizontal", {50, 20}, {30, 20}, true, false, {30, 40});
+      row("vertical", {20, 45}, {20, 30}, true, false, {35, 30});
+      row("bottom-edge", {20, 60}, {45, 60}, true, false, {45, 35});
+      row("right-edge", {80, 10}, {80, 35}, true, false, {55, 35});
+      row("image-bound", {55, 45}, {100, 50}, true, false, {70, 60});
+      row("crop-bound", {50, 35}, {100, 38}, true, true, {60, 45});
+      row("click", {20, 20}, {20, 20}, true, false, {20, 20});
+    }
+  }
+
+  void shapeDragGeometry() {
+    QFETCH(int, tool);
+    QFETCH(QPointF, start);
+    QFETCH(QPointF, end);
+    QFETCH(bool, constrain);
+    QFETCH(bool, crop);
+    QFETCH(QPointF, expectedEnd);
+
+    QImage original(80, 60, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::black);
+    EditorDocument document;
+    EditorDocument expected;
+    for (auto* editor : {&document, &expected}) {
+      editor->reset(original);
+      if (crop) {
+        editor->startCrop();
+        editor->begin({10, 10}, 1);
+        editor->finish({65, 45});
+        editor->applyCrop();
+      }
+      editor->setTool(tool);
+    }
+
+    const auto before = document.render();
+    expected.begin(start, 1);
+    expected.finish(expectedEnd);
+    const auto committed = expected.render();
+    document.begin(start, 1);
+    document.move(end, constrain);
+    QCOMPARE(document.render(true), committed);
+    QCOMPARE(document.render(), before);
+    document.finish(end, constrain);
+    QCOMPARE(document.render(), committed);
+
+    if (start == end) {
+      QCOMPARE(committed, before);
+      QVERIFY(!document.canUndo());
+    } else {
+      QVERIFY(committed != before);
+      QVERIFY(document.canUndo());
+      document.undo();
+      QCOMPARE(document.render(), before);
+      QVERIFY(document.canRedo());
+      document.redo();
+      QCOMPARE(document.render(), committed);
+    }
+  }
+
   void cropBoundsAndRendering() {
     QImage original(50, 40, QImage::Format_RGB32);
     original.setColorSpace(QColorSpace::DisplayP3);

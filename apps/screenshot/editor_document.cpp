@@ -322,12 +322,28 @@ void EditorDocument::begin(QPointF point, qreal tolerance) {
   notify();
 }
 
-void EditorDocument::move(QPointF point) {
+bool EditorDocument::drawingShape() const {
+  return gesture_ && gesture_->drawing && (tool_ == Rectangle || tool_ == Ellipse);
+}
+
+void EditorDocument::move(QPointF point, bool constrainShape) {
   if (!gesture_) {
     return;
   }
-  point = bounded(point);
-  const auto delta = point - gesture_->start;
+  const auto start = gesture_->start;
+  if (constrainShape && drawingShape()) {
+    const QRectF area(view());
+    const auto drag = point - start;
+    const bool left = drag.x() < 0 || (drag.x() == 0 && start.x() == area.right());
+    const bool up = drag.y() < 0 || (drag.y() == 0 && start.y() == area.bottom());
+    const auto width = left ? start.x() - area.left() : area.right() - start.x();
+    const auto height = up ? start.y() - area.top() : area.bottom() - start.y();
+    const auto side = std::min({std::max(std::abs(drag.x()), std::abs(drag.y())), width, height});
+    point = start + QPointF(left ? -side : side, up ? -side : side);
+  } else {
+    point = bounded(point);
+  }
+  const auto delta = point - start;
   if (cropping()) {
     auto rect = gesture_->originalCrop;
     if (gesture_->moveCrop) {
@@ -365,11 +381,11 @@ void EditorDocument::move(QPointF point) {
   notify();
 }
 
-void EditorDocument::finish(QPointF point) {
+void EditorDocument::finish(QPointF point, bool constrainShape) {
   if (!gesture_) {
     return;
   }
-  move(point);
+  move(point, constrainShape);
   if (cropping()) {
     if (pendingCrop().isEmpty()) {
       pendingCrop_ = gesture_->originalCrop;

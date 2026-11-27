@@ -27,6 +27,7 @@ class EditorDocument final : public QObject {
   Q_PROPERTY(bool editingText READ editingText NOTIFY changed)
   Q_PROPERTY(QRectF selection READ selection NOTIFY changed)
   Q_PROPERTY(bool cropping READ cropping NOTIFY changed)
+  Q_PROPERTY(bool drawingShape READ drawingShape NOTIFY changed)
   Q_PROPERTY(bool busy READ busy NOTIFY changed)
   Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
   Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
@@ -50,6 +51,7 @@ class EditorDocument final : public QObject {
   QString draftText() const;
   bool editingText() const { return textDraft_.has_value(); }
   bool cropping() const { return pendingCrop_.has_value(); }
+  bool drawingShape() const;
   bool busy() const { return gesture_.has_value() || cropping() || editingText(); }
   bool canUndo() const { return !busy() && !undo_.isEmpty(); }
   bool canRedo() const { return !busy() && !redo_.isEmpty(); }
@@ -57,8 +59,8 @@ class EditorDocument final : public QObject {
   void setTool(int tool);
   Q_INVOKABLE void setPropertyValue(const QString& key, const QVariant& value);
   Q_INVOKABLE void begin(QPointF point, qreal tolerance);
-  Q_INVOKABLE void move(QPointF point);
-  Q_INVOKABLE void finish(QPointF point);
+  Q_INVOKABLE void move(QPointF point, bool constrainShape = false);
+  Q_INVOKABLE void finish(QPointF point, bool constrainShape = false);
   Q_INVOKABLE void cancelGesture();
   Q_INVOKABLE void editSelectedText();
   Q_INVOKABLE void commitText(const QString& text);

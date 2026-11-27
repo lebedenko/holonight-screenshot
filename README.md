@@ -84,6 +84,8 @@ Screen and Region require `grim` and a layout helper. Hyprland uses `hyprctl`, w
 
 Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular blur. The properties panel edits the selection or the active tool’s defaults. Undo and redo cover drawing, moves, deletes, property changes, and cropping. The canvas opens at **Fit** and offers **100%** and zoom steps. Scroll when the image extends past the viewport.
 
+Hold Ctrl while dragging with **Rectangle** or **Ellipse** to draw a square or circle. Press or release Ctrl during the drag to update the preview. The shape you commit depends on whether Ctrl is held when you release the mouse button.
+
 With **Text**, click for a two-line box or drag to set its size. Type on the canvas, then choose **Apply** or press Ctrl+Enter. Esc cancels the draft. To change existing text, select its box and choose **Edit text**.
 
 In **Crop** mode, draw, move, or resize the crop and press Enter or **Apply** to commit. Press Esc or **Cancel** to discard the pending crop. **Show guides** toggles a thirds grid.

@@ -793,6 +793,63 @@ text_font_size = 36
     }
   }
 
+  void ctrlUpdatesShapePreviewAndMouseReleaseChoosesGeometry() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<screenshot::EditorDocument*>(workflow.document());
+    QVERIFY(document);
+
+    QImage fixture(160, 100, QImage::Format_ARGB32_Premultiplied);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
+    QVERIFY(canvas);
+    QTRY_VERIFY(canvas->width() > 100 && canvas->height() > 80);
+
+    document->setTool(screenshot::EditorDocument::Rectangle);
+    document->setPropertyValue("fill", QColor(Qt::green));
+    const auto start = canvas->mapToScene({canvas->width() / 8, canvas->height() / 8}).toPoint();
+    const auto end = canvas->mapToScene({canvas->width() * 3 / 8, canvas->height() / 4}).toPoint();
+    const QPoint squareInterior(document->view().width() / 4, document->view().height() * 3 / 8);
+    const auto original = document->render();
+    const auto originalPixel = original.pixelColor(squareInterior);
+
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(window, end);
+    const auto rectangle = document->render(true);
+    QVERIFY(rectangle != original);
+    QCOMPARE(rectangle.pixelColor(squareInterior), originalPixel);
+
+    QTest::keyPress(window, Qt::Key_Control);
+    const auto square = document->render(true);
+    QCOMPARE(square.pixelColor(squareInterior), QColor(Qt::green));
+    QTest::keyRelease(window, Qt::Key_Control);
+    QCOMPARE(document->render(true), rectangle);
+    QCOMPARE(document->render(), original);
+
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::ControlModifier, end);
+    QCOMPARE(document->render(), square);
+
+    document->undo();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(window, end);
+    QTest::keyPress(window, Qt::Key_Control);
+    QCOMPARE(document->render(true), square);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+    QTest::keyRelease(window, Qt::Key_Control);
+    QCOMPARE(document->render(), rectangle);
+  }
+
   void selectPansZoomedEditor() {
     Registry registry;
     registry.advertise(screenProtocol);
