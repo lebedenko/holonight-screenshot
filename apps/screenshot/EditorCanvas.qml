@@ -15,6 +15,11 @@ Rectangle {
         document.commitText(draftInput.text);
     }
 
+    function panBy(dx: real, dy: real) {
+        viewport.contentX = Math.max(0, Math.min(viewport.contentWidth - viewport.width, viewport.contentX + dx));
+        viewport.contentY = Math.max(0, Math.min(viewport.contentHeight - viewport.height, viewport.contentY + dy));
+    }
+
     readonly property var zoomLevels: [0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
     property int zoomIndex: 0
     readonly property real fitScale: Math.min(viewport.width / Math.max(1, document.view.width),
@@ -37,6 +42,10 @@ Rectangle {
         contentHeight: Math.max(height, raster.height)
         interactive: false
         boundsBehavior: Flickable.StopAtBounds
+        onContentWidthChanged: canvas.panBy(0, 0)
+        onContentHeightChanged: canvas.panBy(0, 0)
+        onWidthChanged: canvas.panBy(0, 0)
+        onHeightChanged: canvas.panBy(0, 0)
         ScrollBar.horizontal: ScrollBar {}
         ScrollBar.vertical: ScrollBar {}
 
@@ -119,6 +128,10 @@ Rectangle {
             }
 
             MouseArea {
+                id: pointerArea
+                property bool panning: false
+                property point lastPanPoint
+
                 anchors.fill: parent
                 cursorShape: canvas.document.tool === 0 && !canvas.document.cropping
                     ? Qt.ArrowCursor : Qt.CrossCursor
@@ -134,13 +147,30 @@ Rectangle {
                     }
                     canvas.editorFocusRequested();
                     canvas.document.begin(imagePoint(mouse.x, mouse.y), 6 / canvas.scaleFactor);
+                    // A Select miss clears the selection and leaves no document gesture.
+                    panning = canvas.document.tool === 0 && !canvas.document.busy;
+                    if (panning)
+                        lastPanPoint = mapToItem(viewport, mouse.x, mouse.y);
                 }
                 onPositionChanged: mouse => {
-                    if (pressed)
+                    if (panning) {
+                        const point = mapToItem(viewport, mouse.x, mouse.y);
+                        canvas.panBy(lastPanPoint.x - point.x, lastPanPoint.y - point.y);
+                        lastPanPoint = point;
+                    } else if (pressed) {
                         canvas.document.move(imagePoint(mouse.x, mouse.y));
+                    }
                 }
-                onReleased: mouse => canvas.document.finish(imagePoint(mouse.x, mouse.y))
-                onCanceled: canvas.document.cancelGesture()
+                onReleased: mouse => {
+                    if (!panning)
+                        canvas.document.finish(imagePoint(mouse.x, mouse.y));
+                    panning = false;
+                }
+                onCanceled: {
+                    if (!panning)
+                        canvas.document.cancelGesture();
+                    panning = false;
+                }
             }
 
             Rectangle {
@@ -206,10 +236,7 @@ Rectangle {
                 const delta = event.pixelDelta.x || event.pixelDelta.y
                     ? event.pixelDelta : Qt.point(event.angleDelta.x / 3, event.angleDelta.y / 3);
                 const horizontal = (event.modifiers & Qt.ShiftModifier) !== 0;
-                viewport.contentX = Math.max(0, Math.min(viewport.contentWidth - viewport.width,
-                    viewport.contentX - (horizontal ? delta.y : delta.x)));
-                viewport.contentY = Math.max(0, Math.min(viewport.contentHeight - viewport.height,
-                    viewport.contentY - (horizontal ? 0 : delta.y)));
+                canvas.panBy(-(horizontal ? delta.y : delta.x), horizontal ? 0 : -delta.y);
             }
         }
     }

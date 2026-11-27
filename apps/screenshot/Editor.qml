@@ -55,6 +55,36 @@ FocusScope {
     focus: true
     Component.onCompleted: forceActiveFocus()
 
+    Keys.priority: Keys.AfterItem
+    Keys.onPressed: event => {
+        if (editor.document.tool !== 0 || editor.document.busy || editor.textFocused
+                || zoom.popup.visible || (event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier)
+            return;
+
+        const step = 40;
+        switch (event.key) {
+        case Qt.Key_Left:
+        case Qt.Key_H:
+            canvas.panBy(-step, 0);
+            break;
+        case Qt.Key_Down:
+        case Qt.Key_J:
+            canvas.panBy(0, step);
+            break;
+        case Qt.Key_Up:
+        case Qt.Key_K:
+            canvas.panBy(0, -step);
+            break;
+        case Qt.Key_Right:
+        case Qt.Key_L:
+            canvas.panBy(step, 0);
+            break;
+        default:
+            return;
+        }
+        event.accepted = true;
+    }
+
     Shortcut {
         sequences: [StandardKey.Copy]
         enabled: !editor.document.busy && !editor.textFocused
@@ -217,7 +247,7 @@ FocusScope {
                 id: canvas
                 document: editor.document
                 showGuides: guides.checked
-                onEditorFocusRequested: editor.forceActiveFocus()
+                onEditorFocusRequested: canvas.forceActiveFocus()
             }
 
             EditorProperties {

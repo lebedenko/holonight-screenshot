@@ -793,6 +793,118 @@ text_font_size = 36
     }
   }
 
+  void selectPansZoomedEditor() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<screenshot::EditorDocument*>(workflow.document());
+    QVERIFY(document);
+
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
+    auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    QVERIFY(canvas && viewport && zoom);
+    QTRY_VERIFY(viewport->width() > 200 && viewport->height() > 200);
+
+    const auto offset = [&] {
+      return QPointF(viewport->property("contentX").toReal(), viewport->property("contentY").toReal());
+    };
+    const auto drag = [&](QPointF start, QPoint delta) {
+      const auto from = viewport->mapToScene(start).toPoint();
+      QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+      QTest::mouseMove(window, from + delta / 2);
+      QTest::mouseMove(window, from + delta);
+      QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, from + delta);
+    };
+    const auto key = [&](Qt::Key direction) { QTest::keyClick(window, direction); };
+
+    QImage fixture(qCeil(viewport->width()) + 400, qCeil(viewport->height()) + 300, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 5)));
+    QCOMPARE(canvas->width(), fixture.width());
+    drag({170, 170}, {-60, -80});
+    QCOMPARE(offset(), QPointF(60, 80));
+    drag({110, 90}, {20, 10});
+    QCOMPARE(offset(), QPointF(40, 70));
+
+    key(Qt::Key_Right);
+    key(Qt::Key_Down);
+    QCOMPARE(offset(), QPointF(80, 110));
+    key(Qt::Key_Left);
+    key(Qt::Key_Up);
+    QCOMPARE(offset(), QPointF(40, 70));
+    key(Qt::Key_L);
+    key(Qt::Key_J);
+    QCOMPARE(offset(), QPointF(80, 110));
+    key(Qt::Key_H);
+    key(Qt::Key_K);
+    QCOMPARE(offset(), QPointF(40, 70));
+    QVERIFY(!document->canUndo());
+    QVERIFY(!document->canRedo());
+    QCOMPARE(document->render(), fixture);
+
+    zoom->forceActiveFocus();
+    key(Qt::Key_Down);
+    QCOMPARE(zoom->property("currentIndex").toInt(), 6);
+    QCOMPARE(offset(), QPointF(40, 70));
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 5)));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, viewport->mapToScene({170, 170}).toPoint());
+
+    for (int i = 0; i < 20; ++i) {
+      key(Qt::Key_Right);
+      key(Qt::Key_J);
+    }
+    QCOMPARE(offset(), QPointF(canvas->width() - viewport->width(), canvas->height() - viewport->height()));
+    for (int i = 0; i < 20; ++i) {
+      key(Qt::Key_H);
+      key(Qt::Key_Up);
+    }
+    QCOMPARE(offset(), QPointF(0, 0));
+
+    document->setTool(screenshot::EditorDocument::Rectangle);
+    document->begin({70, 70}, 6);
+    document->finish({110, 110});
+    document->setTool(screenshot::EditorDocument::Select);
+    const auto marked = document->render();
+    QVERIFY(document->canUndo());
+    const auto markCenter = viewport->mapFromItem(canvas, {90, 90});
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, viewport->mapToScene(markCenter).toPoint());
+    const auto selected = document->selection();
+    QVERIFY(!selected.isEmpty());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, viewport->mapToScene({170, 170}).toPoint());
+    QVERIFY(document->selection().isEmpty());
+    drag(markCenter, {30, 20});
+    QCOMPARE(offset(), QPointF(0, 0));
+    QCOMPARE(document->selection(), selected.translated(30, 20));
+    QVERIFY(document->render() != marked);
+    document->undo();
+    QCOMPARE(document->render(), marked);
+    drag({180, 170}, {-40, -40});
+    QVERIFY(document->canUndo() && document->canRedo());
+    QCOMPARE(document->render(), marked);
+
+    QImage wide(fixture.width(), qFloor(viewport->height() / 2), QImage::Format_RGB32);
+    wide.fill(Qt::black);
+    document->reset(wide);
+    QCOMPARE(offset(), QPointF(40, 0));
+    QCOMPARE(canvas->y(), (viewport->height() - canvas->height()) / 2);
+    key(Qt::Key_Down);
+    key(Qt::Key_Right);
+    QCOMPARE(offset(), QPointF(80, 0));
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 0)));
+    QCOMPARE(offset(), QPointF(0, 0));
+    QCOMPARE(canvas->width(), viewport->width());
+  }
+
   void editorSavesOnlyOnRequest() {
     const auto themePaths = QIcon::themeSearchPaths();
     const auto fallbackPaths = QIcon::fallbackSearchPaths();
