@@ -958,23 +958,50 @@ text_font_size = 36
 
     auto* pen = railButtons.value("pen");
     QVERIFY(!undo->isEnabled() && !redo->isEnabled());
+    auto* footer = window->findChild<QQuickItem*>("editor-footer");
+    auto* applyCrop = footer ? footer->findChild<QQuickItem*>("editor-crop-apply") : nullptr;
+    QVERIFY(footer && applyCrop);
+    // Basic gives buttons and checkboxes the same minimum height at the default font size.
+    auto actionFont = applyCrop->property("font").value<QFont>();
+    actionFont.setPointSize(24);
+    QVERIFY(applyCrop->setProperty("font", actionFont));
+
+    QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+    window->requestUpdate();
+    QVERIFY(frames.wait());
+    const auto footerHeight = footer->height();
+    const auto viewportHeight = viewport->height();
+
     click(crop);
     QVERIFY(document->cropping());
     QVERIFY(crop->property("selected").toBool());
     QVERIFY(!pen->property("selected").toBool());
     QTRY_VERIFY(redo->mapToItem(rail, {0, redo->height()}).y() <= rail->height());
+    window->requestUpdate();
+    QVERIFY(frames.wait());
+    QCOMPARE(footer->height(), footerHeight);
+    QCOMPARE(viewport->height(), viewportHeight);
     QTest::keyClick(window, Qt::Key_Escape);
     QVERIFY(!document->cropping());
     QVERIFY(!crop->property("selected").toBool());
     QVERIFY(pen->property("selected").toBool());
 
+    window->requestUpdate();
+    QVERIFY(frames.wait());
+    QCOMPARE(footer->height(), footerHeight);
+    QCOMPARE(viewport->height(), viewportHeight);
+
     click(crop);
     document->begin({10, 10}, 1);
     document->finish({150, 90});
-    QTest::keyClick(window, Qt::Key_Return);
+    QTest::keyClick(window, Qt::Key_Enter);
     QVERIFY(!document->cropping());
     QVERIFY(!crop->property("selected").toBool());
     QVERIFY(pen->property("selected").toBool());
+    window->requestUpdate();
+    QVERIFY(frames.wait());
+    QCOMPARE(footer->height(), footerHeight);
+    QCOMPARE(viewport->height(), viewportHeight);
     QVERIFY(undo->isEnabled() && !redo->isEnabled());
     click(undo);
     QVERIFY(!undo->isEnabled() && redo->isEnabled());

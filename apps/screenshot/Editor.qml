@@ -229,29 +229,38 @@ FocusScope {
         }
 
         RowLayout {
+            objectName: "editor-footer"
+            Layout.minimumHeight: Math.max(applyCrop.implicitHeight, cancelCrop.implicitHeight,
+                applyText.implicitHeight, cancelText.implicitHeight, guides.implicitHeight)
+
             Label {
                 text: qsTr("%1 × %2 px").arg(editor.document.crop.width).arg(editor.document.crop.height)
             }
             Item { Layout.fillWidth: true }
             Label { text: editor.document.cropping ? qsTr("Crop mode") : qsTr("Annotation mode") }
             Button {
+                id: applyCrop
+                objectName: "editor-crop-apply"
                 visible: editor.document.cropping
                 text: qsTr("Apply")
                 highlighted: true
                 onClicked: editor.document.applyCrop()
             }
             Button {
+                id: cancelCrop
                 visible: editor.document.cropping
                 text: qsTr("Cancel")
                 onClicked: editor.document.cancelCrop()
             }
             Button {
+                id: applyText
                 visible: editor.document.editingText
                 text: qsTr("Apply")
                 highlighted: true
                 onClicked: canvas.commitText()
             }
             Button {
+                id: cancelText
                 visible: editor.document.editingText
                 text: qsTr("Cancel")
                 onClicked: editor.document.cancelText()
