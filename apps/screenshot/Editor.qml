@@ -57,18 +57,8 @@ FocusScope {
         opacity: enabled || selected ? 1 : 0.5
     }
 
-    function zoomStep(direction: int) {
-        let index = zoomIndex;
-        if (index === 0) {
-            let next = zoomLevels.findIndex(level => level >= scaleFactor);
-            if (next < 0)
-                next = zoomLevels.length;
-            index = next + (direction < 0 ? 1 : 0);
-            if (direction > 0 && zoomLevels[next] === scaleFactor)
-                index++;
-        }
-        zoomIndex = Math.max(1, Math.min(zoomLevels.length, index + direction));
-    }
+    readonly property int zoomInIndex: zoomLevels.findIndex(level => level > scaleFactor) + 1
+    readonly property int zoomOutIndex: zoomLevels.filter(level => level < scaleFactor).length
 
     focus: true
     Component.onCompleted: forceActiveFocus()
@@ -182,14 +172,20 @@ FocusScope {
                 onActivated: index => editor.zoomIndex = index
             }
             IconButton {
+                objectName: "editor-zoom-out"
                 icon.source: "qrc:/screenshot/icons/minus.svg"
                 Accessible.name: qsTr("Zoom out")
-                onClicked: editor.zoomStep(-1)
+                enabled: editor.zoomOutIndex > 0
+                onClicked: if (enabled)
+                    editor.zoomIndex = editor.zoomOutIndex
             }
             IconButton {
+                objectName: "editor-zoom-in"
                 icon.source: "qrc:/screenshot/icons/plus.svg"
                 Accessible.name: qsTr("Zoom in")
-                onClicked: editor.zoomStep(1)
+                enabled: editor.zoomInIndex > 0
+                onClicked: if (enabled)
+                    editor.zoomIndex = editor.zoomInIndex
             }
 
             Item { Layout.fillWidth: true }
@@ -326,6 +322,8 @@ FocusScope {
 
                 Flickable {
                     id: viewport
+
+                    objectName: "editor-viewport"
                     anchors.fill: parent
                     clip: true
                     contentWidth: Math.max(width, raster.width)

@@ -21,6 +21,8 @@ FrozenOutput {
     property size badgePixels
     property rect visibleCrop
     readonly property int cropGap: 8
+    // Keep the strip outside the inclusive 10-pixel resize hit area.
+    readonly property int actionClearance: 11
     readonly property Item actionBar: selectionOnly ? selectionActions : buttons
 
     function cropAlignedX(itemWidth: real): real {
@@ -75,13 +77,24 @@ FrozenOutput {
         readonly property real aboveCrop: preview.visibleCrop.y - height - preview.cropGap
         readonly property real preferredY: Math.max(0, Math.min(aboveCrop >= 0 ? aboveCrop : preview.visibleCrop.y + preview.cropGap,
             preview.height - height))
-        readonly property real aboveStrip: selectionActions.y - height - preview.cropGap
-        readonly property bool overlapsStrip: selectionActions.visible && !selectionActions.fitsBelow
-            && preferredY < selectionActions.y + selectionActions.height && preferredY + height > selectionActions.y
+        readonly property real aboveStrip: selectionActions.y - height
+        readonly property real belowStrip: selectionActions.y + selectionActions.height
+        readonly property bool overlapsStrip: selectionActions.visible
+            && x < selectionActions.x + selectionActions.width && x + width > selectionActions.x
+            && preferredY < belowStrip && preferredY + height > selectionActions.y
 
+        objectName: "region-dimensions"
         visible: preview.selectionOnly && preview.badgePixels.width > 0 && preview.badgePixels.height > 0
         x: preview.cropAlignedX(width)
-        y: overlapsStrip && aboveStrip >= 0 ? aboveStrip : preferredY
+        y: {
+            if (overlapsStrip) {
+                if (aboveStrip >= 0)
+                    return Math.max(0, aboveStrip - preview.cropGap);
+                if (belowStrip + height <= preview.height)
+                    return Math.min(preview.height - height, belowStrip + preview.cropGap);
+            }
+            return preferredY;
+        }
         width: Math.min(preview.width, dimensions.implicitWidth + 16)
         height: Math.min(preview.height, dimensions.implicitHeight + 8)
         radius: 6
@@ -106,10 +119,14 @@ FrozenOutput {
         id: selectionActions
 
         readonly property real cropBottom: preview.visibleCrop.y + preview.visibleCrop.height
-        readonly property bool fitsBelow: cropBottom + preview.cropGap + height <= preview.height
+        readonly property real belowCrop: cropBottom + preview.actionClearance
+        readonly property real aboveCrop: preview.visibleCrop.y - preview.actionClearance - height
+
+        objectName: "region-selection-actions"
 
         x: preview.cropAlignedX(width)
-        y: fitsBelow ? cropBottom + preview.cropGap : Math.max(0, cropBottom - height - preview.cropGap)
+        y: belowCrop + height <= preview.height ? belowCrop
+            : aboveCrop >= 0 ? aboveCrop : Math.max(0, cropBottom - height - preview.cropGap)
         width: selectionButtons.implicitWidth + 12
         height: selectionButtons.implicitHeight + 4
         visible: preview.selectionOnly && preview.hasCrop && preview.visibleCrop.width > 0

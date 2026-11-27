@@ -37,6 +37,11 @@ class FakeWorkflow final : public QObject {
   bool openEditor = false;
   int delay = -1;
   bool cursor = false;
+  int confirmations = 0;
+  int cancellations = 0;
+
+  Q_INVOKABLE void confirmWindow() { ++confirmations; }
+  Q_INVOKABLE void cancelPicker() { ++cancellations; }
 
   QVariantList modes() const {
     QVariantList result;
@@ -265,6 +270,54 @@ class LauncherTest final : public QObject {
     QTest::keyClick(window, static_cast<Qt::Key>(key));
     QCOMPARE(workflow.delay, 10000);
     QVERIFY(workflow.cursor);
+  }
+
+  void pickerKeyboard_data() {
+    QTest::addColumn<int>("key");
+    QTest::addColumn<QString>("focus");
+    QTest::addColumn<bool>("hasWindow");
+    for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) {
+      for (const auto* focus : {"list", "capture", "cancel", "empty"}) {
+        const bool hasWindow = QString(focus) != "empty";
+        const QByteArray tag = QByteArray::number(key) + '-' + focus;
+        QTest::newRow(tag.constData()) << int(key) << QString(hasWindow ? focus : "list") << hasWindow;
+      }
+    }
+  }
+
+  void pickerKeyboard() {
+    QFETCH(int, key);
+    QFETCH(QString, focus);
+    QFETCH(bool, hasWindow);
+    FakeWorkflow workflow;
+    if (hasWindow) {
+      workflow.selectedWindow = "one";
+      workflow.windows = {QVariantMap{{"id", "one"}, {"title", "Test window"}, {"appName", ""}}};
+    }
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/screenshot/Launcher.qml"));
+    std::unique_ptr<QObject> launcher(
+        component.createWithInitialProperties({{"workflow", QVariant::fromValue(&workflow)}}));
+    QVERIFY2(launcher, qPrintable(component.errorString()));
+    auto* window = qobject_cast<QQuickWindow*>(launcher.get());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    workflow.setPage("picker");
+    auto* list = findItem(window->contentItem(), "window-picker-list");
+    QVERIFY(list);
+    QTRY_VERIFY(list->hasActiveFocus());
+    auto* control = findItem(window->contentItem(), "window-picker-" + focus);
+    QVERIFY(control);
+    control->forceActiveFocus(Qt::TabFocusReason);
+    QVERIFY(control->hasActiveFocus());
+
+    QKeyEvent repeat(QEvent::KeyPress, key, Qt::NoModifier, {}, true);
+    QCoreApplication::sendEvent(window, &repeat);
+    QCOMPARE(workflow.confirmations, 0);
+    QCOMPARE(workflow.cancellations, 0);
+
+    QTest::keyClick(window, static_cast<Qt::Key>(key));
+    QCOMPARE(workflow.confirmations, hasWindow && focus != "cancel" ? 1 : 0);
+    QCOMPARE(workflow.cancellations, focus == "cancel" ? 1 : 0);
   }
 
   void editorCheckboxReplacesCustomDelayAndDirectSave() {

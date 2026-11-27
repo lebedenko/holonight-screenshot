@@ -23,6 +23,7 @@
 #include <QSocketNotifier>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QtMath>
 #include <QtTest>
 
 #include <signal.h>
@@ -859,6 +860,49 @@ text_font_size = 36
       QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                         button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
     };
+    auto* zoomIn = window->findChild<QQuickItem*>("editor-zoom-in");
+    auto* zoomOut = window->findChild<QQuickItem*>("editor-zoom-out");
+    auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
+    QVERIFY(zoomIn && zoomOut && viewport);
+    QTRY_VERIFY(viewport->width() > 4 && viewport->height() > 4);
+    const auto fitImage = [&](int width) {
+      QImage image(width, 1, QImage::Format_RGB32);
+      image.fill(Qt::black);
+      document->reset(image);
+      QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 0)));
+    };
+
+    fitImage(1);
+    QTRY_VERIFY(canvas->width() > 4);
+    QVERIFY(!zoomIn->isEnabled() && zoomOut->isEnabled());
+    click(zoomIn);
+    QCOMPARE(zoom->property("currentIndex").toInt(), 0);
+    click(zoomOut);
+    QCOMPARE(canvas->width(), 4);
+    QVERIFY(!zoomIn->isEnabled());
+
+    fitImage(qCeil(viewport->width()) * 9);
+    QTRY_VERIFY(canvas->width() / document->crop().width() < 0.125);
+    QVERIFY(zoomIn->isEnabled() && !zoomOut->isEnabled());
+    click(zoomOut);
+    QCOMPARE(zoom->property("currentIndex").toInt(), 0);
+    click(zoomIn);
+    QCOMPARE(canvas->width() / document->crop().width(), 0.125);
+    QVERIFY(!zoomOut->isEnabled());
+
+    const int exactWidth = qRound(viewport->width()) * 2;
+    fitImage(exactWidth);
+    QTRY_COMPARE(canvas->width() / exactWidth, 0.5);
+    QVERIFY(zoomIn->isEnabled() && zoomOut->isEnabled());
+    click(zoomIn);
+    QCOMPARE(canvas->width() / exactWidth, 0.75);
+    fitImage(exactWidth);
+    click(zoomOut);
+    QCOMPARE(canvas->width() / exactWidth, 0.25);
+
+    document->reset(fixture);
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 0)));
+
     using Document = screenshot::EditorDocument;
     const QList<std::pair<QString, Document::Tool>> tools{
         {"select", Document::Select},   {"rectangle", Document::Rectangle},

@@ -50,3 +50,10 @@ add_executable(editor-test editor_test.cpp)
 target_link_libraries(editor-test PRIVATE screenshot-editor Qt6::Test)
 add_test(NAME editor COMMAND editor-test)
 set_tests_properties(editor PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(region-preview-test region_preview_test.cpp ../src/capture/region-preview.qrc)
+set_target_properties(region-preview-test PROPERTIES AUTORCC ON)
+target_link_libraries(region-preview-test PRIVATE Qt6::QuickControls2 Qt6::Test)
+add_test(NAME region-preview COMMAND region-preview-test)
+set_tests_properties(region-preview PROPERTIES TIMEOUT 10
+  ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=;QT_QUICK_CONTROLS_STYLE=Basic")

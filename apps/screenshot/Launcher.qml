@@ -111,7 +111,12 @@ ApplicationWindow {
         sequences: ["Return", "Enter"]
         autoRepeat: false
         enabled: root.workflow.page === "picker"
-        onActivated: root.workflow.confirmWindow()
+        onActivated: {
+            if (pickerCancel.activeFocus)
+                root.workflow.cancelPicker();
+            else if (root.workflow.selectedWindow !== "")
+                root.workflow.confirmWindow();
+        }
     }
 
     ColumnLayout {
@@ -331,6 +336,8 @@ ApplicationWindow {
 
         ListView {
             id: picker
+
+            objectName: "window-picker-list"
             Layout.fillWidth: true
             Layout.fillHeight: true
 
@@ -400,11 +407,15 @@ ApplicationWindow {
             Layout.alignment: Qt.AlignRight
 
             Button {
+                id: pickerCancel
+
+                objectName: "window-picker-cancel"
                 text: qsTr("Cancel")
                 onClicked: root.workflow.cancelPicker()
             }
 
             Button {
+                objectName: "window-picker-capture"
                 text: qsTr("Capture")
                 highlighted: true
                 enabled: root.workflow.selectedWindow !== ""
