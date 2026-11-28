@@ -40,8 +40,16 @@ class FakeWorkflow final : public QObject {
   int confirmations = 0;
   int cancellations = 0;
 
-  Q_INVOKABLE void confirmWindow() { ++confirmations; }
-  Q_INVOKABLE void cancelPicker() { ++cancellations; }
+  Q_INVOKABLE void confirmWindow() {
+    ++confirmations;
+    setPage({});
+  }
+  Q_INVOKABLE void cancelPicker() {
+    ++cancellations;
+    setPage("launcher");
+  }
+
+  Q_INVOKABLE void closeWindow() { QMetaObject::invokeMethod(this, &FakeWorkflow::cancelPicker, Qt::QueuedConnection); }
 
   QVariantList modes() const {
     QVariantList result;
@@ -272,6 +280,57 @@ class LauncherTest final : public QObject {
     QVERIFY(workflow.cursor);
   }
 
+  void pickerGeometryAndCancellation() {
+    FakeWorkflow workflow;
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/screenshot/Launcher.qml")));
+    std::unique_ptr<QObject> launcher(
+        component.createWithInitialProperties({{"workflow", QVariant::fromValue(&workflow)}}));
+    QVERIFY2(launcher, qPrintable(component.errorString()));
+    auto* launcherWindow = qobject_cast<QQuickWindow*>(launcher.get());
+    auto* picker = launcher->findChild<QQuickWindow*>("window-picker");
+    QVERIFY(launcherWindow && picker);
+    QVERIFY(launcherWindow->isVisible());
+    QVERIFY(!picker->isVisible());
+    QVERIFY(!picker->transientParent());
+
+    for (const auto action : {QStringView(u"button"), QStringView(u"Escape"), QStringView(u"close")}) {
+      QSignalSpy frames(picker, &QQuickWindow::afterAnimating);
+      workflow.setPage("picker");
+      QVERIFY(!launcherWindow->isVisible());
+      QVERIFY(picker->isVisible());
+      QCOMPARE(picker->size(), QSize(460, 380));
+      QVERIFY(QTest::qWaitForWindowActive(picker));
+      picker->requestUpdate();
+      QTRY_VERIFY(!frames.isEmpty());
+
+      auto* list = findItem(picker->contentItem(), "window-picker-list");
+      auto* cancel = findItem(picker->contentItem(), "window-picker-cancel");
+      auto* capture = findItem(picker->contentItem(), "window-picker-capture");
+      QVERIFY(list && cancel && capture);
+      QVERIFY(list->hasActiveFocus());
+      QVERIFY(!capture->isEnabled());
+      const QRectF bounds(QPointF(), QSizeF(picker->size()));
+      for (auto* button : {cancel, capture}) {
+        const auto rect = button->mapRectToScene(button->boundingRect());
+        QVERIFY(button->isVisible() && !rect.isEmpty() && bounds.contains(rect));
+      }
+
+      picker->resize(510, 430);
+      if (action == u"button") {
+        QTest::mouseClick(picker, Qt::LeftButton, Qt::NoModifier,
+                          cancel->mapToScene(cancel->boundingRect().center()).toPoint());
+      } else if (action == u"Escape") {
+        QTest::keyClick(picker, Qt::Key_Escape);
+      } else {
+        picker->close();
+      }
+      QTRY_VERIFY(launcherWindow->isVisible());
+      QVERIFY(!picker->isVisible());
+    }
+    QCOMPARE(workflow.cancellations, 3);
+  }
+
   void pickerKeyboard_data() {
     QTest::addColumn<int>("key");
     QTest::addColumn<QString>("focus");
@@ -299,9 +358,9 @@ class LauncherTest final : public QObject {
     std::unique_ptr<QObject> launcher(
         component.createWithInitialProperties({{"workflow", QVariant::fromValue(&workflow)}}));
     QVERIFY2(launcher, qPrintable(component.errorString()));
-    auto* window = qobject_cast<QQuickWindow*>(launcher.get());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
     workflow.setPage("picker");
+    auto* window = launcher->findChild<QQuickWindow*>("window-picker");
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto* list = findItem(window->contentItem(), "window-picker-list");
     QVERIFY(list);
     QTRY_VERIFY(list->hasActiveFocus());
@@ -318,6 +377,7 @@ class LauncherTest final : public QObject {
     QTest::keyClick(window, static_cast<Qt::Key>(key));
     QCOMPARE(workflow.confirmations, hasWindow && focus != "cancel" ? 1 : 0);
     QCOMPARE(workflow.cancellations, focus == "cancel" ? 1 : 0);
+    QCOMPARE(window->isVisible(), !hasWindow);
   }
 
   void editorCheckboxReplacesCustomDelayAndDirectSave() {

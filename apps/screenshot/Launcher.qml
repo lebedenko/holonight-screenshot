@@ -25,16 +25,13 @@ ApplicationWindow {
         }
     }
 
-    title: root.workflow.page === "picker" ? qsTr("Choose a Window") : qsTr("HoloNight Screenshot")
-    visible: root.workflow.page === "launcher" || root.workflow.page === "picker"
+    title: qsTr("HoloNight Screenshot")
+    visible: root.workflow.page === "launcher"
     width: 460
-    height: root.workflow.page === "picker" ? 380 : Math.max(190, launcher.implicitHeight + 32)
+    height: Math.max(190, launcher.implicitHeight + 32)
     minimumWidth: 400
-    minimumHeight: root.workflow.page === "picker" ? 260 : launcher.implicitHeight + 32
-    onClosing: function (close) {
-        close.accepted = root.workflow.page !== "picker";
-        root.workflow.closeWindow();
-    }
+    minimumHeight: launcher.implicitHeight + 32
+    onClosing: root.workflow.closeWindow()
 
     component SegmentedBar: Rectangle {
         Layout.fillWidth: true
