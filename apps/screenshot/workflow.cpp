@@ -48,8 +48,8 @@ void savePreference(const QString& key, const QVariant& value) {
 enum class SettingType { Color, Boolean, Integer };
 
 struct ToolSetting {
-  EditorDocument::Tool tool;
   const char* key;
+  EditorDocument::Tool tool;
   SettingType type;
   int minimum = 1;
   int maximum = 256;
@@ -84,17 +84,17 @@ struct ToolSetting {
 
 using Tool = EditorDocument::Tool;
 constexpr ToolSetting toolSettings[] = {
-    {Tool::Pen, "color", SettingType::Color},       {Tool::Pen, "width", SettingType::Integer},
-    {Tool::Rectangle, "color", SettingType::Color}, {Tool::Rectangle, "width", SettingType::Integer},
-    {Tool::Rectangle, "fill", SettingType::Color},  {Tool::Rectangle, "radius", SettingType::Integer, 0},
-    {Tool::Ellipse, "color", SettingType::Color},   {Tool::Ellipse, "width", SettingType::Integer},
-    {Tool::Ellipse, "fill", SettingType::Color},    {Tool::Arrow, "color", SettingType::Color},
-    {Tool::Arrow, "width", SettingType::Integer},   {Tool::Line, "color", SettingType::Color},
-    {Tool::Line, "width", SettingType::Integer},    {Tool::Text, "color", SettingType::Color},
-    {Tool::Text, "size", SettingType::Integer},     {Tool::Text, "weight", SettingType::Integer, 1, 1000},
-    {Tool::Text, "italic", SettingType::Boolean},   {Tool::Number, "color", SettingType::Color},
-    {Tool::Number, "size", SettingType::Integer},   {Tool::Number, "square", SettingType::Boolean},
-    {Tool::Blur, "strength", SettingType::Integer}, {Tool::AnnotationBox, "color", SettingType::Color},
+    {"color", Tool::Pen, SettingType::Color},       {"width", Tool::Pen, SettingType::Integer},
+    {"color", Tool::Rectangle, SettingType::Color}, {"width", Tool::Rectangle, SettingType::Integer},
+    {"fill", Tool::Rectangle, SettingType::Color},  {"radius", Tool::Rectangle, SettingType::Integer, 0},
+    {"color", Tool::Ellipse, SettingType::Color},   {"width", Tool::Ellipse, SettingType::Integer},
+    {"fill", Tool::Ellipse, SettingType::Color},    {"color", Tool::Arrow, SettingType::Color},
+    {"width", Tool::Arrow, SettingType::Integer},   {"color", Tool::Line, SettingType::Color},
+    {"width", Tool::Line, SettingType::Integer},    {"color", Tool::Text, SettingType::Color},
+    {"size", Tool::Text, SettingType::Integer},     {"weight", Tool::Text, SettingType::Integer, 1, 1000},
+    {"italic", Tool::Text, SettingType::Boolean},   {"color", Tool::Number, SettingType::Color},
+    {"size", Tool::Number, SettingType::Integer},   {"square", Tool::Number, SettingType::Boolean},
+    {"strength", Tool::Blur, SettingType::Integer}, {"color", Tool::AnnotationBox, SettingType::Color},
 };
 
 EditorDocument::ToolDefaults loadToolDefaults() {
