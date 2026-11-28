@@ -55,24 +55,37 @@ The editor restores its normal size and maximized state from `editor.ini`. Witho
 ## Code quality
 
 Run `task check` for C and C++ formatting, REUSE metadata, Clang static
-analysis, QML lint, and the full development test suite. Install Python 3,
-Git, `clang-format`, `clang-tidy`, and `reuse` alongside the build tools.
-QML lint uses `qmllint` from the Qt SDK selected by CMake.
+analysis, QML lint, and the full development test suite, followed by Clazy,
+ASan/UBSan, Valgrind, and Cppcheck. Install Python 3, Git, `clang-format`,
+`clang-tidy`, `reuse`, `clazy-standalone`, `cppcheck` with its Qt library
+model, and `valgrind` alongside the build tools. QML lint uses `qmllint`
+from the Qt SDK selected by CMake. The sanitizer preset requires a compiler
+and runtimes that support both ASan and UBSan. Valgrind on glibc needs debug
+symbols that match the host's dynamic loader.
 
 | Task | What it does |
 | --- | --- |
 | `task format` | Format owned C and C++ files in place. |
 | `task format-check` | Check C and C++ formatting without editing files. |
 | `task tidy` | Build and analyze owned translation units in the selected preset. |
+| `task clazy` | Run the default Qt checks on owned translation units and treat warnings as errors. |
+| `task asan-ubsan` | Build separately and run all nine offscreen CTest entries with ASan and fatal UBSan. |
+| `task valgrind` | Run the uninstrumented dev capture, editor, region, and PNG output tests offscreen. Memcheck errors and definite or indirect leaks fail the task. |
+| `task cppcheck` | Analyze owned translation units with Qt modeling and warning, performance, and portability checks. Findings fail the task. |
 | `task qml-lint` | Lint the launcher, editor, and region overlay. |
 | `task license-check` | Validate REUSE metadata. |
 
-`tidy` and `qml-lint` default to `dev` and accept `PRESET=release`.
+`tidy`, `clazy`, `cppcheck`, and `qml-lint` default to `dev` and accept
+`PRESET=release`. For example, run `task clazy PRESET=release`.
+The static analyzers exclude generated Qt and Wayland translation units.
 Clang-tidy runs up to four translation units concurrently by default, limited
 by available CPUs. Set `TIDY_JOBS=2 task tidy` or `TIDY_JOBS=2 task check`
 to change the limit.
-The aggregate gate always uses `dev` to include tests. The session test
-requires local Unix socket access.
+The aggregate gate reuses its `dev` build for Clazy, Cppcheck, and Valgrind.
+Once the development tests pass, all four additional checks run independently.
+Findings and missing prerequisites fail the gate. The session test requires
+local Unix socket access in both test suites. Run the sanitizer suite in an
+environment that lets LeakSanitizer inspect its processes.
 
 ## Command line
 

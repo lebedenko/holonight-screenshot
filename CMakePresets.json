@@ -12,6 +12,16 @@
       }
     },
     {
+      "name": "asan-ubsan",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/asan-ubsan",
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
       "name": "release",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/release",
@@ -26,6 +36,10 @@
     {
       "name": "dev",
       "configurePreset": "dev"
+    },
+    {
+      "name": "asan-ubsan",
+      "configurePreset": "asan-ubsan"
     },
     {
       "name": "release",
@@ -45,6 +59,11 @@
       "environment": {
         "QT_QPA_PLATFORM": "offscreen"
       }
+    },
+    {
+      "name": "asan-ubsan",
+      "inherits": "dev",
+      "configurePreset": "asan-ubsan"
     }
   ]
 }

@@ -36,6 +36,52 @@ tasks:
     internal: true
     cmds:
       - python3 scripts/quality.py tidy --build "build/{{.PRESET}}"
+  clazy:
+    desc: Build and run Clazy for the selected preset
+    cmds:
+      - task: build
+      - task: clazy:analyze
+  clazy:analyze:
+    internal: true
+    cmds:
+      - python3 scripts/quality.py clazy --build "build/{{.PRESET}}"
+  cppcheck:
+    desc: Build and run Cppcheck for the selected preset
+    cmds:
+      - task: build
+      - task: cppcheck:analyze
+  cppcheck:analyze:
+    internal: true
+    cmds:
+      - python3 scripts/quality.py cppcheck --build "build/{{.PRESET}}"
+  asan-ubsan:
+    desc: Build and run the full test suite with ASan and UBSan
+    cmds:
+      - task: build
+        vars: {PRESET: asan-ubsan}
+      - ctest --preset asan-ubsan
+  valgrind:
+    desc: Build dev and run the core tests under Valgrind Memcheck
+    cmds:
+      - task: build
+        vars: {PRESET: dev}
+      - task: valgrind:analyze
+  valgrind:analyze:
+    internal: true
+    dir: build/dev/tests
+    cmds:
+      - |
+        export QT_QPA_PLATFORM=offscreen
+        status=0
+        for test in capture editor region png-output; do
+          if [ "$test" = png-output ]; then
+            export QT_QPA_PLATFORMTHEME=
+          fi
+          valgrind --tool=memcheck --leak-check=full \
+            --show-leak-kinds=definite,indirect --errors-for-leak-kinds=definite,indirect \
+            --error-exitcode=1 "./${test}-test" || status=$?
+        done
+        exit "$status"
   qml-lint:
     desc: Lint the launcher, editor, and region overlay with the selected Qt SDK
     cmds:
@@ -58,3 +104,13 @@ tasks:
         vars: {PRESET: dev}
       - cmake --build --preset dev --target qml-lint
       - ctest --preset dev
+      - task: check:extended
+  check:extended:
+    internal: true
+    deps:
+      - task: clazy:analyze
+        vars: {PRESET: dev}
+      - asan-ubsan
+      - valgrind:analyze
+      - task: cppcheck:analyze
+        vars: {PRESET: dev}
