@@ -1351,11 +1351,53 @@ text_font_size = 36
     QTest::keyClick(window, Qt::Key_Return);
     QTest::keyClick(window, Qt::Key_B);
     QCOMPARE(input->property("text").toString(), QStringLiteral("a\nb"));
+    const auto handleCenter = [&](Qt::Edges edges) {
+      const auto name = QStringLiteral("annotation-text-handle-%1").arg(edges.toInt());
+      QList<QQuickItem*> items{canvas};
+      while (!items.isEmpty()) {
+        auto* item = items.takeLast();
+        if (item->objectName() == name && item->isVisible()) {
+          return item->size() == QSizeF(8, 8) ? item->mapToScene({4, 4}).toPoint() : QPoint();
+        }
+        items.append(item->childItems());
+      }
+      return QPoint();
+    };
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 6)));
+    QTRY_COMPARE(canvas->width(), 210);
+    const auto right = handleCenter(Qt::RightEdge);
+    QVERIFY(!right.isNull());
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, right);
+    QTest::mouseMove(window, right - QPoint(30, 0));
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, right - QPoint(30, 0));
+    QVERIFY(qFuzzyCompare(document->textBox().width(), 95.0));
+    QVERIFY(input->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_C);
+    QCOMPARE(input->property("text").toString(), QStringLiteral("a\nbc"));
+    QCOMPARE(document->render(), rendered);
     workflow.save();
     QVERIFY(!QFileInfo::exists(destination));
     QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
     QTRY_VERIFY(!document->editingText());
-    QVERIFY(document->render() != rendered);
+    const auto withText = document->render();
+    QVERIFY(withText != rendered);
+    document->setTool(screenshot::EditorDocument::Select);
+    const auto interior = canvas->mapToScene({30, 30}).toPoint();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, interior);
+    const auto corner = handleCenter(Qt::RightEdge | Qt::BottomEdge);
+    QVERIFY(!corner.isNull());
+    const auto smaller = corner - QPoint(105, 45);
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, corner);
+    QTest::mouseMove(window, smaller);
+    QCOMPARE(document->render(), withText);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, smaller);
+    QVERIFY(qFuzzyCompare(document->textBox().width(), 25.0));
+    QVERIFY(qFuzzyCompare(document->textBox().height(), 30.0));
+    QVERIFY(document->render() != withText);
+    click(undo);
+    QCOMPARE(document->render(), withText);
+    click(redo);
+    QVERIFY(document->render() != withText);
     click(copyButton);
     QVERIFY(!QFileInfo::exists(destination));
     click(saveButton);

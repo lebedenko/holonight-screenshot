@@ -70,7 +70,7 @@ Rectangle {
             cache: false
 
             readonly property rect outline: canvas.document.cropping ? canvas.document.pendingCrop
-                : canvas.document.selection
+                : canvas.document.textBox.width > 0 ? canvas.document.textBox : canvas.document.selection
 
             Rectangle {
                 id: outline
@@ -81,17 +81,22 @@ Rectangle {
                 height: raster.outline.height * canvas.scaleFactor
                 color: "transparent"
                 border.color: canvas.palette.highlight
-                border.width: 2
+                z: canvas.document.textBoxResizable ? 1 : 0
+                border.width: canvas.document.textBox.width > 0 ? 1 : 2
 
                 Repeater {
-                    model: canvas.document.cropping ? [0, 0.5, 1] : []
+                    model: canvas.document.cropping || canvas.document.textBoxResizable ? [0, 0.5, 1] : []
                     Item {
                         id: handleRow
                         required property real modelData
                         Repeater {
                             model: [0, 0.5, 1]
                             Rectangle {
+                                id: handle
                                 required property real modelData
+                                readonly property int edges:
+                                    (modelData === 0 ? Qt.LeftEdge : modelData === 1 ? Qt.RightEdge : 0)
+                                    | (handleRow.modelData === 0 ? Qt.TopEdge : handleRow.modelData === 1 ? Qt.BottomEdge : 0)
                                 visible: modelData !== 0.5 || handleRow.modelData !== 0.5
                                 x: modelData * outline.width - width / 2
                                 y: handleRow.modelData * outline.height - height / 2
@@ -99,6 +104,29 @@ Rectangle {
                                 height: 8
                                 color: canvas.palette.highlightedText
                                 border.color: canvas.palette.highlight
+
+                                MouseArea {
+                                    objectName: "annotation-text-handle-" + handle.edges
+                                    anchors.fill: parent
+                                    enabled: canvas.document.textBoxResizable
+                                    preventStealing: true
+                                    cursorShape: handle.modelData === 0.5 ? Qt.SizeVerCursor
+                                        : handleRow.modelData === 0.5 ? Qt.SizeHorCursor
+                                        : handle.modelData === handleRow.modelData ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+
+                                    function imagePoint(mouse: MouseEvent): point {
+                                        const point = mapToItem(raster, mouse.x, mouse.y);
+                                        return pointerArea.imagePoint(point.x, point.y);
+                                    }
+
+                                    onPressed: mouse => canvas.document.beginTextResize(imagePoint(mouse), handle.edges)
+                                    onPositionChanged: mouse => {
+                                        if (pressed)
+                                            canvas.document.move(imagePoint(mouse));
+                                    }
+                                    onReleased: mouse => canvas.document.finish(imagePoint(mouse))
+                                    onCanceled: canvas.document.cancelGesture()
+                                }
                             }
                         }
                     }
@@ -187,24 +215,21 @@ Rectangle {
                 }
             }
 
-            Rectangle {
+            Item {
                 id: textBox
                 readonly property rect bounds: canvas.document.textBox
-                visible: bounds.width > 0 && bounds.height > 0
+                visible: canvas.document.editingText
                 x: (bounds.x - canvas.document.view.x) * canvas.scaleFactor
                 y: (bounds.y - canvas.document.view.y) * canvas.scaleFactor
                 width: bounds.width
                 height: bounds.height
                 scale: canvas.scaleFactor
                 transformOrigin: Item.TopLeft
-                color: canvas.document.editingText ? canvas.palette.base : "transparent"
-                border.width: 1 / canvas.scaleFactor
-                border.color: canvas.palette.highlight
 
                 Flickable {
                     id: textViewport
                     anchors.fill: parent
-                    visible: canvas.document.editingText
+                    anchors.margins: canvas.document.textInset
                     clip: true
                     contentWidth: width
                     contentHeight: Math.max(height, draftInput.contentHeight)

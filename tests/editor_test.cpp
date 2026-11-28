@@ -254,6 +254,99 @@ class EditorTest final : public QObject {
     QCOMPARE(document.render(), committed);
   }
 
+  void textResizeReflowsAndClipsWithinTransparentPadding() {
+    QImage original(200, 120, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::transparent);
+    EditorDocument document;
+    document.reset(original);
+    document.setTool(EditorDocument::Text);
+    document.setPropertyValue("size", 20);
+    document.begin({10, 10}, 1);
+    document.finish({190, 105});
+    document.commitText(QStringLiteral("Hello Hello Hello"));
+    const auto wide = document.render();
+    QVERIFY(wide != original);
+
+    document.setTool(EditorDocument::Select);
+    document.begin({50, 40}, 1);
+    document.finish({50, 40});
+    document.beginTextResize({190, 105}, Qt::RightEdge | Qt::BottomEdge);
+    document.move({75, 65});
+    const auto narrow = document.render(true);
+    QCOMPARE(document.render(), wide);
+    QCOMPARE(document.textBox(), QRectF(10, 10, 65, 55));
+    const QRect content(14, 14, 57, 47);
+    QVERIFY(narrow.copy(QRect(14, 38, 57, 23)) != original.copy(QRect(14, 38, 57, 23)));
+    QCOMPARE(wide.copy(QRect(14, 38, 57, 23)), original.copy(QRect(14, 38, 57, 23)));
+    for (int y = 0; y < narrow.height(); ++y) {
+      for (int x = 0; x < narrow.width(); ++x) {
+        if (!content.contains(x, y)) {
+          QCOMPARE(narrow.pixel(x, y), original.pixel(x, y));
+        }
+      }
+    }
+    document.finish({75, 65});
+    QCOMPARE(document.render(), narrow);
+    document.undo();
+    QCOMPARE(document.render(), wide);
+    document.redo();
+    QCOMPARE(document.render(), narrow);
+  }
+
+  void textResizeDraftGeometryAndCancellation() {
+    QImage original(120, 100, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::transparent);
+    EditorDocument document;
+    document.reset(original);
+    document.setTool(EditorDocument::Text);
+    document.begin({20, 20}, 1);
+    document.finish({100, 80});
+    document.commitText(QStringLiteral("Draft"));
+    const auto committed = document.render();
+
+    document.setTool(EditorDocument::Select);
+    document.begin({30, 30}, 1);
+    document.finish({30, 30});
+    const auto initial = document.textBox();
+    document.beginTextResize(initial.topLeft(), Qt::LeftEdge | Qt::TopEdge);
+    document.move({-100, -100});
+    QCOMPARE(document.textBox(), QRectF(0, 0, 100, 80));
+    document.cancelGesture();
+    QCOMPARE(document.textBox(), initial);
+
+    document.editSelectedText();
+    QCOMPARE(document.render(true), original);
+    document.beginTextResize(initial.bottomRight(), Qt::RightEdge | Qt::BottomEdge);
+    document.move({0, 0});
+    QCOMPARE(document.textBox(), QRectF(20, 20, 9, 9));
+    document.cancelGesture();
+    QCOMPARE(document.textBox(), initial);
+    QCOMPARE(document.draftText(), QStringLiteral("Draft"));
+
+    document.beginTextResize(initial.bottomRight(), Qt::RightEdge | Qt::BottomEdge);
+    document.finish({0, 0});
+    QCOMPARE(document.render(), committed);
+    document.commitText(document.draftText());
+    const auto resized = document.render();
+    QVERIFY(resized != committed);
+    QCOMPARE(document.textBox(), QRectF(20, 20, 9, 9));
+    document.undo();
+    QCOMPARE(document.render(), committed);
+    document.redo();
+    QCOMPARE(document.render(), resized);
+
+    document.begin({24, 24}, 1);
+    document.finish({24, 24});
+    document.editSelectedText();
+    QVERIFY(document.editingText());
+    document.beginTextResize(document.textBox().bottomRight(), Qt::RightEdge | Qt::BottomEdge);
+    document.move({115, 95});
+    document.cancelText();
+    QVERIFY(!document.busy());
+    QCOMPARE(document.textBox(), QRectF(20, 20, 9, 9));
+    QCOMPARE(document.render(), resized);
+  }
+
   void badgesReuseDeletedHighestNumber() {
     QImage original(80, 40, QImage::Format_ARGB32_Premultiplied);
     original.fill(Qt::black);

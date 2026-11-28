@@ -23,6 +23,8 @@ class EditorDocument final : public QObject {
   Q_PROPERTY(QRect view READ view NOTIFY changed)
   Q_PROPERTY(QRectF pendingCrop READ pendingCrop NOTIFY changed)
   Q_PROPERTY(QRectF textBox READ textBox NOTIFY changed)
+  Q_PROPERTY(bool textBoxResizable READ textBoxResizable NOTIFY changed)
+  Q_PROPERTY(int textInset READ textInset CONSTANT)
   Q_PROPERTY(QFont annotationFont READ annotationFont NOTIFY changed)
   Q_PROPERTY(QString draftText READ draftText NOTIFY changed)
   Q_PROPERTY(bool editingText READ editingText NOTIFY changed)
@@ -50,6 +52,8 @@ class EditorDocument final : public QObject {
   QRectF pendingCrop() const { return pendingCrop_.value_or(QRectF()); }
   QRectF selection() const;
   QRectF textBox() const;
+  bool textBoxResizable() const;
+  static constexpr int textInset() { return 4; }
   QFont annotationFont() const;
   QString draftText() const;
   bool editingText() const { return textDraft_.has_value(); }
@@ -62,6 +66,7 @@ class EditorDocument final : public QObject {
   void setTool(int tool);
   Q_INVOKABLE void setPropertyValue(const QString& key, const QVariant& value);
   Q_INVOKABLE void begin(QPointF point, qreal tolerance);
+  Q_INVOKABLE void beginTextResize(QPointF point, int edges);
   Q_INVOKABLE void move(QPointF point, bool constrainShape = false);
   Q_INVOKABLE void finish(QPointF point, bool constrainShape = false);
   Q_INVOKABLE void cancelGesture();
@@ -104,6 +109,7 @@ class EditorDocument final : public QObject {
     bool moveCrop = false;
     bool drawing = false;
     qreal tolerance = 0;
+    std::optional<QRectF> originalTextBox = std::nullopt;
   };
 
   void notify();

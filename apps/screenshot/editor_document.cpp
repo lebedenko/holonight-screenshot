@@ -14,6 +14,25 @@
 namespace screenshot {
 namespace {
 
+constexpr int minimumTextSize = 2 * EditorDocument::textInset() + 1;
+
+QRectF resizedTextBox(QRectF box, const QRectF& image, Qt::Edges edges, QPointF delta) {
+  if (edges.testFlag(Qt::LeftEdge)) {
+    box.setLeft(
+        std::clamp(box.left() + delta.x(), image.left(), std::max(image.left(), box.right() - minimumTextSize)));
+  } else if (edges.testFlag(Qt::RightEdge)) {
+    box.setRight(
+        std::clamp(box.right() + delta.x(), std::min(image.right(), box.left() + minimumTextSize), image.right()));
+  }
+  if (edges.testFlag(Qt::TopEdge)) {
+    box.setTop(std::clamp(box.top() + delta.y(), image.top(), std::max(image.top(), box.bottom() - minimumTextSize)));
+  } else if (edges.testFlag(Qt::BottomEdge)) {
+    box.setBottom(
+        std::clamp(box.bottom() + delta.y(), std::min(image.bottom(), box.top() + minimumTextSize), image.bottom()));
+  }
+  return box;
+}
+
 QFont textFont(const QVariantMap& style) {
   QFont font;
   // Annotation size is measured in source pixels and survives display DPI changes.
@@ -129,10 +148,14 @@ void EditorDocument::Mark::paint(QImage& image) const {
   painter.setPen(QPen(ink, style.value("width").toInt(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
   if (tool == Text) {
     painter.setFont(textFont(style));
-    painter.setClipRect(bounds());
     QTextOption options;
     options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    painter.drawText(bounds(), style.value("text").toString(), options);
+    constexpr auto inset = EditorDocument::textInset();
+    const auto content = bounds().adjusted(inset, inset, -inset, -inset);
+    if (!content.isEmpty()) {
+      painter.setClipRect(content);
+      painter.drawText(content, style.value("text").toString(), options);
+    }
   } else if (tool == Number) {
     painter.setPen(Qt::NoPen);
     painter.setBrush(ink);
@@ -194,8 +217,10 @@ QImage EditorDocument::render(bool canvas) const {
   if (!state.marks.isEmpty()) {
     const auto format = image.depth() > 32 ? QImage::Format_RGBA64_Premultiplied : QImage::Format_ARGB32_Premultiplied;
     image.convertTo(format);
-    for (const auto& mark : state.marks) {
-      mark.paint(image);
+    for (qsizetype index = 0; index < state.marks.size(); ++index) {
+      if (!canvas || !editingText() || index != selected_) {
+        state.marks[index].paint(image);
+      }
     }
   }
   const auto area = canvas ? view() : state.crop;
@@ -218,6 +243,9 @@ QRectF EditorDocument::selection() const {
     return {};
   }
   const auto& mark = state_.marks[selected_];
+  if (mark.tool == Text) {
+    return mark.bounds();
+  }
   const auto margin = std::max(2, mark.style.value("width").toInt()) / 2.0;
   return mark.path().controlPointRect().united(mark.bounds()).adjusted(-margin, -margin, margin, margin);
 }
@@ -229,7 +257,11 @@ QRectF EditorDocument::textBox() const {
   if (gesture_ && gesture_->drawing && tool_ == Text) {
     return state_.marks.last().bounds();
   }
-  return {};
+  return textBoxResizable() ? state_.marks[selected_].bounds() : QRectF();
+}
+
+bool EditorDocument::textBoxResizable() const {
+  return editingText() || (!cropping() && selected_ >= 0 && state_.marks[selected_].tool == Text);
 }
 
 QFont EditorDocument::annotationFont() const { return textFont(textDraft_ ? textDraft_->style : properties()); }
@@ -326,6 +358,18 @@ void EditorDocument::begin(QPointF point, qreal tolerance) {
   notify();
 }
 
+void EditorDocument::beginTextResize(QPointF point, int edges) {
+  if (gesture_ || !textBoxResizable() || !edges) {
+    return;
+  }
+  gesture_.emplace(Gesture{.before = state_,
+                           .start = point,
+                           .originalCrop = {},
+                           .edges = Qt::Edges::fromInt(edges),
+                           .originalTextBox = textBox()});
+  notify();
+}
+
 bool EditorDocument::drawingShape() const {
   return gesture_ && gesture_->drawing && (tool_ == Rectangle || tool_ == Ellipse);
 }
@@ -335,6 +379,14 @@ void EditorDocument::move(QPointF point, bool constrainShape) {
     return;
   }
   const auto start = gesture_->start;
+  if (gesture_->originalTextBox) {
+    const auto box =
+        resizedTextBox(*gesture_->originalTextBox, QRectF(original_.rect()), gesture_->edges, point - start);
+    auto& mark = textDraft_ ? *textDraft_ : state_.marks[selected_];
+    mark.points = QPolygonF{box.topLeft(), box.bottomRight()};
+    notify();
+    return;
+  }
   if (constrainShape && drawingShape()) {
     const QRectF area(view());
     const auto drag = point - start;
@@ -402,13 +454,14 @@ void EditorDocument::finish(QPointF point, bool constrainShape) {
       const QRectF area(view());
       if (QLineF(gesture_->start, bounded(point)).length() <= gesture_->tolerance) {
         const QFontMetricsF metrics(textFont(textDraft_->style));
-        const auto width = std::min(area.width(), metrics.averageCharWidth() * 20);
-        const auto height = std::min(area.height(), std::ceil(metrics.height() + metrics.lineSpacing()));
+        const auto width = std::min(area.width(), metrics.averageCharWidth() * 20 + 2 * textInset());
+        const auto height =
+            std::min(area.height(), std::ceil(metrics.height() + metrics.lineSpacing()) + 2 * textInset());
         box = {std::min(gesture_->start.x(), area.right() - width),
                std::min(gesture_->start.y(), area.bottom() - height), width, height};
       } else {
-        box.setWidth(std::max(1.0, box.width()));
-        box.setHeight(std::max(1.0, box.height()));
+        box.setWidth(std::clamp(box.width(), std::min(qreal(minimumTextSize), area.width()), area.width()));
+        box.setHeight(std::clamp(box.height(), std::min(qreal(minimumTextSize), area.height()), area.height()));
         box.moveLeft(std::min(box.left(), area.right() - box.width()));
         box.moveTop(std::min(box.top(), area.bottom() - box.height()));
       }
@@ -420,7 +473,7 @@ void EditorDocument::finish(QPointF point, bool constrainShape) {
     } else {
       remember(std::move(gesture_->before));
     }
-  } else if (state_.marks[selected_].points != gesture_->before.marks[selected_].points) {
+  } else if (!editingText() && state_.marks[selected_].points != gesture_->before.marks[selected_].points) {
     remember(std::move(gesture_->before));
   }
   gesture_.reset();
@@ -432,6 +485,9 @@ void EditorDocument::cancelGesture() {
     state_ = std::move(gesture_->before);
     if (cropping()) {
       pendingCrop_ = gesture_->originalCrop;
+    } else if (textDraft_ && gesture_->originalTextBox) {
+      const auto& box = *gesture_->originalTextBox;
+      textDraft_->points = QPolygonF{box.topLeft(), box.bottomRight()};
     }
     gesture_.reset();
     notify();
@@ -449,7 +505,8 @@ void EditorDocument::commitText(const QString& text) {
   if (!textDraft_) {
     return;
   }
-  if (!text.trimmed().isEmpty() && text != draftText()) {
+  if (!text.trimmed().isEmpty() &&
+      (selected_ < 0 || text != draftText() || textDraft_->bounds() != state_.marks[selected_].bounds())) {
     remember(state_);
     textDraft_->style.insert("text", text);
     if (selected_ >= 0) {
@@ -463,6 +520,7 @@ void EditorDocument::commitText(const QString& text) {
 
 void EditorDocument::cancelText() {
   if (textDraft_) {
+    gesture_.reset();
     textDraft_.reset();
     notify();
   }
