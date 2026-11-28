@@ -462,6 +462,93 @@ class EditorTest final : public QObject {
     QCOMPARE(document.render(), resized);
   }
 
+  void numberClickJitterAndCancellation() {
+    QImage original(100, 80, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::black);
+    EditorDocument document;
+    document.reset(original);
+    const QPointF start(40, 40);
+    draw(document, EditorDocument::Number, start, start);
+    const auto badge = document.render();
+    document.undo();
+
+    document.begin(start, 6);
+    document.move({80, 60});
+    QVERIFY(document.render(true) != badge);
+    QCOMPARE(document.render(), original);
+    document.cancelGesture();
+    QCOMPARE(document.render(true), original);
+    QVERIFY(!document.canUndo());
+    QVERIFY(document.canRedo());
+
+    for (const QPointF end : {QPointF(46, 40), QPointF(43, 44), QPointF(40, 70)}) {
+      document.begin(start, 6);
+      document.move({80, 60});
+      document.finish(end);
+      QCOMPARE(document.render(), badge);
+      document.undo();
+      QCOMPARE(document.render(), original);
+    }
+  }
+
+  void numberHighlightGeometryAndHistory_data() {
+    QTest::addColumn<QPointF>("end");
+    QTest::addColumn<int>("top");
+    QTest::addColumn<int>("bottom");
+    QTest::addColumn<int>("sampleX");
+    QTest::newRow("right-minimum-height") << QPointF(100, 44) << 28 << 52 << 80;
+    QTest::newRow("left-symmetric-height") << QPointF(20, 20) << 20 << 60 << 40;
+  }
+
+  void numberHighlightGeometryAndHistory() {
+    QFETCH(QPointF, end);
+    QFETCH(int, top);
+    QFETCH(int, bottom);
+    QFETCH(int, sampleX);
+    QImage original(120, 80, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::black);
+    EditorDocument document;
+    document.reset(original);
+    document.setTool(EditorDocument::Number);
+    document.setPropertyValue("color", QColor(Qt::red));
+    const QPointF start(60, 40);
+    document.begin(start, 6);
+    document.move(end);
+    const auto preview = document.render(true);
+    QCOMPARE(document.render(), original);
+    for (const int y : {top - 1, top, bottom - 1, bottom}) {
+      QCOMPARE(preview.pixelColor(sampleX, y), QColor(Qt::red));
+    }
+    for (const int y : {top - 2, top + 1, 40, bottom - 2, bottom + 1}) {
+      QCOMPARE(preview.pixelColor(sampleX, y), QColor(Qt::black));
+    }
+    QCOMPARE(preview.pixelColor(int(end.x()), 40), QColor(Qt::red));
+    QCOMPARE(preview.pixelColor(int(end.x()), top - 1), QColor(Qt::black));
+    QCOMPARE(preview.pixelColor(60, 32), QColor(Qt::red));
+    document.finish(end);
+    QCOMPARE(document.render(), preview);
+    document.undo();
+    QCOMPARE(document.render(), original);
+    QVERIFY(!document.canUndo());
+    document.redo();
+    QCOMPARE(document.render(), preview);
+
+    document.setTool(EditorDocument::Select);
+    document.begin({qreal(sampleX), qreal(top)}, 1);
+    document.finish({qreal(sampleX), qreal(top + 8)});
+    const auto moved = document.render();
+    QCOMPARE(moved.pixelColor(sampleX, top + 8), QColor(Qt::red));
+    QCOMPARE(moved.pixelColor(sampleX, top), QColor(Qt::black));
+    document.undo();
+    QCOMPARE(document.render(), preview);
+    document.redo();
+    QCOMPARE(document.render(), moved);
+    document.begin({60, 48}, 1);
+    document.finish({60, 48});
+    document.deleteSelection();
+    QCOMPARE(document.render(), original);
+  }
+
   void badgesReuseDeletedHighestNumber() {
     QImage original(80, 40, QImage::Format_ARGB32_Premultiplied);
     original.fill(Qt::black);

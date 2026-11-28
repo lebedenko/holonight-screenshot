@@ -15,6 +15,8 @@ namespace screenshot {
 namespace {
 
 constexpr int minimumTextSize = 2 * EditorDocument::textInset() + 1;
+constexpr int numberOutlineWidth = 2;
+constexpr int numberHighlightRadius = 6;
 
 QRectF resizedBox(QRectF box, const QRectF& image, Qt::Edges edges, QPointF delta, QPointF minimum) {
   if (edges.testFlag(Qt::LeftEdge)) {
@@ -53,13 +55,27 @@ QPointF translation(QRectF moving, QRectF limit, QPointF delta) {
 
 }  // namespace
 
-QRectF EditorDocument::Mark::bounds() const {
+QRectF EditorDocument::Mark::badgeBounds() const {
   const auto origin = points.front();
-  if (tool == Number) {
-    const auto size = style.value("size").toInt();
-    return {origin.x() - size / 2.0, origin.y() - size / 2.0, qreal(size), qreal(size)};
+  const auto size = style.value("size").toInt();
+  return {origin.x() - size / 2.0, origin.y() - size / 2.0, qreal(size), qreal(size)};
+}
+
+QPainterPath EditorDocument::Mark::highlightPath() const {
+  QPainterPath highlight;
+  if (points.size() > 1) {
+    const auto origin = points.front();
+    const auto end = points.back();
+    const auto halfHeight = std::max(badgeBounds().height() / 2, std::abs(end.y() - origin.y()));
+    const QRectF rect(std::min(origin.x(), end.x()), origin.y() - halfHeight, std::abs(end.x() - origin.x()),
+                      2 * halfHeight);
+    highlight.addRoundedRect(rect, numberHighlightRadius, numberHighlightRadius);
   }
-  return points.boundingRect();
+  return highlight;
+}
+
+QRectF EditorDocument::Mark::bounds() const {
+  return tool == Number ? badgeBounds().united(highlightPath().boundingRect()) : points.boundingRect();
 }
 
 QPainterPath EditorDocument::Mark::path() const {
@@ -97,6 +113,11 @@ QPainterPath EditorDocument::Mark::path() const {
     case Ellipse:
       shape.addEllipse(bounds());
       break;
+    case Number:
+      shape = highlightPath();
+      shape.setFillRule(Qt::WindingFill);
+      shape.addRect(badgeBounds());
+      break;
     default:
       shape.addRect(bounds());
       break;
@@ -109,7 +130,8 @@ bool EditorDocument::Mark::hits(QPointF point, qreal tolerance) const {
   if (tool != Pen && tool != Arrow && tool != Line && shape.contains(point)) {
     return true;
   }
-  const auto width = style.value("width").toInt() / 2.0 + tolerance;
+  const auto strokeWidth = tool == Number && points.size() > 1 ? numberOutlineWidth : style.value("width").toInt();
+  const auto width = strokeWidth / 2.0 + tolerance;
   if (points.size() == 1 && tool == Pen) {
     return QLineF(point, points.front()).length() <= width;
   }
@@ -155,18 +177,23 @@ void EditorDocument::Mark::paint(QImage& image) const {
       painter.drawText(content, style.value("text").toString(), options);
     }
   } else if (tool == Number) {
+    if (points.size() > 1) {
+      painter.setPen(QPen(ink, numberOutlineWidth));
+      painter.drawPath(highlightPath());
+    }
+    const auto badge = badgeBounds();
     painter.setPen(Qt::NoPen);
     painter.setBrush(ink);
     if (style.value("square").toBool()) {
-      painter.drawRoundedRect(bounds(), 3, 3);
+      painter.drawRoundedRect(badge, 3, 3);
     } else {
-      painter.drawEllipse(bounds());
+      painter.drawEllipse(badge);
     }
     painter.setPen(transform.map(QColor(Qt::white)));
     auto font = textFont(style);
     font.setPixelSize(std::max(1, font.pixelSize() / 2));
     painter.setFont(font);
-    painter.drawText(bounds(), Qt::AlignCenter, QString::number(number));
+    painter.drawText(badge, Qt::AlignCenter, QString::number(number));
   } else if (tool == Pen && points.size() == 1) {
     painter.drawPoint(points.front());
   } else {
@@ -477,6 +504,11 @@ void EditorDocument::move(QPointF point, bool constrainShape) {
     auto& mark = state_.marks.last();
     if (mark.tool == Pen && point != mark.points.back()) {
       mark.points.append(point);
+    } else if (mark.tool == Number) {
+      mark.points.resize(1);
+      if (delta.x() != 0 && QLineF(start, point).length() > gesture_->tolerance) {
+        mark.points.append(point);
+      }
     } else if (mark.tool == Rectangle || mark.tool == Ellipse || mark.tool == Arrow || mark.tool == Blur ||
                mark.tool == Text || mark.tool == Line) {
       mark.points = QPolygonF{gesture_->start, point};

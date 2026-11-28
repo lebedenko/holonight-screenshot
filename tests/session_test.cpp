@@ -1044,6 +1044,61 @@ text_font_size = 36
     QVERIFY(!document->busy());
   }
 
+  void numberHighlightOnZoomedCroppedCanvas() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<screenshot::EditorDocument*>(workflow.document());
+    QVERIFY(document);
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    QVERIFY(canvas && zoom);
+
+    QImage original(200, 140, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::black);
+    document->reset(original);
+    document->startCrop();
+    document->begin({20, 20}, 0);
+    document->finish({170, 120});
+    document->applyCrop();
+    QCOMPARE(document->view(), QRect(20, 20, 150, 100));
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 7)));
+    QCOMPARE(canvas->width(), 300);
+
+    document->setTool(screenshot::EditorDocument::Number);
+    document->setPropertyValue("color", QColor(Qt::red));
+    const auto start = canvas->mapToScene({220, 100}).toPoint();
+    const auto end = canvas->mapToScene({-12, 130}).toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(window, end);
+    const auto preview = document->render(true);
+    QCOMPARE(document->render(), original.copy(document->view()));
+    QCOMPARE(preview.pixelColor(50, 35), QColor(Qt::red));
+    QCOMPARE(preview.pixelColor(50, 65), QColor(Qt::red));
+    QCOMPARE(preview.pixelColor(50, 50), QColor(Qt::black));
+    QCOMPARE(preview.pixelColor(0, 50), QColor(Qt::red));
+    QCOMPARE(preview.pixelColor(0, 35), QColor(Qt::black));
+    QCOMPARE(preview.pixelColor(115, 50), QColor(Qt::red));
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+    QCOMPARE(document->render(), preview);
+
+    document->undo();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start + QPoint(6, 0));
+    const auto jitter = document->render();
+    document->undo();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, start);
+    QCOMPARE(document->render(), jitter);
+  }
+
   void selectPansZoomedEditor() {
     Registry registry;
     registry.advertise(screenProtocol);

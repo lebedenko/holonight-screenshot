@@ -96,6 +96,8 @@ class EditorDocument final : public QObject {
     QPolygonF points;
     QVariantMap style;
     int number = 0;
+    QRectF badgeBounds() const;
+    QPainterPath highlightPath() const;
     QRectF bounds() const;
     QPainterPath path() const;
     bool hits(QPointF point, qreal tolerance) const;
