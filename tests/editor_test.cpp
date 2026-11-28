@@ -18,6 +18,125 @@ class EditorTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  void calloutClickPlacementAndDraft() {
+    QImage original(340, 300, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::black);
+    EditorDocument document;
+    document.reset(original);
+    document.startCrop();
+    document.begin({20, 30}, 0);
+    document.finish({320, 280});
+    document.applyCrop();
+    const QRectF crop(document.crop());
+    const auto unmarked = document.render();
+    document.setTool(EditorDocument::AnnotationBox);
+
+    document.begin({23, 120}, 6);
+    document.finish({26, 120});
+    const auto above = document.textBox();
+    QCOMPARE(above.left(), crop.left());
+    QCOMPARE(above.bottom(), 80.0);
+    QVERIFY(crop.contains(above));
+    QVERIFY(document.render(true) != unmarked);
+    QCOMPARE(document.render(), unmarked);
+    document.cancelText();
+
+    document.begin({317, 32}, 6);
+    document.finish({317, 32});
+    const auto below = document.textBox();
+    QCOMPARE(below.right(), crop.right());
+    QCOMPARE(below.top(), 72.0);
+    document.updateCalloutText(QString(80, u'W'));
+    const auto wrapped = document.textBox();
+    QCOMPARE(wrapped.width(), 240.0);
+    QVERIFY(wrapped.height() > below.height());
+    QVERIFY(crop.contains(wrapped));
+    QVERIFY(!wrapped.contains(QPointF(317, 32)));
+    document.commitText("   ");
+    QVERIFY(!document.editingText());
+    QCOMPARE(document.render(), unmarked);
+    QVERIFY(!document.canRedo());
+    document.undo();
+    QCOMPARE(document.crop(), original.rect());
+  }
+
+  void calloutMovementAndHistory() {
+    QImage original(420, 380, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::black);
+    EditorDocument document;
+    document.reset(original);
+
+    const QPointF target(150, 220);
+    const QPointF above(150, 100);
+    draw(document, EditorDocument::AnnotationBox, target, above);
+    document.commitText("Selected project");
+    const auto committed = document.render();
+    QVERIFY(committed != original);
+    QCOMPARE(document.tool(), EditorDocument::AnnotationBox);
+
+    const QPointF lowerTarget(305, 140);
+    const QPointF below(290, 260);
+    document.begin(lowerTarget, 6);
+    document.move(below);
+    QVERIFY(document.render(true) != committed);
+    QCOMPARE(document.render(), committed);
+    document.finish(below);
+    document.updateCalloutText("Open project\nin terminal");
+    QCOMPARE(document.textBox().center(), below);
+    document.cancelText();
+    QCOMPARE(document.render(), committed);
+
+    document.setTool(EditorDocument::Select);
+    const QPointF bend(143, 170);
+    QVERIFY(committed.pixelColor(bend.toPoint()) != QColor(Qt::black));
+    document.begin(bend, 0);
+    document.finish(bend);
+    QCOMPARE(document.propertyTool(), EditorDocument::AnnotationBox);
+    QCOMPARE(document.selection().center(), above);
+    QCOMPARE(document.selectionEndpoints(), QVariantList{target});
+    document.begin({150, 170}, 0);
+    document.finish({150, 170});
+    QCOMPARE(document.propertyTool(), EditorDocument::Select);
+
+    document.begin(above, 0);
+    const QPointF movedCenter(180, 110);
+    document.finish(movedCenter);
+    QCOMPARE(document.selection().center(), movedCenter);
+    QCOMPARE(document.selectionEndpoints(), QVariantList{target});
+    const auto moved = document.render();
+    document.beginAnnotationResize(target, 0, 0);
+    const QPointF newTarget(210, 230);
+    document.finish(newTarget);
+    QCOMPARE(document.selectionEndpoints(), QVariantList{newTarget});
+    QCOMPARE(document.selection().center(), movedCenter);
+    const auto retargeted = document.render();
+
+    QVERIFY(document.editCalloutAt(movedCenter));
+    document.updateCalloutText("Renamed");
+    QCOMPARE(document.render(), retargeted);
+    document.commitText("Renamed");
+    const auto edited = document.render();
+    QVERIFY(edited != retargeted);
+    document.deleteSelection();
+    QCOMPARE(document.render(), original);
+    document.undo();
+    QCOMPARE(document.render(), edited);
+    document.undo();
+    QCOMPARE(document.render(), retargeted);
+    document.undo();
+    QCOMPARE(document.render(), moved);
+    document.undo();
+    QCOMPARE(document.render(), committed);
+    document.redo();
+    QCOMPARE(document.render(), moved);
+    document.redo();
+    QCOMPARE(document.render(), retargeted);
+    document.redo();
+    QCOMPARE(document.render(), edited);
+    document.redo();
+    QCOMPARE(document.render(), original);
+  }
+
   void selectionPropertiesAndHistory() {
     QImage original(80, 60, QImage::Format_ARGB32_Premultiplied);
     original.fill(Qt::black);

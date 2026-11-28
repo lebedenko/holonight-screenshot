@@ -732,6 +732,7 @@ text_font_size = 36
         {Tool::Ellipse, "fill", QColor("#40203040")},
         {Tool::Line, "width", 9},
         {Tool::Text, "color", QColor("#1010b0")},
+        {Tool::AnnotationBox, "color", QColor("#b060d0")},
         {Tool::Text, "weight", 700},
         {Tool::Number, "color", QColor("#10b010")},
         {Tool::Number, "size", 32},
@@ -1269,8 +1270,9 @@ text_font_size = 36
         loadedIcons.insert(source);
       }
     }
-    const QStringList icons{"select", "pen",   "rectangle", "ellipse",      "arrow", "line", "text", "number", "blur",
-                            "crop",   "minus", "plus",      "window-close", "undo",  "redo", "zoom", "copy",   "save"};
+    const QStringList icons{"select",         "pen",    "rectangle", "ellipse", "arrow", "line", "text",
+                            "annotation-box", "number", "blur",      "crop",    "minus", "plus", "window-close",
+                            "undo",           "redo",   "zoom",      "copy",    "save"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));
@@ -1329,10 +1331,16 @@ text_font_size = 36
     QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 0)));
 
     using Document = screenshot::EditorDocument;
-    const QList<std::pair<QString, Document::Tool>> tools{
-        {"select", Document::Select}, {"rectangle", Document::Rectangle}, {"ellipse", Document::Ellipse},
-        {"arrow", Document::Arrow},   {"line", Document::Line},           {"text", Document::Text},
-        {"number", Document::Number}, {"blur", Document::Blur},           {"pen", Document::Pen}};
+    const QList<std::pair<QString, Document::Tool>> tools{{"select", Document::Select},
+                                                          {"rectangle", Document::Rectangle},
+                                                          {"ellipse", Document::Ellipse},
+                                                          {"arrow", Document::Arrow},
+                                                          {"line", Document::Line},
+                                                          {"text", Document::Text},
+                                                          {"annotation-box", Document::AnnotationBox},
+                                                          {"number", Document::Number},
+                                                          {"blur", Document::Blur},
+                                                          {"pen", Document::Pen}};
     auto* rail = window->findChild<QQuickItem*>("editor-tool-rail");
     auto* crop = railButtons.value("crop");
     auto* undo = railButtons.value("undo");
@@ -1545,6 +1553,101 @@ text_font_size = 36
     QCOMPARE(clipboard.colorSpace(), saved.colorSpace());
     QCOMPARE(saved.colorSpace(), document->render().colorSpace());
     QCOMPARE(workflow.page(), QString("editor"));
+  }
+
+  void annotationBoxAtTwoHundredPercent() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(writeConfig("[general]\nclose_after_copy = false\nclose_after_save = false"));
+    const auto destination = helpers.filePath("callout.png");
+    const auto copied = helpers.filePath("callout-clipboard.png");
+    QVERIFY(writeHelper(QDir(helpers.path()), "wl-copy", "/usr/bin/cat > '" + copied.toUtf8() + "'"));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.path = destination, .target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    using Document = screenshot::EditorDocument;
+    auto* document = qobject_cast<Document*>(workflow.document());
+    QVERIFY(document);
+    QImage fixture(260, 240, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    document->startCrop();
+    document->begin({20, 25}, 0);
+    document->finish({240, 215});
+    document->applyCrop();
+    const auto unmarked = document->render();
+
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    auto* input = window->findChild<QQuickItem*>("annotation-text-input");
+    QVERIFY(canvas && zoom && input);
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 7)));
+    QTRY_COMPARE(canvas->width(), 440.0);
+    const auto scene = [&](QPointF source) {
+      return canvas->mapToScene((source - document->crop().topLeft()) * 2).toPoint();
+    };
+    const auto drag = [&](QPointF from, QPointF to) {
+      QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, scene(from));
+      QTest::mouseMove(window, scene(to));
+      QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, scene(to));
+    };
+
+    document->setTool(Document::AnnotationBox);
+    const QPointF target(90, 142);
+    const QPointF label(80, 61);
+    drag(target, label);
+    QTRY_VERIFY(input->hasActiveFocus());
+    QCOMPARE(document->textBox().center(), label);
+    const auto singleLine = document->textBox().height();
+    QTest::keyClick(window, Qt::Key_A);
+    QTest::keyClick(window, Qt::Key_Return, Qt::ShiftModifier);
+    QTest::keyClick(window, Qt::Key_B);
+    QCOMPARE(document->draftText(), QStringLiteral("a\nb"));
+    QVERIFY(document->textBox().height() > singleLine);
+    workflow.copy();
+    workflow.save();
+    QVERIFY(!QFileInfo::exists(copied));
+    QVERIFY(!QFileInfo::exists(destination));
+    QCOMPARE(document->render(), unmarked);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!document->editingText());
+    const auto committed = document->render();
+    QVERIFY(committed != unmarked);
+    QCOMPARE(document->tool(), Document::AnnotationBox);
+
+    drag({170, 60}, {162, 162});
+    QTRY_VERIFY(input->hasActiveFocus());
+    QCOMPARE(document->textBox().center(), QPointF(162, 162));
+    QTest::keyClick(window, Qt::Key_C);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!document->editingText());
+    QCOMPARE(document->render(), committed);
+
+    document->setTool(Document::Select);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene(label));
+    QCOMPARE(document->selectionEndpoints(), QVariantList{target});
+    QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, scene(label));
+    QTRY_VERIFY(input->hasActiveFocus());
+    QCOMPARE(input->property("text").toString(), QStringLiteral("a\nb"));
+    QTest::keyClick(window, Qt::Key_C);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!document->editingText());
+    QCOMPARE(document->render(), committed);
+
+    workflow.copy();
+    workflow.save();
+    QTRY_VERIFY(QFileInfo::exists(copied));
+    QTRY_VERIFY(QFileInfo::exists(destination));
+    const QImage saved(destination);
+    const QImage clipboard(copied);
+    QCOMPARE(saved, clipboard);
+    QCOMPARE(saved.convertToFormat(committed.format()), committed);
   }
 
   void screenOutput() {

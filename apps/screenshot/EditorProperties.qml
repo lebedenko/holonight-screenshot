@@ -100,7 +100,7 @@ ScrollView {
             id: ink
             key: "color"
             Accessible.name: qsTr("Annotation color")
-            visible: properties.hasStroke || properties.tool === 5 || properties.tool === 6
+            visible: properties.hasStroke || properties.tool === 5 || properties.tool === 6 || properties.tool === 9
         }
         Label { text: qsTr("Stroke width"); visible: widthControl.visible }
         PropertyNumber {

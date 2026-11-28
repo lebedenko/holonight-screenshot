@@ -121,7 +121,7 @@ Rectangle {
 
             Rectangle {
                 id: outline
-                visible: raster.outline.width > 0 && raster.outline.height > 0
+                visible: !canvas.document.editingCallout && raster.outline.width > 0 && raster.outline.height > 0
                 x: (raster.outline.x - canvas.document.view.x) * canvas.scaleFactor
                 y: (raster.outline.y - canvas.document.view.y) * canvas.scaleFactor
                 width: raster.outline.width * canvas.scaleFactor
@@ -229,6 +229,9 @@ Rectangle {
                     if (panning)
                         lastPanPoint = mapToItem(viewport, mouse.x, mouse.y);
                 }
+                onDoubleClicked: mouse => {
+                    mouse.accepted = canvas.document.editCalloutAt(imagePoint(mouse.x, mouse.y));
+                }
                 onPositionChanged: mouse => {
                     if (panning) {
                         const point = mapToItem(viewport, mouse.x, mouse.y);
@@ -291,7 +294,21 @@ Rectangle {
                         textFormat: TextEdit.PlainText
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
-                        color: canvas.document.properties.color
+                        color: canvas.document.editingCallout ? "white" : canvas.document.properties.color
+                        Binding {
+                            target: draftInput
+                            property: "horizontalAlignment"
+                            value: TextEdit.AlignHCenter
+                            when: canvas.document.editingCallout
+                        }
+                        onTextChanged: canvas.document.updateCalloutText(text)
+                        Keys.onPressed: event => {
+                            if (canvas.document.editingCallout && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier
+                                    && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                                canvas.commitText();
+                                event.accepted = true;
+                            }
+                        }
                         // This font is drawn in source pixels, then scaled with the canvas.
                         font: canvas.document.annotationFont
                         Accessible.name: qsTr("Annotation text")

@@ -17,6 +17,7 @@ Rectangle {
         icon.height: 20
         property bool selected: false
         property bool grouped: false
+        property string tooltip: text
 
         objectName: "editor-rail-" + iconName
         required property string iconName
@@ -27,7 +28,7 @@ Rectangle {
             objectName: "editor-rail-tooltip"
             x: button.width + 4
             y: (button.height - height) / 2
-            text: button.text
+            text: button.tooltip
             visible: button.hovered
         }
 
@@ -79,6 +80,7 @@ Rectangle {
                 { tool: 4, icon: "arrow" },
                 { tool: 8, icon: "line" },
                 { tool: 5, icon: "text" },
+                { tool: 9, icon: "annotation-box", tooltip: qsTr("Click the target or drag from it to place the label.") },
                 { tool: 6, icon: "number" },
                 { tool: 7, icon: "blur" },
                 { tool: 1, icon: "pen" }
@@ -90,6 +92,7 @@ Rectangle {
                 height: rail.buttonHeight
                 iconName: modelData.icon
                 text: rail.tools[modelData.tool]
+                tooltip: modelData.tooltip ?? text
                 selected: !rail.document.cropping && rail.document.tool === modelData.tool
                 Accessible.checkable: true
                 Accessible.checked: selected

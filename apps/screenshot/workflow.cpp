@@ -94,7 +94,7 @@ constexpr ToolSetting toolSettings[] = {
     {Tool::Text, "size", SettingType::Integer},     {Tool::Text, "weight", SettingType::Integer, 1, 1000},
     {Tool::Text, "italic", SettingType::Boolean},   {Tool::Number, "color", SettingType::Color},
     {Tool::Number, "size", SettingType::Integer},   {Tool::Number, "square", SettingType::Boolean},
-    {Tool::Blur, "strength", SettingType::Integer},
+    {Tool::Blur, "strength", SettingType::Integer}, {Tool::AnnotationBox, "color", SettingType::Color},
 };
 
 EditorDocument::ToolDefaults loadToolDefaults() {

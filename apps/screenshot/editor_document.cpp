@@ -6,15 +6,25 @@
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTextLayout>
 #include <QTextOption>
+#include <QtMath>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace screenshot {
 namespace {
 
-constexpr int minimumTextSize = 2 * EditorDocument::textInset() + 1;
+constexpr int plainTextInset = 4;
+constexpr int calloutInset = 8;
+constexpr int minimumTextSize = 2 * plainTextInset + 1;
+constexpr int calloutWidth = 240;
+constexpr int calloutGap = 40;
+constexpr int calloutRadius = 8;
+constexpr int calloutStroke = 2;
+constexpr int targetClearance = 4;
 constexpr int numberOutlineWidth = 2;
 constexpr int numberHighlightRadius = 6;
 
@@ -55,6 +65,143 @@ QPointF translation(QRectF moving, QRectF limit, QPointF delta) {
 
 }  // namespace
 
+void EditorDocument::Mark::placeCallout(const QRectF& crop, bool automatic) {
+  const auto tip = points.front();
+  const auto preferred = points.back();
+  const auto font = textFont(style);
+  const QFontMetricsF metrics(font);
+  const auto paragraphs = style.value("text").toString().split(u'\n');
+  const auto maxWidth = std::min(qreal(calloutWidth), crop.width());
+  const auto inset = std::min(qreal(calloutInset), (maxWidth - 1) / 2);
+  qreal width = style.value("text").toString().isEmpty() ? metrics.horizontalAdvance(QStringLiteral("MMMM")) : 1;
+  for (const auto& paragraph : paragraphs) {
+    width = std::max(width, metrics.horizontalAdvance(paragraph));
+  }
+  width = std::min(maxWidth, std::ceil(width) + 2 * inset);
+  qreal height = 2 * calloutInset;
+  for (const auto& paragraph : paragraphs) {
+    QTextLayout layout(paragraph, font);
+    QTextOption options;
+    options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(options);
+    layout.beginLayout();
+    int lines = 0;
+    for (auto line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+      line.setLineWidth(width - 2 * inset);
+      ++lines;
+    }
+    layout.endLayout();
+    height += std::max(1, lines) * metrics.lineSpacing();
+  }
+  const QSizeF size(width, std::min(crop.height(), std::ceil(height)));
+  const auto fitted = [&](QPointF center) {
+    QRectF box(QPointF(), size);
+    box.moveCenter(center);
+    box.moveLeft(std::clamp(box.left(), crop.left(), std::max(crop.left(), crop.right() - box.width())));
+    box.moveTop(std::clamp(box.top(), crop.top(), std::max(crop.top(), crop.bottom() - box.height())));
+    return box;
+  };
+  const auto clear = [&](QRectF box, qreal gap) { return !box.adjusted(-gap, -gap, gap, gap).contains(tip); };
+  const auto candidates = [&](qreal gap, QPointF center) {
+    return std::array{fitted({center.x(), tip.y() - size.height() / 2 - gap}),
+                      fitted({center.x(), tip.y() + size.height() / 2 + gap}),
+                      fitted({tip.x() + size.width() / 2 + gap, center.y()}),
+                      fitted({tip.x() - size.width() / 2 - gap, center.y()})};
+  };
+
+  calloutBox = fitted(preferred);
+  if (automatic) {
+    for (const auto& box : candidates(calloutGap, tip)) {
+      // A clamped candidate can still leave the full gap on the facing edge.
+      if (clear(box, calloutGap - 0.01)) {
+        calloutBox = box;
+        points.back() = box.center();
+        return;
+      }
+    }
+  }
+  if (automatic || !clear(calloutBox, targetClearance)) {
+    qreal bestDistance = std::numeric_limits<qreal>::infinity();
+    for (const auto& box : candidates(automatic ? calloutGap : targetClearance + 1, preferred)) {
+      const auto distance = QLineF(preferred, box.center()).length();
+      if (clear(box, targetClearance) && distance < bestDistance) {
+        calloutBox = box;
+        bestDistance = distance;
+      }
+    }
+  }
+  if (automatic) {
+    points.back() = calloutBox.center();
+  }
+}
+
+QPainterPath EditorDocument::Mark::calloutLeader(QPainterPath* arrowhead) const {
+  const auto tip = points.front();
+  const auto center = calloutBox.center();
+  const auto offset = tip - center;
+  if (calloutBox.contains(tip)) {
+    return {};
+  }
+  const auto halfWidth = calloutBox.width() / 2;
+  const auto halfHeight = calloutBox.height() / 2;
+  const auto start = std::abs(offset.x()) / halfWidth > std::abs(offset.y()) / halfHeight
+                         ? center + QPointF(std::copysign(halfWidth, offset.x()), 0)
+                         : center + QPointF(0, std::copysign(halfHeight, offset.y()));
+  const auto delta = tip - start;
+  const auto length = QLineF(start, tip).length();
+  const auto direction = delta / length;
+  const QPointF normal(-direction.y(), direction.x());
+  const auto sagitta = std::min(length * 0.07, 16.0);
+  const auto radius = length * length / (8 * sagitta) + sagitta / 2;
+  const auto arcCenter = (start + tip) / 2 - normal * (radius - sagitta);
+  const auto startAngle = QLineF(arcCenter, start).angle();
+  const auto sweep = 2 * std::asin(length / (2 * radius));
+  const QRectF circle(arcCenter - QPointF(radius, radius), QSizeF(2 * radius, 2 * radius));
+
+  QPainterPath leader;
+  leader.arcMoveTo(circle, startAngle);
+  leader.arcTo(circle, startAngle, qRadiansToDegrees(sweep));
+  if (arrowhead) {
+    const auto tangent = direction * std::cos(sweep / 2) - normal * std::sin(sweep / 2);
+    const auto head = std::min(12.0, length * 0.65);
+    const auto base = tip - tangent * head;
+    const QPointF wing(-tangent.y() * head * 0.45, tangent.x() * head * 0.45);
+    arrowhead->addPolygon(QPolygonF{tip, base + wing, base - wing});
+    arrowhead->closeSubpath();
+  }
+  return leader;
+}
+
+void EditorDocument::Mark::paintCallout(QPainter& painter, const QColorTransform& transform, bool chromeOnly) const {
+  const auto color = style.value("color").value<QColor>();
+  const auto ink = transform.map(color);
+  QPainterPath arrowhead;
+  const auto leader = calloutLeader(&arrowhead);
+  painter.setPen(QPen(ink, calloutStroke, Qt::SolidLine, Qt::RoundCap));
+  painter.drawPath(leader);
+  painter.fillPath(arrowhead, ink);
+  auto tint = color.darker(275);
+  tint.setAlphaF(color.alphaF() * 0.94);
+  painter.setBrush(transform.map(tint));
+  painter.save();
+  painter.setClipRect(calloutBox);
+  const auto borderInset = std::min(1.0, std::min(calloutBox.width(), calloutBox.height()) / 4);
+  painter.drawRoundedRect(calloutBox.adjusted(borderInset, borderInset, -borderInset, -borderInset), calloutRadius,
+                          calloutRadius);
+  if (!chromeOnly) {
+    const auto inset = std::min(qreal(calloutInset), (std::min(calloutBox.width(), calloutBox.height()) - 1) / 2);
+    const auto content = calloutBox.adjusted(inset, inset, -inset, -inset);
+    painter.setClipRect(content);
+    painter.setFont(textFont(style));
+    painter.setPen(transform.map(QColor(Qt::white)));
+    QTextOption options;
+    options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    options.setAlignment(Qt::AlignHCenter);
+    painter.drawText(content, style.value("text").toString(), options);
+  }
+  painter.restore();
+}
+
 QRectF EditorDocument::Mark::badgeBounds() const {
   const auto origin = points.front();
   const auto size = style.value("size").toInt();
@@ -75,6 +222,9 @@ QPainterPath EditorDocument::Mark::highlightPath() const {
 }
 
 QRectF EditorDocument::Mark::bounds() const {
+  if (tool == AnnotationBox) {
+    return calloutBox;
+  }
   return tool == Number ? badgeBounds().united(highlightPath().boundingRect()) : points.boundingRect();
 }
 
@@ -126,6 +276,14 @@ QPainterPath EditorDocument::Mark::path() const {
 }
 
 bool EditorDocument::Mark::hits(QPointF point, qreal tolerance) const {
+  if (tool == AnnotationBox) {
+    QPainterPath arrowhead;
+    const auto leader = calloutLeader(&arrowhead);
+    QPainterPathStroker stroke;
+    stroke.setWidth(calloutStroke + 2 * tolerance);
+    stroke.setCapStyle(Qt::RoundCap);
+    return calloutBox.contains(point) || arrowhead.contains(point) || stroke.createStroke(leader).contains(point);
+  }
   const auto shape = path();
   if (tool != Pen && tool != Arrow && tool != Line && shape.contains(point)) {
     return true;
@@ -166,11 +324,13 @@ void EditorDocument::Mark::paint(QImage& image) const {
   QPainter painter(&image);
   painter.setRenderHint(QPainter::Antialiasing);
   painter.setPen(QPen(ink, style.value("width").toInt(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-  if (tool == Text) {
+  if (tool == AnnotationBox) {
+    paintCallout(painter, transform, false);
+  } else if (tool == Text) {
     painter.setFont(textFont(style));
     QTextOption options;
     options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    constexpr auto inset = EditorDocument::textInset();
+    constexpr auto inset = plainTextInset;
     const auto content = bounds().adjusted(inset, inset, -inset, -inset);
     if (!content.isEmpty()) {
       painter.setClipRect(content);
@@ -230,6 +390,9 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, 
   defaults_[Text]["family"] = annotations.textFontFamily.isEmpty() ? QFont().family() : annotations.textFontFamily;
   defaults_[Text]["weight"] = annotations.textFontWeight;
   defaults_[Text]["size"] = annotations.textFontSize;
+  defaults_[AnnotationBox]["color"] = QColor("#c178f1");
+  defaults_[AnnotationBox]["size"] = 20;
+  defaults_[AnnotationBox]["weight"] = int(QFont::DemiBold);
   for (std::size_t tool = 0; tool < defaults_.size(); ++tool) {
     defaults_[tool].insert(saved[tool]);
   }
@@ -239,7 +402,8 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, 
 QImage EditorDocument::render(bool canvas) const {
   const auto& state = !canvas && gesture_ ? gesture_->before : state_;
   auto image = original_;
-  if (!state.marks.isEmpty()) {
+  const bool showCalloutDraft = canvas && editingCallout();
+  if (!state.marks.isEmpty() || showCalloutDraft) {
     const auto format = image.depth() > 32 ? QImage::Format_RGBA64_Premultiplied : QImage::Format_ARGB32_Premultiplied;
     image.convertTo(format);
     for (qsizetype index = 0; index < state.marks.size(); ++index) {
@@ -255,6 +419,12 @@ QImage EditorDocument::render(bool canvas) const {
   if (canvas && image.colorSpace().isValid() && image.colorSpace() != QColorSpace::SRgb) {
     image.convertToColorSpace(QColorSpace::SRgb);
   }
+  if (showCalloutDraft) {
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(-area.topLeft());
+    textDraft_->paintCallout(painter, QColorTransform(), true);
+  }
   return image;
 }
 
@@ -268,7 +438,7 @@ QRectF EditorDocument::selection() const {
     return {};
   }
   const auto& mark = state_.marks[selected_];
-  if (mark.tool == Text) {
+  if (mark.tool == Text || mark.tool == AnnotationBox) {
     return mark.bounds();
   }
   const auto margin = std::max(2, mark.style.value("width").toInt()) / 2.0;
@@ -288,6 +458,9 @@ QVariantList EditorDocument::selectionEndpoints() const {
     return {};
   }
   const auto& mark = state_.marks[selected_];
+  if (mark.tool == AnnotationBox && !editingText()) {
+    return {mark.points.front()};
+  }
   return mark.tool == Arrow || mark.tool == Line ? QVariantList{mark.points.front(), mark.points.back()}
                                                  : QVariantList();
 }
@@ -303,7 +476,16 @@ QRectF EditorDocument::textBox() const {
 }
 
 bool EditorDocument::textBoxResizable() const {
-  return editingText() || (!cropping() && selected_ >= 0 && state_.marks[selected_].tool == Text);
+  return (editingText() && !editingCallout()) ||
+         (!cropping() && selected_ >= 0 && state_.marks[selected_].tool == Text);
+}
+
+int EditorDocument::textInset() const {
+  if (!editingCallout()) {
+    return plainTextInset;
+  }
+  const auto box = textDraft_->bounds();
+  return std::min(calloutInset, int((std::min(box.width(), box.height()) - 1) / 2));
 }
 
 QFont EditorDocument::annotationFont() const { return textFont(textDraft_ ? textDraft_->style : properties()); }
@@ -395,7 +577,12 @@ void EditorDocument::begin(QPointF point, qreal tolerance) {
       ++number;
     }
     gesture_->drawing = true;
-    state_.marks.append(Mark{tool_, QPolygonF{point}, defaults_[tool_], number});
+    state_.marks.append(Mark{tool_, QPolygonF{point}, defaults_[tool_], number, {}});
+    if (tool_ == AnnotationBox) {
+      auto& mark = state_.marks.last();
+      mark.points.append(point);
+      mark.placeCallout(QRectF(view()), true);
+    }
   }
   notify();
 }
@@ -445,7 +632,14 @@ void EditorDocument::move(QPointF point, bool constrainShape) {
       const auto target = initial.points[endpoint] + delta;
       const QPointF boundedTarget(std::clamp(target.x(), image.left(), image.right()),
                                   std::clamp(target.y(), image.top(), image.bottom()));
-      if (boundedTarget != initial.points[1 - endpoint]) {
+      if (mark.tool == AnnotationBox) {
+        mark.points[0] = bounded(target);
+        if (mark.points != initial.points) {
+          mark.placeCallout(QRectF(view()));
+        } else {
+          mark = initial;
+        }
+      } else if (boundedTarget != initial.points[1 - endpoint]) {
         mark.points[endpoint] = boundedTarget;
       }
     } else {
@@ -509,13 +703,26 @@ void EditorDocument::move(QPointF point, bool constrainShape) {
       if (delta.x() != 0 && QLineF(start, point).length() > gesture_->tolerance) {
         mark.points.append(point);
       }
+    } else if (mark.tool == AnnotationBox) {
+      mark.points.back() = point;
+      mark.placeCallout(QRectF(view()), QLineF(start, point).length() <= gesture_->tolerance);
     } else if (mark.tool == Rectangle || mark.tool == Ellipse || mark.tool == Arrow || mark.tool == Blur ||
                mark.tool == Text || mark.tool == Line) {
       mark.points = QPolygonF{gesture_->start, point};
     }
   } else {
     const auto& initial = gesture_->before.marks[selected_];
-    state_.marks[selected_].points = initial.points.translated(translation(initial.bounds(), QRectF(view()), delta));
+    auto& mark = state_.marks[selected_];
+    if (mark.tool == AnnotationBox) {
+      if (delta.isNull()) {
+        mark = initial;
+      } else if (initial.bounds().contains(start)) {
+        mark.points.back() = initial.bounds().center() + delta;
+        mark.placeCallout(QRectF(view()));
+      }
+    } else {
+      mark.points = initial.points.translated(translation(initial.bounds(), QRectF(view()), delta));
+    }
   }
   notify();
 }
@@ -531,15 +738,17 @@ void EditorDocument::finish(QPointF point, bool constrainShape) {
     }
   } else if (gesture_->drawing) {
     const auto& mark = state_.marks.last();
-    if (mark.tool == Text) {
+    if (mark.tool == AnnotationBox) {
+      textDraft_ = state_.marks.takeLast();
+    } else if (mark.tool == Text) {
       textDraft_ = state_.marks.takeLast();
       auto box = textDraft_->bounds();
       const QRectF area(view());
       if (QLineF(gesture_->start, bounded(point)).length() <= gesture_->tolerance) {
         const QFontMetricsF metrics(textFont(textDraft_->style));
-        const auto width = std::min(area.width(), metrics.averageCharWidth() * 20 + 2 * textInset());
+        const auto width = std::min(area.width(), metrics.averageCharWidth() * 20 + 2 * plainTextInset);
         const auto height =
-            std::min(area.height(), std::ceil(metrics.height() + metrics.lineSpacing()) + 2 * textInset());
+            std::min(area.height(), std::ceil(metrics.height() + metrics.lineSpacing()) + 2 * plainTextInset);
         box = {std::min(gesture_->start.x(), area.right() - width),
                std::min(gesture_->start.y(), area.bottom() - height), width, height};
       } else {
@@ -578,8 +787,30 @@ void EditorDocument::cancelGesture() {
 }
 
 void EditorDocument::editSelectedText() {
-  if (!busy() && selected_ >= 0 && state_.marks[selected_].tool == Text) {
+  if (!busy() && selected_ >= 0 &&
+      (state_.marks[selected_].tool == Text || state_.marks[selected_].tool == AnnotationBox)) {
     textDraft_ = state_.marks[selected_];
+    notify();
+  }
+}
+
+bool EditorDocument::editCalloutAt(QPointF point) {
+  if (tool_ != Select || cropping() || editingText() || selected_ < 0) {
+    return false;
+  }
+  const auto& mark = state_.marks[selected_];
+  if (mark.tool != AnnotationBox || !mark.bounds().contains(point)) {
+    return false;
+  }
+  cancelGesture();
+  editSelectedText();
+  return true;
+}
+
+void EditorDocument::updateCalloutText(const QString& text) {
+  if (editingCallout() && text != draftText()) {
+    textDraft_->style.insert("text", text);
+    textDraft_->placeCallout(QRectF(view()));
     notify();
   }
 }
@@ -588,8 +819,9 @@ void EditorDocument::commitText(const QString& text) {
   if (!textDraft_) {
     return;
   }
-  if (!text.trimmed().isEmpty() &&
-      (selected_ < 0 || text != draftText() || textDraft_->bounds() != state_.marks[selected_].bounds())) {
+  updateCalloutText(text);
+  if (!text.trimmed().isEmpty() && (selected_ < 0 || text != state_.marks[selected_].style.value("text").toString() ||
+                                    textDraft_->bounds() != state_.marks[selected_].bounds())) {
     remember(state_);
     textDraft_->style.insert("text", text);
     if (selected_ >= 0) {

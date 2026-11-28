@@ -25,7 +25,8 @@ class EditorDocument final : public QObject {
   Q_PROPERTY(QRectF pendingCrop READ pendingCrop NOTIFY changed)
   Q_PROPERTY(QRectF textBox READ textBox NOTIFY changed)
   Q_PROPERTY(bool textBoxResizable READ textBoxResizable NOTIFY changed)
-  Q_PROPERTY(int textInset READ textInset CONSTANT)
+  Q_PROPERTY(int textInset READ textInset NOTIFY changed)
+  Q_PROPERTY(bool editingCallout READ editingCallout NOTIFY changed)
   Q_PROPERTY(QFont annotationFont READ annotationFont NOTIFY changed)
   Q_PROPERTY(QString draftText READ draftText NOTIFY changed)
   Q_PROPERTY(bool editingText READ editingText NOTIFY changed)
@@ -39,7 +40,7 @@ class EditorDocument final : public QObject {
   Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
 
  public:
-  enum Tool { Select, Pen, Rectangle, Ellipse, Arrow, Text, Number, Blur, Line, ToolCount };
+  enum Tool { Select, Pen, Rectangle, Ellipse, Arrow, Text, Number, Blur, Line, AnnotationBox, ToolCount };
   Q_ENUM(Tool)
 
   using ToolDefaults = std::array<QVariantMap, ToolCount>;
@@ -58,7 +59,8 @@ class EditorDocument final : public QObject {
   QVariantList selectionEndpoints() const;
   QRectF textBox() const;
   bool textBoxResizable() const;
-  static constexpr int textInset() { return 4; }
+  int textInset() const;
+  bool editingCallout() const { return textDraft_ && textDraft_->tool == AnnotationBox; }
   QFont annotationFont() const;
   QString draftText() const;
   bool editingText() const { return textDraft_.has_value(); }
@@ -77,6 +79,8 @@ class EditorDocument final : public QObject {
   Q_INVOKABLE void finish(QPointF point, bool constrainShape = false);
   Q_INVOKABLE void cancelGesture();
   Q_INVOKABLE void editSelectedText();
+  Q_INVOKABLE bool editCalloutAt(QPointF point);
+  Q_INVOKABLE void updateCalloutText(const QString& text);
   Q_INVOKABLE void commitText(const QString& text);
   Q_INVOKABLE void cancelText();
   Q_INVOKABLE void startCrop();
@@ -96,6 +100,11 @@ class EditorDocument final : public QObject {
     QPolygonF points;
     QVariantMap style;
     int number = 0;
+    // Callout points store the pinned tip and preferred label center.
+    QRectF calloutBox;
+    void placeCallout(const QRectF& crop, bool automatic = false);
+    QPainterPath calloutLeader(QPainterPath* arrowhead = nullptr) const;
+    void paintCallout(QPainter& painter, const QColorTransform& transform, bool chromeOnly) const;
     QRectF badgeBounds() const;
     QPainterPath highlightPath() const;
     QRectF bounds() const;
