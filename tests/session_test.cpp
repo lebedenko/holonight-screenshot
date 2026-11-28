@@ -962,6 +962,88 @@ text_font_size = 36
     QCOMPARE(document->render(), rectangle);
   }
 
+  void resizeAnnotationsOnZoomedCroppedCanvas() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    using Document = screenshot::EditorDocument;
+    auto* document = qobject_cast<Document*>(workflow.document());
+    QVERIFY(document);
+
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    QVERIFY(canvas && zoom);
+
+    QImage fixture(240, 180, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    document->startCrop();
+    document->begin({40, 30}, 1);
+    document->finish({190, 135});
+    document->applyCrop();
+    QCOMPARE(document->crop(), QRect(40, 30, 150, 105));
+    QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 7)));
+    QTRY_COMPARE(canvas->width(), 300);
+
+    const auto scene = [&](QPointF source) {
+      return canvas->mapToScene((source - document->crop().topLeft()) * 2).toPoint();
+    };
+    const auto draw = [&](Document::Tool tool, QPointF start, QPointF end) {
+      document->setTool(tool);
+      document->begin(start, 1);
+      document->finish(end);
+    };
+    draw(Document::Rectangle, {60, 45}, {100, 75});
+    draw(Document::Arrow, {110, 55}, {145, 85});
+    document->setTool(Document::Select);
+
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene({80, 60}));
+    QCOMPARE(document->selectionBox(), QRectF(60, 45, 40, 30));
+    const auto corner = scene({100, 75});
+    const auto newCorner = scene({112, 87});
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, corner);
+    QTest::mouseMove(window, newCorner);
+    QCOMPARE(document->selectionBox(), QRectF(60, 45, 52, 42));
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, newCorner);
+
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene({124, 67}));
+    const QVariantList initialEnds{QPointF(110, 55), QPointF(145, 85)};
+    QCOMPARE(document->selectionEndpoints(), initialEnds);
+    const auto tip = scene({145, 85});
+    const auto newTip = scene({160, 105});
+    const QVariantList resizedEnds{QPointF(110, 55), QPointF(160, 105)};
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, tip);
+    QTest::mouseMove(window, newTip);
+    QCOMPARE(document->selectionEndpoints(), resizedEnds);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, newTip);
+    QCOMPARE(document->selectionEndpoints(), initialEnds);
+
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, tip);
+    QTest::mouseMove(window, newTip);
+    QCOMPARE(document->selectionEndpoints(), resizedEnds);
+    auto* grabber = window->mouseGrabberItem();
+    QVERIFY(grabber);
+    grabber->ungrabMouse();
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, newTip);
+    QCOMPARE(document->selectionEndpoints(), initialEnds);
+    QVERIFY(!document->busy());
+
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, tip);
+    QTest::mouseMove(window, newTip);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, newTip);
+    QCOMPARE(document->selectionEndpoints(), resizedEnds);
+    QVERIFY(!document->busy());
+  }
+
   void selectPansZoomedEditor() {
     Registry registry;
     registry.advertise(screenProtocol);

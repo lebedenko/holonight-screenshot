@@ -212,6 +212,121 @@ class EditorTest final : public QObject {
     QCOMPARE(document.render(true), result);
   }
 
+  void resizeBoxes_data() {
+    QTest::addColumn<int>("tool");
+    QTest::newRow("rectangle") << int(EditorDocument::Rectangle);
+    QTest::newRow("ellipse") << int(EditorDocument::Ellipse);
+    QTest::newRow("blur") << int(EditorDocument::Blur);
+  }
+
+  void resizeBoxes() {
+    QFETCH(int, tool);
+    QImage original(80, 60, QImage::Format_RGB32);
+    original.fill(Qt::black);
+    EditorDocument document;
+    document.reset(original);
+    draw(document, EditorDocument::Pen, {56, 15}, {56, 49});
+    draw(document, EditorDocument::Pen, {64, 15}, {64, 49}, Qt::green);
+    draw(document, static_cast<EditorDocument::Tool>(tool), {50, 40}, {20, 10});
+    draw(document, EditorDocument::Pen, {70, 15}, {70, 49}, Qt::yellow);
+    document.setTool(EditorDocument::Select);
+    document.begin({35, 25}, 1);
+    document.finish({35, 25});
+    const auto before = document.render();
+    const auto style = document.properties();
+    const QRectF initial(20, 10, 30, 30);
+    QCOMPARE(document.selectionBox(), initial);
+
+    // Start off the handle center to verify that resizing uses the pointer delta.
+    const QPointF press(49, 39);
+    const auto edges = Qt::RightEdge | Qt::BottomEdge;
+    document.beginAnnotationResize(press, edges);
+    document.move({5, 5});
+    QCOMPARE(document.selectionBox(), QRectF(20, 10, 1, 1));
+    document.move({120, 90});
+    QCOMPARE(document.selectionBox(), QRectF(20, 10, 60, 50));
+    const auto preview = document.render(true);
+    QVERIFY(preview != before);
+    if (tool == EditorDocument::Blur) {
+      QVERIFY(preview.pixelColor(56, 30).red() < before.pixelColor(56, 30).red());
+      QVERIFY(preview.pixelColor(60, 30).red() > 0);
+      QCOMPARE(preview.pixelColor(70, 30), QColor(Qt::yellow));
+    }
+    document.cancelGesture();
+    QCOMPARE(document.selectionBox(), initial);
+    QCOMPARE(document.render(), before);
+
+    document.beginAnnotationResize(press, edges);
+    document.finish(press);
+    document.beginAnnotationResize(press, edges);
+    document.finish({120, 90});
+    QCOMPARE(document.render(), preview);
+    QCOMPARE(document.properties(), style);
+    document.undo();
+    QCOMPARE(document.render(), before);
+    document.undo();
+    // One more undo removes the last pen mark, proving cancellation and the click added no history.
+    QCOMPARE(document.render().pixelColor(70, 30), QColor(Qt::black));
+    document.redo();
+    QCOMPARE(document.render(), before);
+    document.redo();
+    QCOMPARE(document.render(), preview);
+  }
+
+  void resizeEndpoints_data() {
+    QTest::addColumn<int>("tool");
+    QTest::newRow("line") << int(EditorDocument::Line);
+    QTest::newRow("arrow") << int(EditorDocument::Arrow);
+  }
+
+  void resizeEndpoints() {
+    QFETCH(int, tool);
+    const auto annotation = static_cast<EditorDocument::Tool>(tool);
+    QImage original(80, 60, QImage::Format_RGB32);
+    original.fill(Qt::black);
+    EditorDocument document;
+    document.reset(original);
+    const QPointF tail(10, 20);
+    const QPointF tip(50, 20);
+    draw(document, annotation, tail, tip);
+    document.setTool(EditorDocument::Select);
+    document.begin({30, 20}, 1);
+    document.finish({30, 20});
+    const auto before = document.render();
+    const QVariantList initial{tail, tip};
+    QCOMPARE(document.selectionEndpoints(), initial);
+
+    document.beginAnnotationResize(tail, 0, 0);
+    document.move({-10, 80});
+    const QVariantList movedTail{QPointF(0, 60), tip};
+    QCOMPARE(document.selectionEndpoints(), movedTail);
+    document.move(tip);
+    QCOMPARE(document.selectionEndpoints(), movedTail);
+    document.cancelGesture();
+    QCOMPARE(document.selectionEndpoints(), initial);
+    QCOMPARE(document.render(), before);
+
+    document.beginAnnotationResize(tip, 0, 1);
+    document.finish(tip);
+    document.beginAnnotationResize(tip, 0, 1);
+    const QPointF newTip(30, 50);
+    document.move(newTip);
+    EditorDocument expected;
+    expected.reset(original);
+    draw(expected, annotation, tail, newTip);
+    QCOMPARE(document.render(true), expected.render());
+    document.finish(newTip);
+    QCOMPARE(document.render(), expected.render());
+    document.undo();
+    QCOMPARE(document.render(), before);
+    document.undo();
+    QCOMPARE(document.render(), original);
+    document.redo();
+    QCOMPARE(document.render(), before);
+    document.redo();
+    QCOMPARE(document.render(), expected.render());
+  }
+
   void textBoxesCommitMultilineAndKeepHistory() {
     QImage original(400, 200, QImage::Format_RGB32);
     original.fill(Qt::black);

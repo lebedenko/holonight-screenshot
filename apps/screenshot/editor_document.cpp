@@ -16,19 +16,17 @@ namespace {
 
 constexpr int minimumTextSize = 2 * EditorDocument::textInset() + 1;
 
-QRectF resizedTextBox(QRectF box, const QRectF& image, Qt::Edges edges, QPointF delta) {
+QRectF resizedBox(QRectF box, const QRectF& image, Qt::Edges edges, QPointF delta, QPointF minimum) {
   if (edges.testFlag(Qt::LeftEdge)) {
-    box.setLeft(
-        std::clamp(box.left() + delta.x(), image.left(), std::max(image.left(), box.right() - minimumTextSize)));
+    box.setLeft(std::clamp(box.left() + delta.x(), image.left(), std::max(image.left(), box.right() - minimum.x())));
   } else if (edges.testFlag(Qt::RightEdge)) {
-    box.setRight(
-        std::clamp(box.right() + delta.x(), std::min(image.right(), box.left() + minimumTextSize), image.right()));
+    box.setRight(std::clamp(box.right() + delta.x(), std::min(image.right(), box.left() + minimum.x()), image.right()));
   }
   if (edges.testFlag(Qt::TopEdge)) {
-    box.setTop(std::clamp(box.top() + delta.y(), image.top(), std::max(image.top(), box.bottom() - minimumTextSize)));
+    box.setTop(std::clamp(box.top() + delta.y(), image.top(), std::max(image.top(), box.bottom() - minimum.y())));
   } else if (edges.testFlag(Qt::BottomEdge)) {
     box.setBottom(
-        std::clamp(box.bottom() + delta.y(), std::min(image.bottom(), box.top() + minimumTextSize), image.bottom()));
+        std::clamp(box.bottom() + delta.y(), std::min(image.bottom(), box.top() + minimum.y()), image.bottom()));
   }
   return box;
 }
@@ -250,6 +248,23 @@ QRectF EditorDocument::selection() const {
   return mark.path().controlPointRect().united(mark.bounds()).adjusted(-margin, -margin, margin, margin);
 }
 
+QRectF EditorDocument::selectionBox() const {
+  if (selected_ < 0 || cropping()) {
+    return {};
+  }
+  const auto& mark = state_.marks[selected_];
+  return mark.tool == Rectangle || mark.tool == Ellipse || mark.tool == Blur ? mark.bounds() : QRectF();
+}
+
+QVariantList EditorDocument::selectionEndpoints() const {
+  if (selected_ < 0 || cropping()) {
+    return {};
+  }
+  const auto& mark = state_.marks[selected_];
+  return mark.tool == Arrow || mark.tool == Line ? QVariantList{mark.points.front(), mark.points.back()}
+                                                 : QVariantList();
+}
+
 QRectF EditorDocument::textBox() const {
   if (textDraft_) {
     return textDraft_->bounds();
@@ -370,6 +385,20 @@ void EditorDocument::beginTextResize(QPointF point, int edges) {
   notify();
 }
 
+void EditorDocument::beginAnnotationResize(QPointF point, int edges, int endpoint) {
+  if (busy() || tool_ != Select ||
+      (endpoint == -1 ? !edges || selectionBox().isEmpty() : endpoint < 0 || endpoint >= selectionEndpoints().size())) {
+    return;
+  }
+  gesture_.emplace(Gesture{.before = state_,
+                           .start = point,
+                           .originalCrop = {},
+                           .edges = Qt::Edges::fromInt(edges),
+                           .resizingAnnotation = true,
+                           .endpoint = endpoint});
+  notify();
+}
+
 bool EditorDocument::drawingShape() const {
   return gesture_ && gesture_->drawing && (tool_ == Rectangle || tool_ == Ellipse);
 }
@@ -379,9 +408,31 @@ void EditorDocument::move(QPointF point, bool constrainShape) {
     return;
   }
   const auto start = gesture_->start;
+  const QRectF image(original_.rect());
+  if (gesture_->resizingAnnotation) {
+    const auto delta = point - start;
+    const auto& initial = gesture_->before.marks[selected_];
+    auto& mark = state_.marks[selected_];
+    const auto endpoint = gesture_->endpoint;
+    if (endpoint >= 0) {
+      const auto target = initial.points[endpoint] + delta;
+      const QPointF boundedTarget(std::clamp(target.x(), image.left(), image.right()),
+                                  std::clamp(target.y(), image.top(), image.bottom()));
+      if (boundedTarget != initial.points[1 - endpoint]) {
+        mark.points[endpoint] = boundedTarget;
+      }
+    } else {
+      const auto bounds = initial.bounds();
+      const QPointF minimum(std::min(1.0, bounds.width()), std::min(1.0, bounds.height()));
+      const auto box = resizedBox(bounds, image, gesture_->edges, delta, minimum);
+      mark.points = box == bounds ? initial.points : QPolygonF{box.topLeft(), box.bottomRight()};
+    }
+    notify();
+    return;
+  }
   if (gesture_->originalTextBox) {
-    const auto box =
-        resizedTextBox(*gesture_->originalTextBox, QRectF(original_.rect()), gesture_->edges, point - start);
+    const auto box = resizedBox(*gesture_->originalTextBox, image, gesture_->edges, point - start,
+                                {minimumTextSize, minimumTextSize});
     auto& mark = textDraft_ ? *textDraft_ : state_.marks[selected_];
     mark.points = QPolygonF{box.topLeft(), box.bottomRight()};
     notify();

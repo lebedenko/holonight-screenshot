@@ -69,8 +69,55 @@ Rectangle {
             source: "image://capture/" + canvas.document.revision
             cache: false
 
+            readonly property bool boxSelected: canvas.document.selectionBox.width > 0
             readonly property rect outline: canvas.document.cropping ? canvas.document.pendingCrop
-                : canvas.document.textBox.width > 0 ? canvas.document.textBox : canvas.document.selection
+                : canvas.document.textBox.width > 0 ? canvas.document.textBox
+                : boxSelected ? canvas.document.selectionBox : canvas.document.selection
+
+            component ResizeHandle: Rectangle {
+                id: resizeHandle
+
+                property int edges: 0
+                property int endpoint: -1
+                property bool textHandle: false
+                property bool resizeEnabled: true
+                property int resizeCursor: Qt.SizeAllCursor
+
+                width: 8
+                height: 8
+                color: canvas.palette.highlightedText
+                border.color: canvas.palette.highlight
+
+                MouseArea {
+                    objectName: resizeHandle.textHandle ? "annotation-text-handle-" + resizeHandle.edges
+                        : resizeHandle.endpoint >= 0 ? "annotation-endpoint-handle-" + resizeHandle.endpoint
+                        : "annotation-box-handle-" + resizeHandle.edges
+                    anchors.fill: parent
+                    enabled: resizeHandle.resizeEnabled
+                    preventStealing: true
+                    cursorShape: resizeHandle.resizeCursor
+
+                    function imagePoint(mouse: MouseEvent): point {
+                        const point = mapToItem(raster, mouse.x, mouse.y);
+                        return pointerArea.imagePoint(point.x, point.y);
+                    }
+
+                    onPressed: mouse => {
+                        if (resizeHandle.textHandle) {
+                            canvas.document.beginTextResize(imagePoint(mouse), resizeHandle.edges);
+                        } else {
+                            canvas.editorFocusRequested();
+                            canvas.document.beginAnnotationResize(imagePoint(mouse), resizeHandle.edges, resizeHandle.endpoint);
+                        }
+                    }
+                    onPositionChanged: mouse => {
+                        if (pressed)
+                            canvas.document.move(imagePoint(mouse));
+                    }
+                    onReleased: mouse => canvas.document.finish(imagePoint(mouse))
+                    onCanceled: canvas.document.cancelGesture()
+                }
+            }
 
             Rectangle {
                 id: outline
@@ -81,55 +128,45 @@ Rectangle {
                 height: raster.outline.height * canvas.scaleFactor
                 color: "transparent"
                 border.color: canvas.palette.highlight
-                z: canvas.document.textBoxResizable ? 1 : 0
+                z: canvas.document.textBoxResizable || raster.boxSelected ? 1 : 0
                 border.width: canvas.document.textBox.width > 0 ? 1 : 2
 
                 Repeater {
-                    model: canvas.document.cropping || canvas.document.textBoxResizable ? [0, 0.5, 1] : []
+                    model: canvas.document.cropping || canvas.document.textBoxResizable || raster.boxSelected ? [0, 0.5, 1] : []
                     Item {
                         id: handleRow
                         required property real modelData
                         Repeater {
                             model: [0, 0.5, 1]
-                            Rectangle {
+                            ResizeHandle {
                                 id: handle
                                 required property real modelData
-                                readonly property int edges:
+                                edges:
                                     (modelData === 0 ? Qt.LeftEdge : modelData === 1 ? Qt.RightEdge : 0)
                                     | (handleRow.modelData === 0 ? Qt.TopEdge : handleRow.modelData === 1 ? Qt.BottomEdge : 0)
                                 visible: modelData !== 0.5 || handleRow.modelData !== 0.5
                                 x: modelData * outline.width - width / 2
                                 y: handleRow.modelData * outline.height - height / 2
-                                width: 8
-                                height: 8
-                                color: canvas.palette.highlightedText
-                                border.color: canvas.palette.highlight
-
-                                MouseArea {
-                                    objectName: "annotation-text-handle-" + handle.edges
-                                    anchors.fill: parent
-                                    enabled: canvas.document.textBoxResizable
-                                    preventStealing: true
-                                    cursorShape: handle.modelData === 0.5 ? Qt.SizeVerCursor
-                                        : handleRow.modelData === 0.5 ? Qt.SizeHorCursor
-                                        : handle.modelData === handleRow.modelData ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
-
-                                    function imagePoint(mouse: MouseEvent): point {
-                                        const point = mapToItem(raster, mouse.x, mouse.y);
-                                        return pointerArea.imagePoint(point.x, point.y);
-                                    }
-
-                                    onPressed: mouse => canvas.document.beginTextResize(imagePoint(mouse), handle.edges)
-                                    onPositionChanged: mouse => {
-                                        if (pressed)
-                                            canvas.document.move(imagePoint(mouse));
-                                    }
-                                    onReleased: mouse => canvas.document.finish(imagePoint(mouse))
-                                    onCanceled: canvas.document.cancelGesture()
-                                }
+                                textHandle: canvas.document.textBoxResizable
+                                resizeEnabled: textHandle || raster.boxSelected
+                                resizeCursor: modelData === 0.5 ? Qt.SizeVerCursor
+                                    : handleRow.modelData === 0.5 ? Qt.SizeHorCursor
+                                    : modelData === handleRow.modelData ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
                             }
                         }
                     }
+                }
+            }
+
+            Repeater {
+                model: canvas.document.selectionEndpoints.length
+                ResizeHandle {
+                    required property int index
+                    readonly property point imagePosition: canvas.document.selectionEndpoints[index] ?? Qt.point(0, 0)
+                    endpoint: index
+                    x: (imagePosition.x - canvas.document.view.x) * canvas.scaleFactor - width / 2
+                    y: (imagePosition.y - canvas.document.view.y) * canvas.scaleFactor - height / 2
+                    z: 1
                 }
             }
 

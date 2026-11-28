@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QObject>
 #include <QPolygonF>
+#include <QVariantList>
 #include <QVariantMap>
 
 #include <array>
@@ -28,6 +29,8 @@ class EditorDocument final : public QObject {
   Q_PROPERTY(QFont annotationFont READ annotationFont NOTIFY changed)
   Q_PROPERTY(QString draftText READ draftText NOTIFY changed)
   Q_PROPERTY(bool editingText READ editingText NOTIFY changed)
+  Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY changed)
+  Q_PROPERTY(QVariantList selectionEndpoints READ selectionEndpoints NOTIFY changed)
   Q_PROPERTY(QRectF selection READ selection NOTIFY changed)
   Q_PROPERTY(bool cropping READ cropping NOTIFY changed)
   Q_PROPERTY(bool drawingShape READ drawingShape NOTIFY changed)
@@ -51,6 +54,8 @@ class EditorDocument final : public QObject {
   QRect view() const { return cropping() ? original_.rect() : crop(); }
   QRectF pendingCrop() const { return pendingCrop_.value_or(QRectF()); }
   QRectF selection() const;
+  QRectF selectionBox() const;
+  QVariantList selectionEndpoints() const;
   QRectF textBox() const;
   bool textBoxResizable() const;
   static constexpr int textInset() { return 4; }
@@ -67,6 +72,7 @@ class EditorDocument final : public QObject {
   Q_INVOKABLE void setPropertyValue(const QString& key, const QVariant& value);
   Q_INVOKABLE void begin(QPointF point, qreal tolerance);
   Q_INVOKABLE void beginTextResize(QPointF point, int edges);
+  Q_INVOKABLE void beginAnnotationResize(QPointF point, int edges, int endpoint = -1);
   Q_INVOKABLE void move(QPointF point, bool constrainShape = false);
   Q_INVOKABLE void finish(QPointF point, bool constrainShape = false);
   Q_INVOKABLE void cancelGesture();
@@ -109,6 +115,8 @@ class EditorDocument final : public QObject {
     bool moveCrop = false;
     bool drawing = false;
     qreal tolerance = 0;
+    bool resizingAnnotation = false;
+    int endpoint = -1;
     std::optional<QRectF> originalTextBox = std::nullopt;
   };
 
