@@ -48,9 +48,9 @@ void savePreference(const QString& key, const QVariant& value) {
 enum class SettingType { Color, Boolean, Integer };
 
 struct ToolSetting {
-  const char* key;
-  EditorDocument::Tool tool;
-  SettingType type;
+  const char* key = "";
+  EditorDocument::Tool tool = EditorDocument::Select;
+  SettingType type = SettingType::Integer;
   int minimum = 1;
   int maximum = 256;
 
@@ -245,8 +245,9 @@ bool Workflow::loadUi() {
   engine_->setInitialProperties({{QStringLiteral("workflow"), QVariant::fromValue(static_cast<QObject*>(this))}});
   engine_->addImageProvider(QStringLiteral("capture"), new EditorImage(document_));
   engine_->load(QUrl(QStringLiteral("qrc:/screenshot/Launcher.qml")));
-  if (!engine_->rootObjects().isEmpty()) {
-    window_ = qobject_cast<QWindow*>(engine_->rootObjects().front());
+  const auto roots = engine_->rootObjects();
+  if (!roots.isEmpty()) {
+    window_ = qobject_cast<QWindow*>(roots.front());
   }
   if (!window_) {
     exitWithError(QStringLiteral("Could not load the screenshot interface."));
@@ -403,7 +404,8 @@ QList<CaptureWindow> Workflow::pickableWindows() const {
 
 QVariantList Workflow::windows() const {
   QVariantList rows;
-  for (const auto& window : pickableWindows()) {
+  const auto windows = pickableWindows();
+  for (const auto& window : windows) {
     rows.append(QVariantMap{{"id", window.id}, {"title", window.title}, {"appName", applicationName(window.appId)}});
   }
   return rows;

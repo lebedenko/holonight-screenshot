@@ -47,7 +47,7 @@ class Workflow final : public QObject {
   explicit Workflow(Options options);
   ~Workflow() override;
   void start();
-  QString page() const { return page_; }
+  const QString& page() const { return page_; }
   QVariantList modes() const;
   QString target() const;
   int delayMs() const { return options_.delayMs; }
@@ -55,8 +55,8 @@ class Workflow final : public QObject {
   void setDelayMs(int delay);
   void setIncludeCursor(bool include);
   QVariantList windows() const;
-  QString selectedWindow() const { return selectedWindow_; }
-  QString message() const { return message_; }
+  const QString& selectedWindow() const { return selectedWindow_; }
+  const QString& message() const { return message_; }
   bool fixedSavePath() const { return !options_.path.isEmpty(); }
   bool openEditor() const { return options_.editor; }
   void setOpenEditor(bool open);

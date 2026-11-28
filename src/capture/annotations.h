@@ -30,7 +30,7 @@ class Annotations {
 
  private:
   struct Mark {
-    Tool tool;
+    Tool tool = Tool::Select;
     QColor color;
     QPolygonF points;
     [[nodiscard]] bool hasArea() const;

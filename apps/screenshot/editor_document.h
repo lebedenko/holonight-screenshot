@@ -92,11 +92,11 @@ class EditorDocument final : public QObject {
 
  signals:
   void changed();
-  void toolDefaultChanged(Tool tool, const QString& key, const QVariant& value);
+  void toolDefaultChanged(screenshot::EditorDocument::Tool tool, const QString& key, const QVariant& value);
 
  private:
   struct Mark {
-    Tool tool;
+    Tool tool = Select;
     QPolygonF points;
     QVariantMap style;
     int number = 0;

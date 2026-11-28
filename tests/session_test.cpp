@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QColorSpace>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QHash>
@@ -16,15 +17,17 @@
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSocketNotifier>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimer>
 #include <QtMath>
-#include <QtTest>
 
 #include <signal.h>
 #include <sys/socket.h>
@@ -181,7 +184,8 @@ class SessionTest final : public QObject {
         QVERIFY(directory.removeRecursively());
       }
     }
-    for (const auto& path : helperDir.entryList(QDir::Files)) {
+    const auto files = helperDir.entryList(QDir::Files);
+    for (const auto& path : files) {
       QVERIFY(helperDir.remove(path));
     }
   }
@@ -316,7 +320,7 @@ class SessionTest final : public QObject {
   void launcherTargetFallback_data() {
     QTest::addColumn<QString>("stateHome");
     QTest::newRow("unset") << QString();
-    QTest::newRow("empty") << QStringLiteral("");
+    QTest::newRow("empty") << QString::fromLatin1("");
     QTest::newRow("relative") << QStringLiteral("relative-state");
   }
 
@@ -722,19 +726,19 @@ text_font_size = 36
     };
     const struct {
       Tool tool;
-      const char* key;
+      const char* key = "";
       QVariant value;
     } edits[] = {
         {Tool::Rectangle, "width", 40},
-        {Tool::Rectangle, "color", QColor("#b02020")},
+        {Tool::Rectangle, "color", QColor(0xb02020)},
         {Tool::Rectangle, "radius", 0},
         {Tool::Rectangle, "fill", QColor(Qt::transparent)},
-        {Tool::Ellipse, "fill", QColor("#40203040")},
+        {Tool::Ellipse, "fill", QColor(0x20, 0x30, 0x40, 0x40)},
         {Tool::Line, "width", 9},
-        {Tool::Text, "color", QColor("#1010b0")},
-        {Tool::AnnotationBox, "color", QColor("#b060d0")},
+        {Tool::Text, "color", QColor(0x1010b0)},
+        {Tool::AnnotationBox, "color", QColor(0xb060d0)},
         {Tool::Text, "weight", 700},
-        {Tool::Number, "color", QColor("#10b010")},
+        {Tool::Number, "color", QColor(0x10b010)},
         {Tool::Number, "size", 32},
         {Tool::Number, "square", true},
         {Tool::Blur, "strength", 25},
@@ -750,7 +754,7 @@ text_font_size = 36
       QCOMPARE(document->properties().value("width").toInt(), 12);
       document->setTool(Tool::Arrow);
       QCOMPARE(document->properties().value("width").toInt(), 12);
-      QCOMPARE(document->properties().value("color").value<QColor>(), QColor("#8b6dff"));
+      QCOMPARE(document->properties().value("color").value<QColor>(), QColor(0x8b6dff));
       document->setTool(Tool::Text);
       QCOMPARE(document->properties().value("size").toInt(), 36);
       QCOMPARE(document->properties().value("family").toString(), QString("DejaVu Sans"));

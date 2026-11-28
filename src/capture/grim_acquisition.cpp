@@ -36,7 +36,8 @@ QJsonObject normalizeWlrOutput(const QJsonObject& output) {
                                       QStringLiteral("flipped"),     QStringLiteral("flipped-90"),
                                       QStringLiteral("flipped-180"), QStringLiteral("flipped-270")};
   QJsonObject currentMode;
-  for (const auto& entry : output.value("modes").toArray()) {
+  const auto modes = output.value("modes").toArray();
+  for (const auto& entry : modes) {
     const auto mode = entry.toObject();
     const auto current = mode.value("current");
     if (!current.isBool() || (current.toBool() && !currentMode.isEmpty())) {
@@ -91,7 +92,7 @@ std::optional<Layout> parseLayout(const QByteArray& json, bool wlr) {
   QRectF bounds;
   constexpr int max = std::numeric_limits<int>::max();
   constexpr int min = std::numeric_limits<int>::min();
-  for (const auto& object : active) {
+  for (const auto& object : std::as_const(active)) {
     const auto name = object.value("name").toString();
     const auto id = object.value("id").toDouble(-1);
     const auto width = object.value("width").toDouble(-1);
@@ -160,7 +161,8 @@ QString focusedSwayWindow(const QJsonObject& node) {
     return node.value("foreign_toplevel_identifier").toString();
   }
   for (const auto* children : {"nodes", "floating_nodes"}) {
-    for (const auto& child : node.value(children).toArray()) {
+    const auto childNodes = node.value(children).toArray();
+    for (const auto& child : childNodes) {
       const auto id = focusedSwayWindow(child.toObject());
       if (!id.isEmpty()) {
         return id;

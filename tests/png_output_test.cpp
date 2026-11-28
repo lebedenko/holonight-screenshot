@@ -61,7 +61,7 @@ class PngOutputTest final : public QObject {
 
     QVERIFY(!savePng(destination, {}).isEmpty());
     QVERIFY(!savePng(directory_.path(), image()).isEmpty());
-    QTimer::singleShot(0, [] {
+    QTimer::singleShot(0, this, [] {
       auto* dialog = QApplication::activeModalWidget();
       if (dialog) {
         dialog->close();

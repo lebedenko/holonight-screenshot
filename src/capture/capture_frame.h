@@ -16,14 +16,14 @@ enum class OutputTransform { Normal, Rotate90, Rotate180, Rotate270, Flipped, Fl
 struct OutputGeometry {
   QString name;
   QRectF logicalBounds;
-  OutputTransform transform;
-  qreal scale;
+  OutputTransform transform = OutputTransform::Normal;
+  qreal scale = 1;
   QRect rasterBounds;
 };
 
 struct DesktopMapping {
   QList<OutputGeometry> outputs;
-  qreal captureScale;
+  qreal captureScale = 1;
   [[nodiscard]] QPointF rasterEdge(QPointF desktopEdge) const;
 };
 

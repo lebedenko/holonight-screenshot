@@ -513,7 +513,7 @@ void RegionOverlay::cancel() {
   finish();
 }
 
-void RegionOverlay::finish(QImage crop, QString error, QColor color) {
+void RegionOverlay::finish(QImage crop, const QString& error, QColor color) {
   if (finished_) {
     return;
   }

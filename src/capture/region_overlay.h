@@ -30,7 +30,7 @@ class RegionOverlay final : public QObject {
   Q_ENUM(Action)
 
  signals:
-  void selected(Action action, const QImage& crop);
+  void selected(screenshot::RegionOverlay::Action action, const QImage& crop);
   void colorPicked(const QColor& color);
   void canceled();
   void failed(const QString& reason);
@@ -45,12 +45,12 @@ class RegionOverlay final : public QObject {
   void undo();
   void setDesktop(bool desktop);
   void confirm(Action action);
-  void finish(QImage crop = {}, QString error = {}, QColor color = {});
+  void finish(QImage crop = {}, const QString& error = {}, QColor color = {});
 
   struct Surface {
-    QScreen* screen;
+    QScreen* screen = nullptr;
     QPointer<QQuickItem> preview;
-    OutputGeometry output;
+    OutputGeometry output{};
     std::unique_ptr<QQuickView> view;
   };
 

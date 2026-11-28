@@ -89,7 +89,7 @@ class FakeWorkflow final : public QObject {
     emit pageChanged();
   }
 
-  QString message() const { return diagnostic; }
+  const QString& message() const { return diagnostic; }
 
   void setMessage(const QString& value) {
     diagnostic = value;
@@ -114,7 +114,8 @@ QQuickItem* findItem(QQuickItem* item, const QString& name) {
   if (item->objectName() == name) {
     return item;
   }
-  for (auto* child : item->childItems()) {
+  const auto children = item->childItems();
+  for (auto* child : children) {
     if (auto* match = findItem(child, name)) {
       return match;
     }
@@ -545,13 +546,13 @@ class LauncherTest final : public QObject {
 
     const QPalette originalPalette = QGuiApplication::palette();
     QPalette changedPalette = originalPalette;
-    changedPalette.setColor(QPalette::Highlight, QColor("#563d93"));
-    changedPalette.setColor(QPalette::HighlightedText, QColor("#fff1d0"));
+    changedPalette.setColor(QPalette::Highlight, QColor(0x563d93));
+    changedPalette.setColor(QPalette::HighlightedText, QColor(0xfff1d0));
     QGuiApplication::setPalette(changedPalette);
-    QTRY_COMPARE(capture->property("foreground").value<QColor>(), QColor("#fff1d0"));
+    QTRY_COMPARE(capture->property("foreground").value<QColor>(), QColor(0xfff1d0));
     auto* captureBackground = qvariant_cast<QQuickItem*>(capture->property("background"));
     QVERIFY(captureBackground);
-    QTRY_COMPARE(captureBackground->property("color").value<QColor>(), QColor("#563d93"));
+    QTRY_COMPARE(captureBackground->property("color").value<QColor>(), QColor(0x563d93));
     QVERIFY(checked(find("target-screen")));
     QVERIFY(checked(fiveSeconds));
     QGuiApplication::setPalette(originalPalette);

@@ -107,7 +107,8 @@ QString helperCachePath(int fd) {
                  QString::fromLatin1(startTime),
                  searchPath};
   // Relative entries are interpreted in the launcher's working directory.
-  for (const auto& entry : searchPath.split(u':')) {
+  const auto entries = searchPath.split(u':');
+  for (const auto& entry : entries) {
     if (QDir::isRelativePath(entry)) {
       key.append(QDir::currentPath());
       break;
@@ -339,6 +340,9 @@ struct CaptureSession::State {
   explicit State(CaptureSession& owner) : owner(owner) {
     capabilities.unavailable.fill(QStringLiteral("Checking availability…"));
   }
+  State(const State&) = delete;
+  State& operator=(const State&) = delete;
+
   ~State() {
     helperThread.requestInterruption();
     helperThread.quit();

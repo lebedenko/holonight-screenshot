@@ -72,14 +72,20 @@ tasks:
     cmds:
       - |
         export QT_QPA_PLATFORM=offscreen
+        # Keep Qt's SIMD hash tail loads out of Memcheck runs.
+        export QT_NO_CPU_FEATURE="${QT_NO_CPU_FEATURE:+$QT_NO_CPU_FEATURE }aes vaes"
         status=0
         for test in capture editor region png-output; do
+          set --
           if [ "$test" = png-output ]; then
             export QT_QPA_PLATFORMTHEME=
+            # The file dialog uses Qt regular expressions.
+            export QT_ENABLE_REGEXP_JIT=0
+            set -- "--suppressions={{.ROOT_DIR}}/tooling/valgrind.supp"
           fi
           valgrind --tool=memcheck --leak-check=full \
             --show-leak-kinds=definite,indirect --errors-for-leak-kinds=definite,indirect \
-            --error-exitcode=1 "./${test}-test" || status=$?
+            --error-exitcode=1 "$@" "./${test}-test" || status=$?
         done
         exit "$status"
   qml-lint:

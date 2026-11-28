@@ -114,6 +114,8 @@ def analyze_build(build, analyzer):
             command = [
                 "cppcheck", f"--project={database}", "--library=qt",
                 "--enable=warning,performance,portability", "--error-exitcode=1",
+                # wayland-scanner emits C casts in generated protocol headers.
+                f"--suppress=dangerousTypeCast:{build / 'src/capture/wayland-*-client-protocol.h'}",
             ]
         subprocess.run(command, cwd=ROOT, check=True)
 

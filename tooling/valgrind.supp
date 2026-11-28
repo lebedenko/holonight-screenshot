@@ -1,0 +1,12 @@
+# Qt's forkfd probes P_PIDFD with an invalid fd and a null siginfo pointer.
+# Linux rejects the fd before writing siginfo, but Memcheck checks the pointer.
+{
+   qt-forkfd-waitid-probe
+   Memcheck:Param
+   waitid(infop)
+   fun:syscall
+   ...
+   fun:*forkfd*
+   ...
+   fun:*QProcessPrivate*start*
+}

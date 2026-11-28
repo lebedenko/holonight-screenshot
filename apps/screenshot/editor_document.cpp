@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace screenshot {
 namespace {
@@ -373,7 +374,7 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, 
   selected_ = -1;
   tool_ = Select;
   for (auto& style : defaults_) {
-    style = {{"color", QColor("#8b6dff")},
+    style = {{"color", QColor(0x8b6dff)},
              {"fill", QColor(Qt::transparent)},
              {"width", 3},
              {"radius", 8},
@@ -390,7 +391,7 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, 
   defaults_[Text]["family"] = annotations.textFontFamily.isEmpty() ? QFont().family() : annotations.textFontFamily;
   defaults_[Text]["weight"] = annotations.textFontWeight;
   defaults_[Text]["size"] = annotations.textFontSize;
-  defaults_[AnnotationBox]["color"] = QColor("#c178f1");
+  defaults_[AnnotationBox]["color"] = QColor(0xc178f1);
   defaults_[AnnotationBox]["size"] = 20;
   defaults_[AnnotationBox]["weight"] = int(QFont::DemiBold);
   for (std::size_t tool = 0; tool < defaults_.size(); ++tool) {
@@ -571,7 +572,7 @@ void EditorDocument::begin(QPointF point, qreal tolerance) {
   } else {
     int number = 0;
     if (tool_ == Number) {
-      for (const auto& mark : state_.marks) {
+      for (const auto& mark : std::as_const(state_.marks)) {
         number = std::max(number, mark.number);
       }
       ++number;
