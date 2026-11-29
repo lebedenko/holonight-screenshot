@@ -50,6 +50,7 @@ The app-local editor document stores the original capture, an ordered list of ma
 
 | Shortcut | Editor action |
 |---|---|
+| `?` | Open Keyboard shortcuts |
 | `Ctrl++`, `Ctrl+-` | Step through the toolbar zoom levels |
 | `Ctrl+0` | Restore Fit |
 | `S`, `P`, `R`, `E` | Select, Pen, Rectangle, Ellipse |
@@ -58,7 +59,9 @@ The app-local editor document stores the original capture, an ordered list of ma
 | `Ctrl+U`, `Ctrl+R` | Undo, Redo, alongside the platform shortcuts |
 | Arrow keys or `H`, `J`, `K`, `L` | Pan with Select active |
 
-Tool and zoom shortcuts are inactive during an edit or gesture, while an editable field has focus, or while an editor popup is open. Zoom in accepts both a dedicated Plus key and Plus typed with Shift.
+Open Keyboard shortcuts with the question-mark button immediately right of Show guides or by typing `?`, with Shift on layouts that require it. The scrollable dialog pauses editor shortcuts until Close or Escape restores focus to the previous control.
+
+Tool, zoom, and help shortcuts are inactive during an edit or gesture, while an editable field has focus, or while an editor popup is open. Zoom in accepts both a dedicated Plus key and Plus typed with Shift.
 
 Annotation Box pairs an auto-sized label with a curved leader in one mark. Click to place the label near the pinned tip, or drag from the tip to the preferred label center. The label wraps within the crop at up to 240 source pixels. Enter commits the callout, Shift+Enter inserts a line break, and Escape discards the draft. In Select, drag the label or the tip handle to adjust either end, or double-click the label to edit the text.
 

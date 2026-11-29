@@ -1357,6 +1357,120 @@ text_font_size = 36
     QCOMPARE(index(), 0);
   }
 
+  void editorKeyboardHelp() {
+    QTest::failOnWarning(QRegularExpression("qrc:/screenshot/Editor.qml:"));
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(writeConfig("[general]\nclose_after_copy = false\nclose_after_save = false"));
+    const auto destination = helpers.filePath("help-save.png");
+    const auto copied = helpers.filePath("help-copy.png");
+    QVERIFY(writeHelper(QDir(helpers.path()), "wl-copy", "/usr/bin/cat > '" + copied.toUtf8() + "'"));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.path = destination, .target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    QVERIFY(document);
+    // Fit must be below the largest explicit zoom level.
+    QImage fixture(2400, 1600, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    auto* guides = window->findChild<QQuickItem*>("editor-show-guides");
+    auto* help = window->findChild<QQuickItem*>("editor-keyboard-help-button");
+    auto* dialog = window->findChild<QObject*>("editor-keyboard-help");
+    auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
+    QVERIFY(zoom && guides && help && dialog && width);
+    auto* input = width->property("contentItem").value<QQuickItem*>();
+    auto* popup = zoom->property("popup").value<QObject*>();
+    QVERIFY(input && popup);
+    const auto key = [&](Qt::Key code, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+      QTest::keyClick(window, code, modifiers);
+    };
+    const auto click = [&](QQuickItem* item) {
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                        item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+    };
+    const auto visible = [&] { return dialog->property("visible").toBool(); };
+    const auto zoomIndex = [&] { return zoom->property("currentIndex").toInt(); };
+
+    window->resize(window->minimumSize());
+    QTRY_COMPARE(window->size(), QSize(760, 520));
+    QTRY_VERIFY(help->mapToScene({0, 0}).x() >= guides->mapToScene({guides->width(), 0}).x());
+    QTRY_VERIFY(help->mapToScene({help->width(), help->height()}).y() <= window->height());
+    zoom->forceActiveFocus();
+    QVERIFY(zoom->hasActiveFocus());
+    click(help);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(dialog->property("modal").toBool());
+    QVERIFY(dialog->property("height").toReal() < window->height());
+    auto* scroll = dialog->findChild<QQuickItem*>("editor-keyboard-help-scroll");
+    QVERIFY(scroll);
+    QVERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+    auto* close = dialog->findChild<QQuickItem*>("editor-keyboard-help-close");
+    QVERIFY(close);
+    click(close);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(zoom->hasActiveFocus());
+
+    key(Qt::Key_Question);
+    QTRY_VERIFY(visible());
+    key(Qt::Key_P);
+    key(Qt::Key_Plus, Qt::ControlModifier);
+    QTest::keySequence(window, QKeySequence(QKeySequence::Copy));
+    QTest::keySequence(window, QKeySequence(QKeySequence::Save));
+    QCOMPARE(document->tool(), EditorDocument::Select);
+    QCOMPARE(zoomIndex(), 0);
+    QVERIFY(!QFileInfo::exists(destination));
+    QVERIFY(!QFileInfo::exists(copied));
+
+    key(Qt::Key_Escape);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(zoom->hasActiveFocus());
+    key(Qt::Key_P);
+    QCOMPARE(document->tool(), EditorDocument::Pen);
+    key(Qt::Key_Plus, Qt::ControlModifier);
+    QVERIFY(zoomIndex() > 0);
+
+    key(Qt::Key_Question, Qt::ShiftModifier);
+    QTRY_VERIFY(visible());
+    key(Qt::Key_Escape);
+    QTRY_VERIFY(!visible());
+
+    input->forceActiveFocus();
+    QVERIFY(input->hasActiveFocus());
+    QVERIFY(!help->isEnabled());
+    key(Qt::Key_Question);
+    QVERIFY(!visible());
+
+    zoom->forceActiveFocus();
+    key(Qt::Key_C);
+    QVERIFY(document->cropping());
+    QVERIFY(!help->isEnabled());
+    key(Qt::Key_Question);
+    QVERIFY(!visible());
+    key(Qt::Key_Escape);
+    QVERIFY(!document->cropping());
+
+    QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+    QVERIFY(popup->property("visible").toBool());
+    QVERIFY(!help->isEnabled());
+    key(Qt::Key_Question, Qt::ShiftModifier);
+    QVERIFY(!visible());
+    QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+
+    QTest::keySequence(window, QKeySequence(QKeySequence::Copy));
+    QTRY_VERIFY(QFileInfo::exists(copied));
+    QTest::keySequence(window, QKeySequence(QKeySequence::Save));
+    QTRY_VERIFY(QFileInfo::exists(destination));
+  }
+
   void editorSavesOnlyOnRequest() {
     const auto themePaths = QIcon::themeSearchPaths();
     const auto fallbackPaths = QIcon::fallbackSearchPaths();
@@ -1415,9 +1529,9 @@ text_font_size = 36
         loadedIcons.insert(source);
       }
     }
-    const QStringList icons{"select",         "pen",    "rectangle", "ellipse", "arrow", "line", "text",
-                            "annotation-box", "number", "blur",      "crop",    "minus", "plus", "window-close",
-                            "undo",           "redo",   "zoom",      "copy",    "save"};
+    const QStringList icons{"select",         "pen",    "rectangle", "ellipse", "arrow", "line",         "text",
+                            "annotation-box", "number", "blur",      "crop",    "minus", "plus",         "window-close",
+                            "undo",           "redo",   "zoom",      "copy",    "save",  "keyboard-help"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));

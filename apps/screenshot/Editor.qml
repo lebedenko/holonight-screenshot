@@ -15,7 +15,14 @@ FocusScope {
     readonly property bool textFocused: canvas.textInputFocused || propertiesPanel.textInputFocused
 
     readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
-        && !zoom.popup.visible && !propertiesPanel.popupOpen
+        && !zoom.popup.visible && !propertiesPanel.popupOpen && !keyboardHelp.visible
+
+    function openKeyboardHelp() {
+        if (!toolAndZoomShortcutsEnabled)
+            return;
+        keyboardHelp.previousFocus = editor.Window.window.activeFocusItem;
+        keyboardHelp.open();
+    }
 
     component IconButton: ToolButton {
         display: AbstractButton.IconOnly
@@ -61,7 +68,7 @@ FocusScope {
     Keys.priority: Keys.AfterItem
     Keys.onPressed: event => {
         if (editor.document.tool !== 0 || editor.document.busy || editor.textFocused
-                || zoom.popup.visible || (event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier)
+                || zoom.popup.visible || keyboardHelp.visible || (event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier)
             return;
 
         const step = 40;
@@ -89,23 +96,27 @@ FocusScope {
     }
 
     Shortcut {
+        id: copyShortcut
         sequences: [StandardKey.Copy]
-        enabled: !editor.document.busy && !editor.textFocused
+        enabled: !keyboardHelp.visible && !editor.document.busy && !editor.textFocused
         onActivated: editor.workflow.copy()
     }
     Shortcut {
+        id: saveShortcut
         sequences: [StandardKey.Save]
-        enabled: !editor.document.busy
+        enabled: !keyboardHelp.visible && !editor.document.busy
         onActivated: editor.workflow.save()
     }
     Shortcut {
+        id: undoShortcut
         sequences: [StandardKey.Undo, "Ctrl+U"]
-        enabled: editor.document.canUndo && !editor.textFocused
+        enabled: !keyboardHelp.visible && editor.document.canUndo && !editor.textFocused
         onActivated: editor.document.undo()
     }
     Shortcut {
+        id: redoShortcut
         sequences: [StandardKey.Redo, "Ctrl+R"]
-        enabled: editor.document.canRedo && !editor.textFocused
+        enabled: !keyboardHelp.visible && editor.document.canRedo && !editor.textFocused
         onActivated: editor.document.redo()
     }
     Shortcut {
@@ -125,22 +136,22 @@ FocusScope {
     }
     Shortcut {
         sequence: "Delete"
-        enabled: !editor.document.busy && !editor.textFocused
+        enabled: !keyboardHelp.visible && !editor.document.busy && !editor.textFocused
         onActivated: editor.document.deleteSelection()
     }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: editor.document.cropping
+        enabled: !keyboardHelp.visible && editor.document.cropping
         onActivated: editor.document.applyCrop()
     }
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        enabled: editor.document.editingText
+        enabled: !keyboardHelp.visible && editor.document.editingText
         onActivated: canvas.commitText()
     }
     Shortcut {
         sequence: "Escape"
-        enabled: editor.document.busy
+        enabled: !keyboardHelp.visible && editor.document.busy
         onActivated: {
             if (editor.document.editingText)
                 editor.document.cancelText();
@@ -148,6 +159,121 @@ FocusScope {
                 editor.document.cancelCrop();
             else
                 editor.document.cancelGesture();
+        }
+    }
+
+    Shortcut {
+        sequences: ["?", "Shift+?"]
+        enabled: editor.toolAndZoomShortcutsEnabled
+        autoRepeat: false
+        onActivated: editor.openKeyboardHelp()
+    }
+
+    component ShortcutGroup: ColumnLayout {
+        id: group
+
+        required property string title
+        required property var rows
+        Layout.fillWidth: true
+
+        Label {
+            text: group.title
+            font.bold: true
+        }
+        Repeater {
+            model: group.rows
+
+            RowLayout {
+                id: shortcutRow
+
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 16
+
+                Label {
+                    Layout.fillWidth: true
+                    text: shortcutRow.modelData[0]
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    text: shortcutRow.modelData[1]
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: keyboardHelp
+        objectName: "editor-keyboard-help"
+
+        property Item previousFocus
+        title: qsTr("Keyboard shortcuts")
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(500, editor.width - 32)
+        height: Math.min(implicitHeight, editor.height - 32)
+        onClosed: {
+            if (previousFocus)
+                previousFocus.forceActiveFocus();
+            previousFocus = null;
+        }
+
+        footer: Item {
+            implicitHeight: closeHelp.implicitHeight + keyboardHelp.padding
+
+            Button {
+                id: closeHelp
+                objectName: "editor-keyboard-help-close"
+                anchors.right: parent.right
+                anchors.rightMargin: keyboardHelp.rightPadding
+                text: qsTr("Close")
+                onClicked: keyboardHelp.close()
+            }
+        }
+
+        contentItem: ScrollView {
+            objectName: "editor-keyboard-help-scroll"
+            clip: true
+            contentWidth: availableWidth
+            contentHeight: shortcutGroups.implicitHeight
+            ScrollBar.vertical.policy: ScrollBar.AlwaysOn
+            rightPadding: effectiveScrollBarWidth
+
+            ColumnLayout {
+                id: shortcutGroups
+                width: parent.width
+                spacing: 16
+
+                ShortcutGroup {
+                    title: qsTr("Tools")
+                    rows: toolRail.shortcutRows
+                }
+                ShortcutGroup {
+                    title: qsTr("Navigation")
+                    rows: [
+                        [qsTr("Zoom in"), "Ctrl++"],
+                        [qsTr("Zoom out"), "Ctrl+-"],
+                        [qsTr("Fit"), "Ctrl+0"],
+                        [qsTr("Pan in Select mode"), qsTr("Arrow keys or H, J, K, L")]
+                    ]
+                }
+                ShortcutGroup {
+                    title: qsTr("Editing")
+                    rows: [
+                        [qsTr("Copy"), copyShortcut.nativeText],
+                        [qsTr("Save"), saveShortcut.nativeText],
+                        [qsTr("Undo"), qsTr("%1, Ctrl+U").arg(undoShortcut.nativeText)],
+                        [qsTr("Redo"), qsTr("%1, Ctrl+R").arg(redoShortcut.nativeText)],
+                        [qsTr("Delete selection"), qsTr("Delete")],
+                        [qsTr("Apply crop or callout"), qsTr("Enter")],
+                        [qsTr("Apply text draft"), qsTr("Ctrl+Enter")],
+                        [qsTr("Insert a line break in a callout"), qsTr("Shift+Enter")],
+                        [qsTr("Cancel crop, text draft, or callout"), qsTr("Esc")]
+                    ]
+                }
+            }
         }
     }
 
@@ -256,6 +382,7 @@ FocusScope {
             spacing: 6
 
             EditorToolRail {
+                id: toolRail
                 toolShortcutsEnabled: editor.toolAndZoomShortcutsEnabled
                 document: editor.document
                 tools: editor.tools
@@ -280,7 +407,7 @@ FocusScope {
         RowLayout {
             objectName: "editor-footer"
             Layout.minimumHeight: Math.max(applyCrop.implicitHeight, cancelCrop.implicitHeight,
-                applyText.implicitHeight, cancelText.implicitHeight, guides.implicitHeight)
+                applyText.implicitHeight, cancelText.implicitHeight, guides.implicitHeight, helpButton.implicitHeight)
 
             Label {
                 text: qsTr("%1 × %2 px").arg(editor.document.crop.width).arg(editor.document.crop.height)
@@ -317,7 +444,20 @@ FocusScope {
             Item { Layout.fillWidth: true }
             CheckBox {
                 id: guides
+                objectName: "editor-show-guides"
                 text: qsTr("Show guides")
+            }
+            IconButton {
+                id: helpButton
+                objectName: "editor-keyboard-help-button"
+                // Preserve the current editor focus when opening with the mouse.
+                focusPolicy: Qt.TabFocus
+                icon.source: "qrc:/screenshot/icons/keyboard-help.svg"
+                Accessible.name: qsTr("Keyboard shortcuts")
+                ToolTip.text: "?"
+                ToolTip.visible: hovered
+                enabled: editor.toolAndZoomShortcutsEnabled
+                onClicked: editor.openKeyboardHelp()
             }
         }
     }

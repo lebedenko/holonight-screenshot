@@ -11,6 +11,21 @@ Rectangle {
     required property bool toolShortcutsEnabled
     required property color panelColor
 
+    readonly property var toolBindings: [
+        { tool: 0, icon: "select", shortcut: "S" },
+        { tool: 2, icon: "rectangle", shortcut: "R" },
+        { tool: 3, icon: "ellipse", shortcut: "E" },
+        { tool: 4, icon: "arrow", shortcut: "A" },
+        { tool: 8, icon: "line", shortcut: "Shift+L" },
+        { tool: 5, icon: "text", shortcut: "T" },
+        { tool: 9, icon: "annotation-box", shortcut: "X", tooltip: qsTr("Click the target or drag from it to place the label.") },
+        { tool: 6, icon: "number", shortcut: "N" },
+        { tool: 7, icon: "blur", shortcut: "B" },
+        { tool: 1, icon: "pen", shortcut: "P" }
+    ]
+    readonly property var shortcutRows: toolBindings.map(binding => [tools[binding.tool], binding.shortcut])
+        .concat([[cropButton.text, cropButton.toolShortcut]])
+
     component RailButton: ToolButton {
         id: button
         display: AbstractButton.IconOnly
@@ -82,18 +97,7 @@ Rectangle {
 
         Repeater {
             id: annotationButtons
-            model: [
-                { tool: 0, icon: "select", shortcut: "S" },
-                { tool: 2, icon: "rectangle", shortcut: "R" },
-                { tool: 3, icon: "ellipse", shortcut: "E" },
-                { tool: 4, icon: "arrow", shortcut: "A" },
-                { tool: 8, icon: "line", shortcut: "Shift+L" },
-                { tool: 5, icon: "text", shortcut: "T" },
-                { tool: 9, icon: "annotation-box", shortcut: "X", tooltip: qsTr("Click the target or drag from it to place the label.") },
-                { tool: 6, icon: "number", shortcut: "N" },
-                { tool: 7, icon: "blur", shortcut: "B" },
-                { tool: 1, icon: "pen", shortcut: "P" }
-            ]
+            model: rail.toolBindings
 
             RailButton {
                 required property var modelData
@@ -112,6 +116,7 @@ Rectangle {
         }
 
         RailButton {
+            id: cropButton
             width: railButtons.width
             height: rail.buttonHeight
             iconName: "crop"
