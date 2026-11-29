@@ -6,6 +6,7 @@
 #include "region_overlay.h"
 
 #include <QCoreApplication>
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -24,6 +25,7 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
+#include <QUuid>
 #include <QWindow>
 
 #include <algorithm>
@@ -33,6 +35,15 @@
 
 namespace screenshot {
 namespace {
+
+const auto portalService = QStringLiteral("org.freedesktop.portal.Desktop");
+const auto portalDesktop = QStringLiteral("/org/freedesktop/portal/desktop");
+const auto portalRequest = QStringLiteral("org.freedesktop.portal.Request");
+
+void closePortalRequest(const QString& path) {
+  QDBusConnection::sessionBus().asyncCall(
+      QDBusMessage::createMethodCall(portalService, path, portalRequest, QStringLiteral("Close")));
+}
 
 constexpr std::array launcherTargets{CaptureTarget::Area, CaptureTarget::Screen, CaptureTarget::Window};
 
@@ -235,7 +246,7 @@ Workflow::Workflow(Options options)
   connect(&document_, &EditorDocument::toolDefaultChanged, this, saveToolDefault);
 }
 
-Workflow::~Workflow() = default;
+Workflow::~Workflow() { cancelColorPick(); }
 
 bool Workflow::loadUi() {
   if (engine_) {
@@ -621,6 +632,106 @@ void Workflow::copy() {
   if (error.isEmpty() && config_.closeAfterCopy) {
     QCoreApplication::exit(0);
   }
+}
+
+bool Workflow::subscribeColorPick(const QString& path) {
+  return QDBusConnection::sessionBus().connect(portalService, path, portalRequest, QStringLiteral("Response"), this,
+                                               SLOT(colorPickResponse(uint, QVariantMap, QDBusMessage)));
+}
+
+void Workflow::clearColorPick() {
+  if (!colorPickPending()) {
+    return;
+  }
+  QDBusConnection::sessionBus().disconnect(portalService, colorPickPath_, portalRequest, QStringLiteral("Response"),
+                                           this, SLOT(colorPickResponse(uint, QVariantMap, QDBusMessage)));
+  colorPickPath_.clear();
+  emit colorPickPendingChanged();
+}
+
+void Workflow::pickScreenColor() {
+  if (colorPickPending()) {
+    return;
+  }
+  const auto bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected()) {
+    emit screenColorPickFailed();
+    return;
+  }
+
+  const auto token = QStringLiteral("holonight_") + QUuid::createUuid().toString(QUuid::Id128);
+  const auto sender = bus.baseService().mid(1).replace('.', '_');
+  const auto path = portalDesktop + QStringLiteral("/request/") + sender + '/' + token;
+  // Subscribe to the predicted path before dispatch, since the response can arrive immediately.
+  if (!subscribeColorPick(path)) {
+    emit screenColorPickFailed();
+    return;
+  }
+  colorPickPath_ = path;
+  auto call = QDBusMessage::createMethodCall(
+      portalService, portalDesktop, QStringLiteral("org.freedesktop.portal.Screenshot"), QStringLiteral("PickColor"));
+  // An empty parent identifier is valid when the application cannot export a window handle.
+  call << QString() << QVariantMap{{QStringLiteral("handle_token"), token}};
+  auto* watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, path](QDBusPendingCallWatcher* finished) {
+    const QDBusPendingReply<QDBusObjectPath> reply = *finished;
+    finished->deleteLater();
+    if (colorPickPath_ != path) {
+      if (!reply.isError()) {
+        closePortalRequest(reply.value().path());
+      }
+      return;
+    }
+    if (reply.isError()) {
+      clearColorPick();
+      emit screenColorPickFailed();
+      return;
+    }
+    const auto handle = reply.value().path();
+    if (handle != path) {
+      clearColorPick();
+      if (subscribeColorPick(handle)) {
+        colorPickPath_ = handle;
+        emit colorPickPendingChanged();
+      } else {
+        closePortalRequest(handle);
+        emit screenColorPickFailed();
+      }
+    }
+  });
+  emit colorPickPendingChanged();
+}
+
+void Workflow::cancelColorPick() {
+  if (colorPickPending()) {
+    closePortalRequest(colorPickPath_);
+    clearColorPick();
+  }
+}
+
+void Workflow::colorPickResponse(uint response, const QVariantMap& results, const QDBusMessage& message) {
+  if (message.path() != colorPickPath_) {
+    return;
+  }
+  clearColorPick();
+  if (response == 1) {
+    return;
+  }
+  const auto color = results.value(QStringLiteral("color"));
+  if (response == 0 && color.metaType() == QMetaType::fromType<QDBusArgument>()) {
+    const auto argument = color.value<QDBusArgument>();
+    if (argument.currentSignature() == QStringLiteral("(ddd)")) {
+      std::array<double, 3> rgb{};
+      argument.beginStructure();
+      argument >> rgb[0] >> rgb[1] >> rgb[2];
+      argument.endStructure();
+      if (std::ranges::all_of(rgb, [](double value) { return value >= 0 && value <= 1; })) {
+        emit screenColorPicked(QColor::fromRgbF(rgb[0], rgb[1], rgb[2]));
+        return;
+      }
+    }
+  }
+  emit screenColorPickFailed();
 }
 
 void Workflow::save() {

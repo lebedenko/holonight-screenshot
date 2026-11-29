@@ -1220,6 +1220,111 @@ text_font_size = 36
     QCOMPARE(document->tool(), EditorDocument::Line);
   }
 
+  void editorColorDialogEditsSelectionAndRestoresFocus() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    QVERIFY(document);
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    window->resize(window->minimumSize());
+
+    QImage fixture(100, 100, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    document->setTool(EditorDocument::Rectangle);
+    document->setPropertyValue("color", QColor(Qt::red));
+    document->begin({15, 15}, 1);
+    document->finish({60, 60});
+    document->setTool(EditorDocument::Select);
+    document->begin({30, 30}, 1);
+    document->finish({30, 30});
+    QCOMPARE(document->propertyTool(), EditorDocument::Rectangle);
+    const auto original = document->render();
+
+    auto* stroke = window->findChild<QQuickItem*>("editor-swatch-color");
+    auto* fill = window->findChild<QQuickItem*>("editor-swatch-fill");
+    auto* dialog = window->findChild<QObject*>("editor-color-dialog");
+    QVERIFY(stroke && fill && dialog);
+    const auto click = [&](QQuickItem* item) {
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                        item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+    };
+    const auto typeHex = [&](const QString& text) {
+      QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+      for (const auto character : text) {
+        QTest::keyClick(window, character.toLatin1());
+      }
+    };
+    const auto visible = [&] { return dialog->property("visible").toBool(); };
+
+    const auto openSwatch = [&](QQuickItem* swatch) {
+      swatch->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_Space);
+    };
+
+    openSwatch(stroke);
+    QTRY_VERIFY(visible());
+    auto* hex = dialog->findChild<QQuickItem*>("editor-color-hex");
+    auto* ok = dialog->findChild<QQuickItem*>("editor-color-ok");
+    auto* cancel = dialog->findChild<QQuickItem*>("editor-color-cancel");
+    QVERIFY(hex && ok && cancel);
+    QTRY_VERIFY(hex->hasActiveFocus());
+    QCOMPARE(hex->property("text").toString(), QString("#FF0000"));
+    typeHex("#xyz");
+    QCOMPARE(hex->property("text").toString(), QString("#xyz"));
+    QVERIFY(!ok->isEnabled());
+    click(ok);
+    QVERIFY(visible());
+    QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
+    QCOMPARE(document->render(), original);
+    typeHex("#0000ff");
+    QVERIFY(ok->isEnabled());
+    click(cancel);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(stroke->hasActiveFocus());
+    QCOMPARE(document->render(), original);
+
+    openSwatch(fill);
+    QTRY_VERIFY(visible());
+    QTRY_VERIFY(hex->hasActiveFocus());
+    QCOMPARE(hex->property("text").toString(), QString("#FF0000"));
+    typeHex("#8000ff00");
+    QVERIFY(ok->isEnabled());
+    QCOMPARE(document->render(), original);
+    click(ok);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(fill->hasActiveFocus());
+    QCOMPARE(document->properties().value("fill").value<QColor>(), QColor("#8000ff00"));
+    QCOMPARE(document->render().pixelColor(30, 30), QColor(0, 128, 0));
+    QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
+    QCOMPARE(document->render(), original);
+    document->begin({30, 30}, 1);
+    document->finish({30, 30});
+    QCOMPARE(document->propertyTool(), EditorDocument::Rectangle);
+
+    openSwatch(stroke);
+    QTRY_VERIFY(visible());
+    QTRY_VERIFY(hex->hasActiveFocus());
+    typeHex("#0000ff");
+    cancel->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Delete);
+    QTest::keyClick(window, Qt::Key_P);
+    QCOMPARE(document->render(), original);
+    QCOMPARE(document->tool(), EditorDocument::Select);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(stroke->hasActiveFocus());
+    QCOMPARE(document->properties().value("color").value<QColor>(), QColor(Qt::red));
+  }
+
   void editorToolZoomAndHistoryShortcuts() {
     Registry registry;
     registry.advertise(screenProtocol);

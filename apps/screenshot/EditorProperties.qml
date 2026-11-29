@@ -2,18 +2,19 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 ScrollView {
     id: sidebar
 
+    required property var workflow
     required property var document
     required property var tools
     required property color panelColor
     readonly property bool textInputFocused: widthControl.activeFocus
         || radiusControl.activeFocus || sizeControl.activeFocus || strengthControl.activeFocus
 
-    readonly property bool popupOpen: badgeStyle.popup.visible || colorPicker.visible
+    readonly property bool colorDialogOpen: colorPicker.visible
+    readonly property bool badgeStylePopupOpen: badgeStyle.popup.visible
 
     component PropertyNumber: SpinBox {
         required property string key
@@ -29,10 +30,10 @@ ScrollView {
         required property string key
         readonly property color value: sidebar.document.properties[key] ?? "transparent"
         text: value.a === 0 ? qsTr("None") : String(value)
+        objectName: "editor-swatch-" + key
         onClicked: {
             colorPicker.key = key;
-            colorPicker.selectedColor = value.a === 0 ? sidebar.document.properties.color : value;
-            colorPicker.open();
+            colorPicker.begin(swatch, value.a === 0 ? sidebar.document.properties.color : value);
         }
         contentItem: Row {
             spacing: 6
@@ -48,11 +49,11 @@ ScrollView {
         }
     }
 
-    ColorDialog {
+    EditorColorDialog {
         id: colorPicker
         property string key
-        options: ColorDialog.ShowAlphaChannel
-        onAccepted: sidebar.document.setPropertyValue(key, selectedColor)
+        workflow: sidebar.workflow
+        onColorAccepted: color => sidebar.document.setPropertyValue(colorPicker.key, color)
     }
 
     Layout.preferredWidth: 208

@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 
+class QDBusMessage;
 class QQmlApplicationEngine;
 class QWindow;
 
@@ -41,6 +42,7 @@ class Workflow final : public QObject {
   Q_PROPERTY(QString message READ message NOTIFY messageChanged)
   Q_PROPERTY(bool fixedSavePath READ fixedSavePath CONSTANT)
   Q_PROPERTY(bool openEditor READ openEditor WRITE setOpenEditor NOTIFY preferencesChanged)
+  Q_PROPERTY(bool colorPickPending READ colorPickPending NOTIFY colorPickPendingChanged)
   Q_PROPERTY(QObject* document READ document CONSTANT)
 
  public:
@@ -71,6 +73,9 @@ class Workflow final : public QObject {
   Q_INVOKABLE void showEditorWindow(QWindow* window);
   Q_INVOKABLE void copy();
   Q_INVOKABLE void save();
+  bool colorPickPending() const { return !colorPickPath_.isEmpty(); }
+  Q_INVOKABLE void pickScreenColor();
+  Q_INVOKABLE void cancelColorPick();
 
  signals:
   void pageChanged();
@@ -79,8 +84,16 @@ class Workflow final : public QObject {
   void windowsChanged();
   void selectionChanged();
   void messageChanged();
+  void colorPickPendingChanged();
+  void screenColorPicked(const QColor& color);
+  void screenColorPickFailed();
+
+ private slots:
+  void colorPickResponse(uint response, const QVariantMap& results, const QDBusMessage& message);
 
  private:
+  bool subscribeColorPick(const QString& path);
+  void clearColorPick();
   bool loadUi();
   void loadPreferences();
   void restoreTarget();
@@ -106,6 +119,7 @@ class Workflow final : public QObject {
   QString page_;
   QString message_;
   QString selectedWindow_;
+  QString colorPickPath_;
   CaptureSession session_;
   EditorDocument document_;
   std::unique_ptr<QQmlApplicationEngine> engine_;

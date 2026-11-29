@@ -14,8 +14,9 @@ FocusScope {
     readonly property color panelColor: Qt.tint(palette.window, Qt.alpha(palette.buttonText, 0.045))
     readonly property bool textFocused: canvas.textInputFocused || propertiesPanel.textInputFocused
 
+    readonly property bool dialogOpen: keyboardHelp.visible || propertiesPanel.colorDialogOpen
     readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
-        && !zoom.popup.visible && !propertiesPanel.popupOpen && !keyboardHelp.visible
+        && !zoom.popup.visible && !propertiesPanel.badgeStylePopupOpen && !editor.dialogOpen
 
     function openKeyboardHelp() {
         if (!toolAndZoomShortcutsEnabled)
@@ -68,7 +69,7 @@ FocusScope {
     Keys.priority: Keys.AfterItem
     Keys.onPressed: event => {
         if (editor.document.tool !== 0 || editor.document.busy || editor.textFocused
-                || zoom.popup.visible || keyboardHelp.visible || (event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier)
+                || zoom.popup.visible || editor.dialogOpen || (event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier)
             return;
 
         const step = 40;
@@ -98,25 +99,25 @@ FocusScope {
     Shortcut {
         id: copyShortcut
         sequences: [StandardKey.Copy]
-        enabled: !keyboardHelp.visible && !editor.document.busy && !editor.textFocused
+        enabled: !editor.dialogOpen && !editor.document.busy && !editor.textFocused
         onActivated: editor.workflow.copy()
     }
     Shortcut {
         id: saveShortcut
         sequences: [StandardKey.Save]
-        enabled: !keyboardHelp.visible && !editor.document.busy
+        enabled: !editor.dialogOpen && !editor.document.busy
         onActivated: editor.workflow.save()
     }
     Shortcut {
         id: undoShortcut
         sequences: [StandardKey.Undo, "Ctrl+U"]
-        enabled: !keyboardHelp.visible && editor.document.canUndo && !editor.textFocused
+        enabled: !editor.dialogOpen && editor.document.canUndo && !editor.textFocused
         onActivated: editor.document.undo()
     }
     Shortcut {
         id: redoShortcut
         sequences: [StandardKey.Redo, "Ctrl+R"]
-        enabled: !keyboardHelp.visible && editor.document.canRedo && !editor.textFocused
+        enabled: !editor.dialogOpen && editor.document.canRedo && !editor.textFocused
         onActivated: editor.document.redo()
     }
     Shortcut {
@@ -136,22 +137,22 @@ FocusScope {
     }
     Shortcut {
         sequence: "Delete"
-        enabled: !keyboardHelp.visible && !editor.document.busy && !editor.textFocused
+        enabled: !editor.dialogOpen && !editor.document.busy && !editor.textFocused
         onActivated: editor.document.deleteSelection()
     }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: !keyboardHelp.visible && editor.document.cropping
+        enabled: !editor.dialogOpen && editor.document.cropping
         onActivated: editor.document.applyCrop()
     }
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        enabled: !keyboardHelp.visible && editor.document.editingText
+        enabled: !editor.dialogOpen && editor.document.editingText
         onActivated: canvas.commitText()
     }
     Shortcut {
         sequence: "Escape"
-        enabled: !keyboardHelp.visible && editor.document.busy
+        enabled: !editor.dialogOpen && editor.document.busy
         onActivated: {
             if (editor.document.editingText)
                 editor.document.cancelText();
@@ -398,6 +399,7 @@ FocusScope {
 
             EditorProperties {
                 id: propertiesPanel
+                workflow: editor.workflow
                 document: editor.document
                 tools: editor.tools
                 panelColor: editor.panelColor
