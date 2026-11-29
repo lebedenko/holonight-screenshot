@@ -14,6 +14,9 @@ FocusScope {
     readonly property color panelColor: Qt.tint(palette.window, Qt.alpha(palette.buttonText, 0.045))
     readonly property bool textFocused: canvas.textInputFocused || propertiesPanel.textInputFocused
 
+    readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
+        && !zoom.popup.visible && !propertiesPanel.popupOpen
+
     component IconButton: ToolButton {
         display: AbstractButton.IconOnly
         icon.width: 20
@@ -96,14 +99,29 @@ FocusScope {
         onActivated: editor.workflow.save()
     }
     Shortcut {
-        sequences: [StandardKey.Undo]
+        sequences: [StandardKey.Undo, "Ctrl+U"]
         enabled: editor.document.canUndo && !editor.textFocused
         onActivated: editor.document.undo()
     }
     Shortcut {
-        sequences: [StandardKey.Redo]
+        sequences: [StandardKey.Redo, "Ctrl+R"]
         enabled: editor.document.canRedo && !editor.textFocused
         onActivated: editor.document.redo()
+    }
+    Shortcut {
+        sequences: ["Ctrl++", "Ctrl+Shift++"]
+        enabled: editor.toolAndZoomShortcutsEnabled && canvas.zoomInIndex > 0
+        onActivated: canvas.zoomIndex = canvas.zoomInIndex
+    }
+    Shortcut {
+        sequence: "Ctrl+-"
+        enabled: editor.toolAndZoomShortcutsEnabled && canvas.zoomOutIndex > 0
+        onActivated: canvas.zoomIndex = canvas.zoomOutIndex
+    }
+    Shortcut {
+        sequence: "Ctrl+0"
+        enabled: editor.toolAndZoomShortcutsEnabled
+        onActivated: canvas.zoomIndex = 0
     }
     Shortcut {
         sequence: "Delete"
@@ -238,6 +256,7 @@ FocusScope {
             spacing: 6
 
             EditorToolRail {
+                toolShortcutsEnabled: editor.toolAndZoomShortcutsEnabled
                 document: editor.document
                 tools: editor.tools
                 panelColor: editor.panelColor

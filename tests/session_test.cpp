@@ -14,6 +14,7 @@
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QKeySequence>
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -1214,6 +1215,146 @@ text_font_size = 36
     QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 0)));
     QCOMPARE(offset(), QPointF(0, 0));
     QCOMPARE(canvas->width(), viewport->width());
+
+    QTest::keyClick(window, Qt::Key_L, Qt::ShiftModifier);
+    QCOMPARE(document->tool(), EditorDocument::Line);
+  }
+
+  void editorToolZoomAndHistoryShortcuts() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    QVERIFY(document);
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    auto* zoomIn = window->findChild<QQuickItem*>("editor-zoom-in");
+    auto* zoomOut = window->findChild<QQuickItem*>("editor-zoom-out");
+    QVERIFY(zoom && zoomIn && zoomOut);
+
+    const auto key = [&](Qt::Key code, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+      QTest::keyClick(window, code, modifiers);
+    };
+    const auto index = [&] { return zoom->property("currentIndex").toInt(); };
+    const auto click = [&](QQuickItem* item) {
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                        item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+    };
+    const std::pair<Qt::Key, EditorDocument::Tool> bindings[] = {
+        {Qt::Key_P, EditorDocument::Pen},     {Qt::Key_R, EditorDocument::Rectangle},
+        {Qt::Key_E, EditorDocument::Ellipse}, {Qt::Key_A, EditorDocument::Arrow},
+        {Qt::Key_T, EditorDocument::Text},    {Qt::Key_X, EditorDocument::AnnotationBox},
+        {Qt::Key_N, EditorDocument::Number},  {Qt::Key_B, EditorDocument::Blur},
+        {Qt::Key_S, EditorDocument::Select},
+    };
+    for (const auto& [shortcut, tool] : bindings) {
+      key(shortcut);
+      QCOMPARE(document->tool(), tool);
+    }
+
+    // Fit must fall below the largest explicit zoom level.
+    QImage fixture(2400, 1600, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+
+    document->setTool(EditorDocument::Rectangle);
+    document->begin({20, 20}, 6);
+    document->finish({50, 50});
+    const auto marked = document->render();
+    QVERIFY(document->canUndo());
+    key(Qt::Key_U, Qt::ControlModifier);
+    const auto unmarked = document->render();
+    QVERIFY(marked != unmarked);
+    document->setTool(EditorDocument::Select);
+    key(Qt::Key_R);
+    QCOMPARE(document->tool(), EditorDocument::Rectangle);
+    QCOMPARE(document->render(), unmarked);
+    key(Qt::Key_R, Qt::ControlModifier);
+    QCOMPARE(document->render(), marked);
+    QTest::keySequence(window, QKeySequence(QKeySequence::Undo));
+    QCOMPARE(document->render(), unmarked);
+    QTest::keySequence(window, QKeySequence(QKeySequence::Redo));
+    QCOMPARE(document->render(), marked);
+
+    auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
+    QVERIFY(width);
+    auto* input = width->property("contentItem").value<QQuickItem*>();
+    QVERIFY(input);
+    input->forceActiveFocus();
+    QVERIFY(input->hasActiveFocus());
+    key(Qt::Key_P);
+    key(Qt::Key_U, Qt::ControlModifier);
+    QCOMPARE(document->tool(), EditorDocument::Rectangle);
+    QCOMPARE(document->render(), marked);
+    QVERIFY(document->canUndo() && !document->canRedo());
+    zoom->forceActiveFocus();
+    key(Qt::Key_U, Qt::ControlModifier);
+    input->forceActiveFocus();
+    key(Qt::Key_R, Qt::ControlModifier);
+    QCOMPARE(document->render(), unmarked);
+    QVERIFY(document->canRedo());
+
+    zoom->forceActiveFocus();
+    QCOMPARE(index(), 0);
+    QVERIFY(zoomIn->isEnabled());
+    click(zoomIn);
+    const auto firstStep = index();
+    key(Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(index(), 0);
+    key(Qt::Key_Plus, Qt::ControlModifier);
+    QCOMPARE(index(), firstStep);
+    QVERIFY(zoomIn->isEnabled());
+    click(zoomIn);
+    const auto secondStep = index();
+    key(Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(index(), firstStep);
+    key(Qt::Key_Plus, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(index(), secondStep);
+
+    const auto count = zoom->property("count").toInt();
+    for (int i = 0; i < count; ++i) key(Qt::Key_Plus, Qt::ControlModifier);
+    QCOMPARE(index(), count - 1);
+    QVERIFY(!zoomIn->isEnabled());
+    for (int i = 0; i < count; ++i) key(Qt::Key_Minus, Qt::ControlModifier);
+    QCOMPARE(index(), 1);
+    QVERIFY(!zoomOut->isEnabled());
+
+    input->forceActiveFocus();
+    QVERIFY(input->hasActiveFocus());
+    key(Qt::Key_Plus, Qt::ControlModifier);
+    key(Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(index(), 1);
+
+    zoom->forceActiveFocus();
+    key(Qt::Key_C);
+    QVERIFY(document->cropping());
+    key(Qt::Key_P);
+    key(Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(document->tool(), EditorDocument::Rectangle);
+    QVERIFY(document->cropping());
+    QCOMPARE(index(), 1);
+    key(Qt::Key_Escape);
+    QVERIFY(!document->cropping());
+
+    auto* popup = zoom->property("popup").value<QObject*>();
+    QVERIFY(popup);
+    QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+    QVERIFY(popup->property("visible").toBool());
+    key(Qt::Key_P);
+    key(Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(document->tool(), EditorDocument::Rectangle);
+    QCOMPARE(index(), 1);
+    QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    key(Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(index(), 0);
   }
 
   void editorSavesOnlyOnRequest() {

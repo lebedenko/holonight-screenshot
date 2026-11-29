@@ -8,6 +8,7 @@ Rectangle {
 
     required property var document
     required property var tools
+    required property bool toolShortcutsEnabled
     required property color panelColor
 
     component RailButton: ToolButton {
@@ -18,6 +19,14 @@ Rectangle {
         property bool selected: false
         property bool grouped: false
         property string tooltip: text
+        property string toolShortcut: ""
+
+        Shortcut {
+            sequence: button.toolShortcut
+            enabled: rail.toolShortcutsEnabled && button.enabled
+            autoRepeat: false
+            onActivated: button.clicked()
+        }
 
         objectName: "editor-rail-" + iconName
         required property string iconName
@@ -74,16 +83,16 @@ Rectangle {
         Repeater {
             id: annotationButtons
             model: [
-                { tool: 0, icon: "select" },
-                { tool: 2, icon: "rectangle" },
-                { tool: 3, icon: "ellipse" },
-                { tool: 4, icon: "arrow" },
-                { tool: 8, icon: "line" },
-                { tool: 5, icon: "text" },
-                { tool: 9, icon: "annotation-box", tooltip: qsTr("Click the target or drag from it to place the label.") },
-                { tool: 6, icon: "number" },
-                { tool: 7, icon: "blur" },
-                { tool: 1, icon: "pen" }
+                { tool: 0, icon: "select", shortcut: "S" },
+                { tool: 2, icon: "rectangle", shortcut: "R" },
+                { tool: 3, icon: "ellipse", shortcut: "E" },
+                { tool: 4, icon: "arrow", shortcut: "A" },
+                { tool: 8, icon: "line", shortcut: "Shift+L" },
+                { tool: 5, icon: "text", shortcut: "T" },
+                { tool: 9, icon: "annotation-box", shortcut: "X", tooltip: qsTr("Click the target or drag from it to place the label.") },
+                { tool: 6, icon: "number", shortcut: "N" },
+                { tool: 7, icon: "blur", shortcut: "B" },
+                { tool: 1, icon: "pen", shortcut: "P" }
             ]
 
             RailButton {
@@ -91,6 +100,7 @@ Rectangle {
                 width: railButtons.width
                 height: rail.buttonHeight
                 iconName: modelData.icon
+                toolShortcut: modelData.shortcut
                 text: rail.tools[modelData.tool]
                 tooltip: modelData.tooltip ?? text
                 selected: !rail.document.cropping && rail.document.tool === modelData.tool
@@ -105,6 +115,7 @@ Rectangle {
             width: railButtons.width
             height: rail.buttonHeight
             iconName: "crop"
+            toolShortcut: "C"
             text: qsTr("Crop")
             selected: rail.document.cropping
             Accessible.checkable: true

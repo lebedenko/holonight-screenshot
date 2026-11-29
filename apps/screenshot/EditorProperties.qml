@@ -13,6 +13,8 @@ ScrollView {
     readonly property bool textInputFocused: widthControl.activeFocus
         || radiusControl.activeFocus || sizeControl.activeFocus || strengthControl.activeFocus
 
+    readonly property bool popupOpen: badgeStyle.popup.visible || colorPicker.visible
+
     component PropertyNumber: SpinBox {
         required property string key
         editable: true
@@ -136,6 +138,7 @@ ScrollView {
             onToggled: sidebar.document.setPropertyValue("italic", checked)
         }
         ComboBox {
+            id: badgeStyle
             visible: properties.tool === 6
             Accessible.name: qsTr("Number badge style")
             model: [qsTr("Circle"), qsTr("Rounded square")]

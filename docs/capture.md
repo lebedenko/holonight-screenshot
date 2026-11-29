@@ -48,6 +48,18 @@ Capture and Cancel appear after a valid release on the same output as the badge.
 
 The app-local editor document stores the original capture, an ordered list of marks in source-image coordinates, and a committed pixel crop. The Qt Quick canvas maps pointer positions through zoom and crop origin. One compositor renders marks in order and clips to the crop, with blur sampling the pixels already rendered underneath. Text boxes have transparent backgrounds and wrap and clip within a four-pixel source-image inset. Editing and selecting a text box shows eight fixed-size handles. Resizing reflows text at its current font size. A draft keeps text and geometry outside the committed document until applied as one undo entry. Undo and redo store document states at completed edits. The canvas adds selection outlines, resize handles, and thirds guides as separate Qt Quick items. Installed region overlay modes retain their own capture-scale annotations and cross-output pointer grab.
 
+| Shortcut | Editor action |
+|---|---|
+| `Ctrl++`, `Ctrl+-` | Step through the toolbar zoom levels |
+| `Ctrl+0` | Restore Fit |
+| `S`, `P`, `R`, `E` | Select, Pen, Rectangle, Ellipse |
+| `A`, `Shift+L`, `T` | Arrow, Line, Text |
+| `X`, `N`, `B`, `C` | Annotation Box, Number, Blur, Crop |
+| `Ctrl+U`, `Ctrl+R` | Undo, Redo, alongside the platform shortcuts |
+| Arrow keys or `H`, `J`, `K`, `L` | Pan with Select active |
+
+Tool and zoom shortcuts are inactive during an edit or gesture, while an editable field has focus, or while an editor popup is open. Zoom in accepts both a dedicated Plus key and Plus typed with Shift.
+
 Annotation Box pairs an auto-sized label with a curved leader in one mark. Click to place the label near the pinned tip, or drag from the tip to the preferred label center. The label wraps within the crop at up to 240 source pixels. Enter commits the callout, Shift+Enter inserts a line break, and Escape discards the draft. In Select, drag the label or the tip handle to adjust either end, or double-click the label to edit the text.
 
 Each editor capture opens at Fit with Select active. Workflow loads valid per-tool values from `editor.ini` over the document's TOML and built-in defaults. A sidebar edit without a selection updates the document and writes the changed key immediately. Failed writes log a warning, and the live document retains the edit. Sidebar edits to selected marks are recorded in undo history. See the [configuration documentation](../README.md) for the remembered settings.
