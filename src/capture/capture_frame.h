@@ -34,9 +34,14 @@ class CaptureFrame {
   [[nodiscard]] QColorSpace colorSpace() const { return image_.colorSpace(); }
   [[nodiscard]] const std::optional<DesktopMapping>& desktopMapping() const { return mapping_; }
 
+  static constexpr int MagnifierSize = 11;
   [[nodiscard]] QColor sampleSrgb(QPointF desktopPoint) const;
+  [[nodiscard]] QImage magnifySrgb(QPointF desktopPoint) const;
 
  private:
+  [[nodiscard]] const OutputGeometry* outputAt(QPointF point) const;
+  [[nodiscard]] std::optional<QPoint> rasterPixel(QPointF point) const;
+
   QImage image_;
   std::optional<DesktopMapping> mapping_;
 };

@@ -14,6 +14,37 @@ task run -- --help
 task run PRESET=release -- --version
 ```
 
+## Pick a screen color
+
+Launch **HoloNight Color Picker** from the desktop menu or run
+`holonight-color-picker`. Hover over a pixel to inspect it, then click to copy
+its uppercase `#RRGGBB` value as plain text and exit. Escape or **Cancel**
+preserves the previous clipboard. The app requires `wl-copy` from
+`wl-clipboard` and an XDG Desktop Portal backend that implements
+[PickColor](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html#org-freedesktop-portal-screenshot-pickcolor).
+The session's chosen backend provides the picker UI. Exit status is 0 after a
+successful copy, 2 on cancellation, and 1 on failure with an error dialog and
+a diagnostic on stderr.
+
+To try the HoloNight frozen preview, install this project into a staging prefix.
+Configure the sibling `xdg-desktop-portal-holonight` with
+`-DHOLONIGHT_PORTAL_SCREENSHOT=ON` and put the staging prefix first in its
+`CMAKE_PREFIX_PATH` so it links the updated capture library. Build and install
+the portal into the same prefix. Add the prefix's `bin` to `PATH` and its
+`share` to `XDG_DATA_DIRS` in the staged session. Add this preference under
+`[preferred]` in the staged session's active portal configuration, keeping
+its other preferences, then start the portal broker in that session.
+
+```ini
+org.freedesktop.impl.portal.Screenshot=holonight
+```
+
+See [portal configuration lookup](https://flatpak.github.io/xdg-desktop-portal/docs/portals.conf.html)
+for the active configuration file. Keep the session's Access backend
+configured if the broker requires it to expose Screenshot. The HoloNight
+backend returns the selected sRGB tuple to the caller. The standalone app writes the clipboard after it
+receives a valid tuple.
+
 ## Configuration and state
 
 The app reads `$XDG_CONFIG_HOME/holonight-screenshot/config.toml` at startup. An unset, empty or relative `XDG_CONFIG_HOME` uses `~/.config`. A missing file uses the defaults below. Invalid values produce a warning and use their defaults. A malformed TOML file produces a warning and uses all defaults.

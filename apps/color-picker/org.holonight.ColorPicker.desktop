@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HoloNight Color Picker
+Comment=Pick a screen color and copy its hexadecimal value
+Exec=holonight-color-picker
+Icon=color-picker
+Terminal=false
+Categories=Graphics;

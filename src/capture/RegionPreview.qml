@@ -12,6 +12,10 @@ FrozenOutput {
     property bool portalMode: false
     property bool selectionOnly: false
     property bool pointPicker: false
+    property bool pickerActive: false
+    property point pickerPoint
+    property color pickerColor
+    property list<color> pickerPixels
     property bool primaryOutput: false
     property bool hasCrop: false
     property bool actionsAvailable: false
@@ -151,6 +155,147 @@ FrozenOutput {
                 keycap: qsTr("Esc")
                 text: qsTr("Cancel")
                 onClicked: preview.cancelRequested()
+            }
+        }
+    }
+
+    // This card has no input handlers. The stationary portal controls handle cancellation.
+    Rectangle {
+        id: pickerCard
+
+        readonly property int gap: 16
+        readonly property int gridSize: 11
+        readonly property int cellSize: 8
+
+        function beside(pointer: real, extent: real, limit: real): real {
+            const forward = pointer + gap;
+            return Math.max(0, Math.min(forward + extent <= limit ? forward : pointer - gap - extent,
+                limit - extent));
+        }
+
+        function hexChannel(channel: real): string {
+            return ("0" + Math.round(channel * 255).toString(16)).slice(-2).toUpperCase();
+        }
+
+        objectName: "color-picker-card"
+        visible: preview.pointPicker && preview.pickerActive
+        x: beside(preview.pickerPoint.x, width, preview.width)
+        y: beside(preview.pickerPoint.y, height, preview.height)
+        width: Math.min(preview.width, cardContent.implicitWidth + 24)
+        height: Math.min(preview.height, cardContent.implicitHeight + 24)
+        clip: true
+        radius: 10
+        color: "#191e2c"
+        border.color: "#42475d"
+
+        Column {
+            id: cardContent
+
+            x: 12
+            y: 12
+            spacing: 9
+
+            Text {
+                text: qsTr("Pick Color")
+                color: "#f2f1ff"
+                font.bold: true
+            }
+
+            Row {
+                spacing: 12
+
+                Rectangle {
+                    width: pickerCard.gridSize * pickerCard.cellSize
+                    height: width
+                    color: "#303648"
+
+                    Grid {
+                        columns: pickerCard.gridSize
+
+                        Repeater {
+                            model: preview.pointPicker ? pickerCard.gridSize * pickerCard.gridSize : 0
+
+                            Rectangle {
+                                required property int index
+
+                                width: pickerCard.cellSize
+                                height: width
+                                color: index < preview.pickerPixels.length ? preview.pickerPixels[index] : "transparent"
+                            }
+                        }
+                    }
+
+                    Item {
+                        anchors.centerIn: parent
+                        width: 17
+                        height: 17
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: parent.width
+                            height: 3
+                            color: "#191e2c"
+                        }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 3
+                            height: parent.height
+                            color: "#191e2c"
+                        }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: parent.width
+                            height: 1
+                            color: "#f2f1ff"
+                        }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 1
+                            height: parent.height
+                            color: "#f2f1ff"
+                        }
+                    }
+                }
+
+                Column {
+                    spacing: 6
+
+                    Row {
+                        spacing: 8
+
+                        Rectangle {
+                            width: 24
+                            height: 24
+                            radius: 4
+                            color: preview.pickerColor
+                            border.color: "#727899"
+                        }
+
+                        Text {
+                            objectName: "color-picker-hex"
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "#" + pickerCard.hexChannel(preview.pickerColor.r)
+                                + pickerCard.hexChannel(preview.pickerColor.g)
+                                + pickerCard.hexChannel(preview.pickerColor.b)
+                            color: "#f2f1ff"
+                        }
+                    }
+
+                    Text {
+                        objectName: "color-picker-rgb"
+                        text: qsTr("RGB %1, %2, %3").arg(preview.pickerColor.r.toFixed(3))
+                            .arg(preview.pickerColor.g.toFixed(3)).arg(preview.pickerColor.b.toFixed(3))
+                        color: "#f2f1ff"
+                    }
+                }
+            }
+
+            Text {
+                text: qsTr("Click to pick a color · Esc to cancel")
+                color: "#c3c7db"
             }
         }
     }

@@ -42,6 +42,7 @@ class RegionOverlay final : public QObject {
   void checkReadiness();
   void retireViews();
   void redraw();
+  QColor updatePicker(QQuickItem* preview, QPointF point, QPointF localPoint);
   void undo();
   void setDesktop(bool desktop);
   void confirm(Action action);
@@ -57,7 +58,8 @@ class RegionOverlay final : public QObject {
   Mode mode_;
   QString appName_;
   bool desktop_;
-  QPointF pickedPoint_;
+  QColor pickedColor_;
+  QPointer<QQuickItem> pickerPreview_;
   std::optional<CaptureFrame> frame_;
   GrimAcquisition& acquisition_;
   RegionSelection selection_;

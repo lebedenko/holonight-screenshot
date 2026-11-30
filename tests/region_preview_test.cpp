@@ -24,6 +24,34 @@ class RegionPreviewTest final : public QObject {
  private slots:
   void initTestCase() { qmlRegisterType<FrozenOutputStub>("Holonight.Screenshot", 1, 0, "FrozenOutput"); }
 
+  void colorCardFollowsPointerAndFormatsSample() {
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/screenshot/RegionPreview.qml"));
+    std::unique_ptr<QObject> preview(component.createWithInitialProperties(
+        {{"width", 640}, {"height", 480}, {"pointPicker", true}, {"portalMode", true}, {"primaryOutput", true}}));
+    QVERIFY2(preview, qPrintable(component.errorString()));
+    auto* card = preview->findChild<QQuickItem*>("color-picker-card");
+    auto* actions = preview->property("actionBar").value<QQuickItem*>();
+    QVERIFY(card && !card->isVisible());
+    QVERIFY(actions && actions->isVisible());
+    const auto actionPosition = actions->position();
+    QVERIFY(preview->setProperty("pickerColor", QColor(0x58, 0xa4, 0xff)));
+    QVERIFY(preview->setProperty("pickerPixels", QVariant::fromValue(QList{QColor(Qt::red)})));
+    QVERIFY(preview->setProperty("pickerPoint", QPointF(1, 1)));
+    QVERIFY(preview->setProperty("pickerActive", true));
+    QVERIFY(card->isVisible());
+    QVERIFY(card->x() > 1 && card->y() > 1);
+    QCOMPARE(preview->findChild<QQuickItem*>("color-picker-hex")->property("text").toString(), "#58A4FF");
+    QCOMPARE(preview->findChild<QQuickItem*>("color-picker-rgb")->property("text").toString(),
+             "RGB 0.345, 0.643, 1.000");
+
+    QVERIFY(preview->setProperty("pickerPoint", QPointF(639, 479)));
+    QVERIFY(QRectF(0, 0, 640, 480).contains(QRectF(card->position(), card->size())));
+    QVERIFY(card->x() + card->width() < 639);
+    QVERIFY(card->y() + card->height() < 479);
+    QCOMPARE(actions->position(), actionPosition);
+  }
+
   void selectionActions_data() {
     QTest::addColumn<QRectF>("crop");
     QTest::addColumn<int>("placement");

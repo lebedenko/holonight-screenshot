@@ -171,6 +171,32 @@ class CaptureTest final : public QObject {
     QCOMPARE(frame.image().pixelColor(seam.toPoint()), QColor(Qt::blue));
     QCOMPARE(mapping.rasterEdge({2, 0}), QPointF(frame.image().width(), frame.image().height()));
   }
+  void magnifierCentersSrgbPixelAtFractionalSeam() {
+    const OutputGeometry left{"left", {-5, 0, 5, 8}, OutputTransform::Normal, 1, {0, 0, 8, 12}};
+    const OutputGeometry right{"right", {0, 0, 6, 8}, OutputTransform::Normal, 1.5, {7, 0, 9, 12}};
+    QImage mosaic(16, 12, QImage::Format_RGB32);
+    mosaic.setColorSpace(QColorSpace::SRgbLinear);
+    mosaic.fill(Qt::black);
+    mosaic.setPixelColor(6, 0, Qt::red);
+    mosaic.setPixelColor(7, 0, QColor(64, 0, 0));
+    mosaic.setPixelColor(8, 0, Qt::blue);
+    const CaptureFrame frame(mosaic, DesktopMapping{{left, right}, 1.5});
+
+    const QPoint center(5, 5);
+    const auto rightEdge = frame.magnifySrgb({0, 0});
+    QCOMPARE(rightEdge.size(), QSize(11, 11));
+    QCOMPARE(rightEdge.pixelColor(center).name(), QStringLiteral("#890000"));
+    QCOMPARE(rightEdge.pixelColor(center), frame.sampleSrgb({0, 0}));
+    QCOMPARE(rightEdge.pixelColor(center + QPoint(1, 0)).name(), QStringLiteral("#0000ff"));
+    QCOMPARE(rightEdge.pixelColor(center - QPoint(1, 0)).alpha(), 0);
+    QCOMPARE(rightEdge.pixelColor(center - QPoint(0, 1)).alpha(), 0);
+
+    const QPointF leftPoint(-0.25, 0);
+    const auto leftEdge = frame.magnifySrgb(leftPoint);
+    QCOMPARE(leftEdge.pixelColor(center), frame.sampleSrgb(leftPoint));
+    QCOMPARE(leftEdge.pixelColor(center - QPoint(1, 0)).name(), QStringLiteral("#ff0000"));
+    QCOMPARE(leftEdge.pixelColor(center + QPoint(1, 0)).alpha(), 0);
+  }
 };
 
 QTEST_GUILESS_MAIN(CaptureTest)

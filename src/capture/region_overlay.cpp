@@ -149,8 +149,8 @@ RegionOverlay::RegionOverlay(CaptureFrame frame, GrimAcquisition& acquisition, M
     }
     if (layoutCheck_ == LayoutCheck::Confirming) {
       if (pendingAction_ == Action::PickColor) {
-        const auto color = frame_->sampleSrgb(pickedPoint_);
-        finish({}, color.isValid() ? QString() : QStringLiteral("Could not sample the selected pixel."), color);
+        finish({}, pickedColor_.isValid() ? QString() : QStringLiteral("Could not sample the selected pixel."),
+               pickedColor_);
         return;
       }
       auto crop = desktop_ ? frame_->image() : selection_.confirm(*frame_);
@@ -385,6 +385,18 @@ bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::TouchUpdate:
     case QEvent::TouchEnd:
       return !ready_ || closing_;
+    case QEvent::Leave:
+      if (mode_ == Mode::PickColor && !pendingAction_ && pickerPreview_ == surface->preview && pickerPreview_) {
+        pickerPreview_->setProperty("pickerActive", false);
+        pickerPreview_.clear();
+      }
+      return false;
+    case QEvent::Enter:
+      if (mode_ == Mode::PickColor && ready_ && !closing_ && !pendingAction_) {
+        const auto local = static_cast<QEnterEvent*>(event)->position();
+        updatePicker(surface->preview, surface->output.logicalBounds.topLeft() + local, local);
+      }
+      return false;
     case QEvent::MouseButtonPress:
     case QEvent::MouseButtonDblClick:
     case QEvent::MouseMove:
@@ -398,6 +410,9 @@ bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
       const auto* actions = view->rootObject()->property("actionBar").value<QQuickItem*>();
       const bool overActions =
           actions && actions->isVisible() && actions->contains(actions->mapFromScene(mouse->position()));
+      if (mode_ == Mode::PickColor && !pendingAction_ && event->type() == QEvent::MouseMove) {
+        updatePicker(surface->preview, point, mouse->position());
+      }
       const auto updateCursor = [&] {
         if (editable) {
           view->setCursor(
@@ -414,7 +429,7 @@ bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
           return true;
         }
         if (mode_ == Mode::PickColor) {
-          pickedPoint_ = point;
+          pickedColor_ = updatePicker(surface->preview, point, mouse->position());
           confirm(Action::PickColor);
           return true;
         }
@@ -444,6 +459,30 @@ bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
     default:
       return false;
   }
+}
+
+QColor RegionOverlay::updatePicker(QQuickItem* preview, QPointF point, QPointF localPoint) {
+  if (pickerPreview_ && pickerPreview_ != preview) {
+    pickerPreview_->setProperty("pickerActive", false);
+  }
+  pickerPreview_ = preview;
+  const auto color = frame_->sampleSrgb(point);
+  preview->setProperty("pickerActive", color.isValid());
+  if (!color.isValid()) {
+    return {};
+  }
+  const auto magnifier = frame_->magnifySrgb(point);
+  QList<QColor> pixels;
+  pixels.reserve(magnifier.width() * magnifier.height());
+  for (int y = 0; y < magnifier.height(); ++y) {
+    for (int x = 0; x < magnifier.width(); ++x) {
+      pixels.append(magnifier.pixelColor(x, y));
+    }
+  }
+  preview->setProperty("pickerPoint", localPoint);
+  preview->setProperty("pickerColor", color);
+  preview->setProperty("pickerPixels", QVariant::fromValue(pixels));
+  return color;
 }
 
 void RegionOverlay::confirm(Action action) {
