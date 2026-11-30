@@ -36,9 +36,16 @@
 namespace screenshot {
 namespace {
 
-const auto portalService = QStringLiteral("org.freedesktop.portal.Desktop");
-const auto portalDesktop = QStringLiteral("/org/freedesktop/portal/desktop");
-const auto portalRequest = QStringLiteral("org.freedesktop.portal.Request");
+constexpr QLatin1StringView portalService("org.freedesktop.portal.Desktop");
+constexpr QLatin1StringView portalDesktop("/org/freedesktop/portal/desktop");
+constexpr QLatin1StringView portalRequest("org.freedesktop.portal.Request");
+
+const char* colorPickResponseSlot() {
+  // Keep the D-Bus slot signature normalized.
+  // clang-format off
+  return SLOT(colorPickResponse(uint,QVariantMap,QDBusMessage));
+  // clang-format on
+}
 
 void closePortalRequest(const QString& path) {
   QDBusConnection::sessionBus().asyncCall(
@@ -636,7 +643,7 @@ void Workflow::copy() {
 
 bool Workflow::subscribeColorPick(const QString& path) {
   return QDBusConnection::sessionBus().connect(portalService, path, portalRequest, QStringLiteral("Response"), this,
-                                               SLOT(colorPickResponse(uint, QVariantMap, QDBusMessage)));
+                                               colorPickResponseSlot());
 }
 
 void Workflow::clearColorPick() {
@@ -644,7 +651,7 @@ void Workflow::clearColorPick() {
     return;
   }
   QDBusConnection::sessionBus().disconnect(portalService, colorPickPath_, portalRequest, QStringLiteral("Response"),
-                                           this, SLOT(colorPickResponse(uint, QVariantMap, QDBusMessage)));
+                                           this, colorPickResponseSlot());
   colorPickPath_.clear();
   emit colorPickPendingChanged();
 }

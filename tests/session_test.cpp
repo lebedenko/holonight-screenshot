@@ -1302,7 +1302,7 @@ text_font_size = 36
     click(ok);
     QTRY_VERIFY(!visible());
     QTRY_VERIFY(fill->hasActiveFocus());
-    QCOMPARE(document->properties().value("fill").value<QColor>(), QColor("#8000ff00"));
+    QCOMPARE(document->properties().value("fill").value<QColor>(), QColor(0, 255, 0, 128));
     QCOMPARE(document->render().pixelColor(30, 30), QColor(0, 128, 0));
     QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
     QCOMPARE(document->render(), original);

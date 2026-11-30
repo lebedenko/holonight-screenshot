@@ -27,6 +27,25 @@ Dialog {
     width: Math.min(440, (parent?.width ?? 472) - 32)
     height: Math.min(implicitHeight, (parent?.height ?? 552) - 32)
 
+    background: Rectangle {
+        radius: 8
+        antialiasing: true
+        color: picker.palette.window
+        border.color: picker.palette.mid
+        border.width: 1
+    }
+
+    header: Label {
+        text: picker.title
+        color: picker.palette.windowText
+        font.weight: Font.DemiBold
+        horizontalAlignment: Text.AlignLeft
+        leftPadding: picker.leftPadding
+        rightPadding: picker.rightPadding
+        topPadding: 12
+        bottomPadding: 12
+    }
+
     function begin(swatch: Item, color: color) {
         openingSwatch = swatch;
         hue = 0;
