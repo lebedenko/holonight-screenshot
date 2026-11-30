@@ -388,7 +388,12 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, 
   for (const auto tool : {Pen, Rectangle, Ellipse, Arrow, Line}) {
     defaults_[tool]["width"] = annotations.strokeWidth;
   }
-  defaults_[Text]["family"] = annotations.textFontFamily.isEmpty() ? QFont().family() : annotations.textFontFamily;
+  for (const auto tool : {Text, AnnotationBox, Number}) {
+    defaults_[tool]["family"] = QFont().family();
+  }
+  if (!annotations.textFontFamily.isEmpty()) {
+    defaults_[Text]["family"] = annotations.textFontFamily;
+  }
   defaults_[Text]["weight"] = annotations.textFontWeight;
   defaults_[Text]["size"] = annotations.textFontSize;
   defaults_[AnnotationBox]["color"] = QColor(0xc178f1);
@@ -528,6 +533,39 @@ void EditorDocument::setPropertyValue(const QString& key, const QVariant& value)
   } else {
     defaults_[tool_].insert(key, normalized);
     emit toolDefaultChanged(tool_, key, normalized);
+  }
+  notify();
+}
+
+void EditorDocument::setFontProperties(const QString& family, int weight, bool italic, int size) {
+  const auto tool = propertyTool();
+  if (busy() || (tool != Text && tool != AnnotationBox && tool != Number) || family.trimmed().isEmpty() || weight < 1 ||
+      weight > 1000 || (tool != Number && (size < 1 || size > 256))) {
+    return;
+  }
+
+  QVariantMap changes{{"family", family}, {"weight", weight}, {"italic", italic}};
+  if (tool != Number) {
+    changes.insert("size", size);
+  }
+  const auto current = properties();
+  changes.removeIf([&](const auto& entry) { return current.value(entry.key()) == entry.value(); });
+  if (changes.isEmpty()) {
+    return;
+  }
+
+  if (selected_ >= 0) {
+    remember(state_);
+    auto& mark = state_.marks[selected_];
+    mark.style.insert(changes);
+    if (mark.tool == AnnotationBox) {
+      mark.placeCallout(QRectF(view()));
+    }
+  } else {
+    defaults_[tool_].insert(changes);
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
+      emit toolDefaultChanged(tool_, it.key(), it.value());
+    }
   }
   notify();
 }

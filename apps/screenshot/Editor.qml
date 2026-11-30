@@ -14,7 +14,7 @@ FocusScope {
     readonly property color panelColor: Qt.tint(palette.window, Qt.alpha(palette.buttonText, 0.045))
     readonly property bool textFocused: canvas.textInputFocused || propertiesPanel.textInputFocused
 
-    readonly property bool dialogOpen: keyboardHelp.visible || propertiesPanel.colorDialogOpen
+    readonly property bool dialogOpen: keyboardHelp.visible || propertiesPanel.dialogOpen
     readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
         && !zoom.popup.visible && !propertiesPanel.badgeStylePopupOpen && !editor.dialogOpen
 

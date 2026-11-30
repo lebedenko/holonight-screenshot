@@ -26,7 +26,7 @@ The app reads `$XDG_CONFIG_HOME/holonight-screenshot/config.toml` at startup. An
 | `[general]` | `close_after_save` | `true`. Successful editor Save exits. Set to `false` to keep the editor open. |
 | `[editor]` | `stroke_width` | `3` image pixels (1–256). Applies to Pen, Rectangle, Ellipse, Arrow, and Line. |
 | `[editor]` | `text_font_family` | The application's default font family. |
-| `[editor]` | `text_font_weight` | `400` (normal). Accepts Qt font weights 1–1000. The Bold control toggles between `700` and `400`. |
+| `[editor]` | `text_font_weight` | `400` (normal). Accepts Qt font weights 1–1000. |
 | `[editor]` | `text_font_size` | `24` image pixels (1–256). |
 
 For example, this configuration keeps the editor open after an export and sets a wider fallback stroke. Omitted keys use their built-in defaults.
@@ -46,9 +46,11 @@ The editor remembers these settings:
 
 - Pen, Rectangle, Ellipse, Arrow, and Line each remember their stroke color and width.
 - Rectangle and Ellipse also remember fill, including transparent fill. Rectangle remembers corner radius.
-- Text remembers color, size, bold, and italic.
-- Number remembers color, size, and badge shape.
+- Text and Annotation Box each remember color plus the font family, weight, italic, and size from **Font…**. Font sizes are in source pixels (1–256).
+- Number remembers color, badge diameter, badge shape, and font family, weight, and italic. Its digits use half the badge diameter in source pixels, with a minimum of one pixel.
 - Blur remembers strength.
+
+Font settings are stored under the `tools/text`, `tools/annotationbox`, and `tools/number` groups in `editor.ini`. Each group accepts `family`, `weight` (1–1000), and `italic` (`true` or `false`). The `size` key stores the font size for Text and Annotation Box and the badge diameter for Number. Unavailable font families remain saved and are resolved by Qt at render time.
 
 The editor restores its normal size and maximized state from `editor.ini`. Without a valid saved size, it requests 1600 × 900 logical pixels. The app fits the requested size to the available screen space where the 760 × 520 minimum allows. The compositor places the window. Both `editor.ini` and `launcher.ini` live under `$XDG_STATE_HOME/holonight-screenshot/` or `~/.local/state/holonight-screenshot/` when the variable is unset, empty or relative.
 

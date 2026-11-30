@@ -13,7 +13,7 @@ ScrollView {
     readonly property bool textInputFocused: widthControl.activeFocus
         || radiusControl.activeFocus || sizeControl.activeFocus || strengthControl.activeFocus
 
-    readonly property bool colorDialogOpen: colorPicker.visible
+    readonly property bool dialogOpen: colorPicker.visible || fontPicker.visible
     readonly property bool badgeStylePopupOpen: badgeStyle.popup.visible
 
     component PropertyNumber: SpinBox {
@@ -54,6 +54,12 @@ ScrollView {
         property string key
         workflow: sidebar.workflow
         onColorAccepted: color => sidebar.document.setPropertyValue(colorPicker.key, color)
+    }
+
+    EditorFontDialog {
+        id: fontPicker
+        onFontAccepted: (family, weight, italic, size) =>
+            sidebar.document.setFontProperties(family, weight, italic, size)
     }
 
     Layout.preferredWidth: 208
@@ -126,17 +132,12 @@ ScrollView {
             visible: properties.tool === 5 && sidebar.document.selection.width > 0
             onClicked: sidebar.document.editSelectedText()
         }
-        CheckBox {
-            text: qsTr("Bold")
-            visible: properties.tool === 5
-            checked: (sidebar.document.properties.weight ?? Font.Normal) >= Font.Bold
-            onToggled: sidebar.document.setPropertyValue("weight", checked ? Font.Bold : Font.Normal)
-        }
-        CheckBox {
-            text: qsTr("Italic")
-            visible: properties.tool === 5
-            checked: sidebar.document.properties.italic
-            onToggled: sidebar.document.setPropertyValue("italic", checked)
+        Button {
+            id: fontButton
+            objectName: "editor-font-button"
+            text: qsTr("Font…")
+            visible: properties.tool === 5 || properties.tool === 6 || properties.tool === 9
+            onClicked: fontPicker.begin(fontButton, sidebar.document.properties, properties.tool === 6)
         }
         ComboBox {
             id: badgeStyle
@@ -146,12 +147,12 @@ ScrollView {
             currentIndex: sidebar.document.properties.square ? 1 : 0
             onActivated: index => sidebar.document.setPropertyValue("square", index === 1)
         }
-        Label { text: qsTr("Size"); visible: sizeControl.visible }
+        Label { text: qsTr("Badge size"); visible: sizeControl.visible }
         PropertyNumber {
             id: sizeControl
             key: "size"
-            Accessible.name: qsTr("Size")
-            visible: properties.tool === 5 || properties.tool === 6
+            Accessible.name: qsTr("Badge size")
+            visible: properties.tool === 6
         }
         Label { text: qsTr("Blur strength"); visible: strengthControl.visible }
         PropertyNumber {

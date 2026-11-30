@@ -701,6 +701,8 @@ text_font_size = 36
     state.setValue("tools/ellipse/width", 257);
     state.setValue("tools/text/size", "invalid");
     state.setValue("tools/text/italic", "invalid");
+    state.setValue("tools/text/family", " ");
+    state.setValue("tools/annotationbox/weight", 1001);
     state.setValue("tools/arrow/color", "invalid");
     state.sync();
     QCOMPARE(state.status(), QSettings::NoError);
@@ -738,11 +740,20 @@ text_font_size = 36
         {Tool::Line, "width", 9},
         {Tool::Text, "color", QColor(0x1010b0)},
         {Tool::AnnotationBox, "color", QColor(0xb060d0)},
-        {Tool::Text, "weight", 700},
         {Tool::Number, "color", QColor(0x10b010)},
         {Tool::Number, "size", 32},
         {Tool::Number, "square", true},
         {Tool::Blur, "strength", 25},
+    };
+    const struct {
+      Tool tool;
+      QString family;
+      int weight = 0;
+      int size = 0;
+    } fonts[] = {
+        {Tool::Text, "Saved Text Family", 650, 36},
+        {Tool::AnnotationBox, "Saved Box Family", 525, 41},
+        {Tool::Number, "Saved Number Family", 715, 32},
     };
     const auto verifyDefaults = [&](EditorDocument* document) {
       for (const auto& edit : edits) {
@@ -756,10 +767,13 @@ text_font_size = 36
       document->setTool(Tool::Arrow);
       QCOMPARE(document->properties().value("width").toInt(), 12);
       QCOMPARE(document->properties().value("color").value<QColor>(), QColor(0x8b6dff));
-      document->setTool(Tool::Text);
-      QCOMPARE(document->properties().value("size").toInt(), 36);
-      QCOMPARE(document->properties().value("family").toString(), QString("DejaVu Sans"));
-      QCOMPARE(document->properties().value("italic"), QVariant(false));
+      for (const auto& font : fonts) {
+        document->setTool(font.tool);
+        QCOMPARE(document->properties().value("family").toString(), font.family);
+        QCOMPARE(document->properties().value("weight").toInt(), font.weight);
+        QCOMPARE(document->properties().value("italic").toBool(), true);
+        QCOMPARE(document->properties().value("size").toInt(), font.size);
+      }
     };
 
     {
@@ -798,6 +812,29 @@ text_font_size = 36
         document->setTool(edit.tool);
         document->setPropertyValue(edit.key, edit.value);
       }
+
+      document->setTool(Tool::Text);
+      QCOMPARE(document->properties().value("family").toString(), QString("DejaVu Sans"));
+      QCOMPARE(document->properties().value("weight").toInt(), 650);
+      QCOMPARE(document->properties().value("size").toInt(), 36);
+      QCOMPARE(document->properties().value("italic").toBool(), false);
+      document->setTool(Tool::AnnotationBox);
+      QCOMPARE(document->properties().value("weight").toInt(), int(QFont::DemiBold));
+      for (const auto& font : fonts) {
+        document->setTool(font.tool);
+        document->setFontProperties(font.family, font.weight, true, font.size);
+      }
+
+      document->setTool(Tool::Number);
+      document->begin({0, 0}, 1);
+      document->finish({0, 0});
+      document->setTool(Tool::Select);
+      document->begin({0, 0}, 1);
+      document->finish({0, 0});
+      QCOMPARE(document->propertyTool(), Tool::Number);
+      document->setFontProperties("Selected Number Family", 300, false, 80);
+      QCOMPARE(document->properties().value("family").toString(), QString("Selected Number Family"));
+      QCOMPARE(state.value("tools/number/family").toString(), QString("Saved Number Family"));
 
       document->setTool(Tool::Pen);
       document->begin({0, 0}, 1);
@@ -1323,6 +1360,165 @@ text_font_size = 36
     QTRY_VERIFY(!visible());
     QTRY_VERIFY(stroke->hasActiveFocus());
     QCOMPARE(document->properties().value("color").value<QColor>(), QColor(Qt::red));
+  }
+
+  void editorFontDialogDraftsAndRestoresFocus_data() {
+    QTest::addColumn<int>("tool");
+    QTest::newRow("text") << int(EditorDocument::Text);
+    QTest::newRow("annotation box") << int(EditorDocument::AnnotationBox);
+    QTest::newRow("number") << int(EditorDocument::Number);
+  }
+
+  void editorFontDialogDraftsAndRestoresFocus() {
+    QFETCH(int, tool);
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    QVERIFY(document);
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    window->resize(window->minimumSize());
+    auto* button = window->findChild<QQuickItem*>("editor-font-button");
+    auto* dialog = window->findChild<QObject*>("editor-font-dialog");
+    QVERIFY(button && dialog);
+    QVERIFY(!button->isVisible());
+
+    const bool badge = tool == EditorDocument::Number;
+    const QString unavailable("Unavailable font picker test family");
+    document->setTool(tool);
+    document->setPropertyValue("size", 31);
+    document->setFontProperties(unavailable, 650, true, 31);
+    const auto original = document->properties();
+    QVERIFY(button->isVisible());
+    auto* search = dialog->findChild<QQuickItem*>("editor-font-search");
+    auto* families = dialog->findChild<QQuickItem*>("editor-font-families");
+    auto* size = dialog->findChild<QQuickItem*>("editor-font-size");
+    auto* sample = dialog->findChild<QQuickItem*>("editor-font-sample");
+    auto* weight = dialog->findChild<QQuickItem*>("editor-font-weight");
+    auto* italic = dialog->findChild<QQuickItem*>("editor-font-italic");
+    auto* cancel = dialog->findChild<QQuickItem*>("editor-font-cancel");
+    auto* ok = dialog->findChild<QQuickItem*>("editor-font-ok");
+    QVERIFY(search && families && size && sample && weight && italic && cancel && ok);
+    const auto visible = [&] { return dialog->property("visible").toBool(); };
+    const auto openPicker = [&] {
+      button->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_Space);
+      QTRY_VERIFY(visible());
+      QTRY_VERIFY(search->hasActiveFocus());
+    };
+    const auto click = [&](QQuickItem* item) {
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                        item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+    };
+
+    openPicker();
+    QCOMPARE(size->isVisible(), !badge);
+    QCOMPARE(size->property("text").toString(), QString("31"));
+    QCOMPARE(weight->property("currentValue").toInt(), 650);
+    const auto previewFont = [&] { return sample->property("font").value<QFont>(); };
+    QCOMPARE(previewFont().family(), unavailable);
+    QCOMPARE(previewFont().pixelSize(), badge ? 15 : 31);
+    QCOMPARE(previewFont().italic(), true);
+    QCOMPARE(sample->property("text").toString(), badge ? QString("123") : QString("Aa Bb Cc 123"));
+    QVERIFY(families->property("currentIndex").toInt() >= 0);
+    search->setProperty("text", "nonexistent test font search");
+    QCOMPARE(families->property("count").toInt(), 0);
+    search->setProperty("text", unavailable);
+    QCOMPARE(families->property("count").toInt(), 1);
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_VERIFY(families->hasActiveFocus());
+
+    click(italic);
+    QCOMPARE(previewFont().italic(), false);
+    if (!badge) {
+      size->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+      QTest::keyClick(window, Qt::Key_0);
+      QVERIFY(!ok->isEnabled());
+      click(ok);
+      QVERIFY(visible());
+    }
+    cancel->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_P);
+    QCOMPARE(document->tool(), tool);
+    QCOMPARE(document->properties(), original);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(button->hasActiveFocus());
+
+    openPicker();
+    QCOMPARE(previewFont().italic(), true);
+    click(italic);
+    click(cancel);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(button->hasActiveFocus());
+    QCOMPARE(document->properties(), original);
+
+    openPicker();
+    click(italic);
+    if (!badge) {
+      size->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+      QTest::keyClick(window, Qt::Key_8);
+      QCOMPARE(previewFont().pixelSize(), 8);
+    }
+    click(ok);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(button->hasActiveFocus());
+    QCOMPARE(document->properties().value("italic").toBool(), false);
+    QCOMPARE(document->properties().value("weight").toInt(), 650);
+    QCOMPARE(document->properties().value("family").toString(), unavailable);
+    QCOMPARE(document->properties().value("size").toInt(), badge ? 31 : 8);
+
+    QImage fixture(320, 240, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    document->setTool(tool);
+    const auto defaults = document->properties();
+    const QPointF origin(40, 150);
+    const QPointF end(150, 65);
+    document->begin(origin, 1);
+    document->finish(end);
+    if (document->editingText()) {
+      document->commitText("Sample label");
+    }
+    document->setTool(EditorDocument::Select);
+    const auto hit = tool == EditorDocument::AnnotationBox ? end : origin;
+    document->begin(hit, 1);
+    document->finish(hit);
+    QCOMPARE(document->propertyTool(), tool);
+    document->setFontProperties(unavailable, 650, true, 31);
+    const auto marked = document->render();
+
+    openPicker();
+    QCOMPARE(weight->property("currentValue").toInt(), 650);
+    QCOMPARE(previewFont().family(), unavailable);
+    QCOMPARE(previewFont().pixelSize(), badge ? defaults.value("size").toInt() / 2 : 31);
+    cancel->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Delete);
+    QCOMPARE(document->render(), marked);
+    weight->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Down);
+    QCOMPARE(weight->property("currentValue").toInt(), int(QFont::Bold));
+    click(italic);
+    QCOMPARE(document->render(), marked);
+    click(ok);
+    QTRY_VERIFY(!visible());
+    QCOMPARE(document->properties().value("weight").toInt(), int(QFont::Bold));
+    QCOMPARE(document->properties().value("italic").toBool(), false);
+    QVERIFY(document->render() != marked);
+    document->undo();
+    QCOMPARE(document->render(), marked);
+    document->setTool(tool);
+    QCOMPARE(document->properties(), defaults);
   }
 
   void editorToolZoomAndHistoryShortcuts() {

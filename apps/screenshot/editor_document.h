@@ -72,6 +72,7 @@ class EditorDocument final : public QObject {
 
   void setTool(int tool);
   Q_INVOKABLE void setPropertyValue(const QString& key, const QVariant& value);
+  Q_INVOKABLE void setFontProperties(const QString& family, int weight, bool italic, int size);
   Q_INVOKABLE void begin(QPointF point, qreal tolerance);
   Q_INVOKABLE void beginTextResize(QPointF point, int edges);
   Q_INVOKABLE void beginAnnotationResize(QPointF point, int edges, int endpoint = -1);

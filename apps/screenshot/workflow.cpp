@@ -63,7 +63,7 @@ void savePreference(const QString& key, const QVariant& value) {
   }
 }
 
-enum class SettingType { Color, Boolean, Integer };
+enum class SettingType { Color, Boolean, Integer, Family };
 
 struct ToolSetting {
   const char* key = "";
@@ -90,6 +90,10 @@ struct ToolSetting {
         }
         return {};
       }
+      case SettingType::Family: {
+        const auto family = value.toString();
+        return family.trimmed().isEmpty() ? QVariant() : QVariant(family);
+      }
       case SettingType::Integer: {
         bool ok = false;
         const int number = value.toString().toInt(&ok);
@@ -102,17 +106,36 @@ struct ToolSetting {
 
 using Tool = EditorDocument::Tool;
 constexpr ToolSetting toolSettings[] = {
-    {"color", Tool::Pen, SettingType::Color},       {"width", Tool::Pen, SettingType::Integer},
-    {"color", Tool::Rectangle, SettingType::Color}, {"width", Tool::Rectangle, SettingType::Integer},
-    {"fill", Tool::Rectangle, SettingType::Color},  {"radius", Tool::Rectangle, SettingType::Integer, 0},
-    {"color", Tool::Ellipse, SettingType::Color},   {"width", Tool::Ellipse, SettingType::Integer},
-    {"fill", Tool::Ellipse, SettingType::Color},    {"color", Tool::Arrow, SettingType::Color},
-    {"width", Tool::Arrow, SettingType::Integer},   {"color", Tool::Line, SettingType::Color},
-    {"width", Tool::Line, SettingType::Integer},    {"color", Tool::Text, SettingType::Color},
-    {"size", Tool::Text, SettingType::Integer},     {"weight", Tool::Text, SettingType::Integer, 1, 1000},
-    {"italic", Tool::Text, SettingType::Boolean},   {"color", Tool::Number, SettingType::Color},
-    {"size", Tool::Number, SettingType::Integer},   {"square", Tool::Number, SettingType::Boolean},
-    {"strength", Tool::Blur, SettingType::Integer}, {"color", Tool::AnnotationBox, SettingType::Color},
+    {"color", Tool::Pen, SettingType::Color},
+    {"width", Tool::Pen, SettingType::Integer},
+    {"color", Tool::Rectangle, SettingType::Color},
+    {"width", Tool::Rectangle, SettingType::Integer},
+    {"fill", Tool::Rectangle, SettingType::Color},
+    {"radius", Tool::Rectangle, SettingType::Integer, 0},
+    {"color", Tool::Ellipse, SettingType::Color},
+    {"width", Tool::Ellipse, SettingType::Integer},
+    {"fill", Tool::Ellipse, SettingType::Color},
+    {"color", Tool::Arrow, SettingType::Color},
+    {"width", Tool::Arrow, SettingType::Integer},
+    {"color", Tool::Line, SettingType::Color},
+    {"width", Tool::Line, SettingType::Integer},
+    {"color", Tool::Text, SettingType::Color},
+    {"family", Tool::Text, SettingType::Family},
+    {"size", Tool::Text, SettingType::Integer},
+    {"weight", Tool::Text, SettingType::Integer, 1, 1000},
+    {"italic", Tool::Text, SettingType::Boolean},
+    {"color", Tool::Number, SettingType::Color},
+    {"size", Tool::Number, SettingType::Integer},
+    {"square", Tool::Number, SettingType::Boolean},
+    {"family", Tool::Number, SettingType::Family},
+    {"weight", Tool::Number, SettingType::Integer, 1, 1000},
+    {"italic", Tool::Number, SettingType::Boolean},
+    {"strength", Tool::Blur, SettingType::Integer},
+    {"color", Tool::AnnotationBox, SettingType::Color},
+    {"family", Tool::AnnotationBox, SettingType::Family},
+    {"size", Tool::AnnotationBox, SettingType::Integer},
+    {"weight", Tool::AnnotationBox, SettingType::Integer, 1, 1000},
+    {"italic", Tool::AnnotationBox, SettingType::Boolean},
 };
 
 EditorDocument::ToolDefaults loadToolDefaults() {

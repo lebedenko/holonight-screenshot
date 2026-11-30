@@ -18,6 +18,65 @@ class EditorTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  void fontEditUpdatesRenderingInOneHistoryStep_data() {
+    QTest::addColumn<int>("tool");
+    QTest::newRow("text") << int(EditorDocument::Text);
+    QTest::newRow("annotation box") << int(EditorDocument::AnnotationBox);
+    QTest::newRow("number") << int(EditorDocument::Number);
+  }
+
+  void fontEditUpdatesRenderingInOneHistoryStep() {
+    QFETCH(int, tool);
+    QImage fixture(500, 400, QImage::Format_ARGB32_Premultiplied);
+    fixture.fill(Qt::black);
+    EditorDocument document;
+    document.reset(fixture);
+    const QPointF origin(150, 220);
+    const QPointF end(260, 100);
+    const auto kind = static_cast<EditorDocument::Tool>(tool);
+    draw(document, kind, origin, end);
+    if (document.editingText()) {
+      document.commitText("Sample label");
+    }
+    const auto original = document.render();
+    document.setTool(EditorDocument::Select);
+    const auto hit = kind == EditorDocument::AnnotationBox ? end : origin;
+    document.begin(hit, 1);
+    document.finish(hit);
+    QCOMPARE(document.propertyTool(), tool);
+    const auto before = document.properties();
+    const auto geometry = document.selection();
+    const auto unchanged = document.revision();
+    document.setFontProperties(before.value("family").toString(), before.value("weight").toInt(),
+                               before.value("italic").toBool(), before.value("size").toInt());
+    QCOMPARE(document.revision(), unchanged);
+
+    const QString missingFamily("Missing font picker test family");
+    document.setFontProperties(missingFamily, 650, true, 42);
+    const auto after = document.properties();
+    QCOMPARE(after.value("family").toString(), missingFamily);
+    QCOMPARE(after.value("weight").toInt(), 650);
+    QCOMPARE(after.value("italic").toBool(), true);
+    QCOMPARE(after.value("size").toInt(), kind == EditorDocument::Number ? before.value("size").toInt() : 42);
+    if (kind == EditorDocument::AnnotationBox) {
+      QCOMPARE(document.selectionEndpoints(), QVariantList{origin});
+      QCOMPARE(document.selection().center(), geometry.center());
+      QVERIFY(document.selection().height() > geometry.height());
+    } else {
+      QCOMPARE(document.selection(), geometry);
+    }
+    const auto updated = document.render();
+    QVERIFY(updated != original);
+    document.undo();
+    QCOMPARE(document.render(), original);
+    document.redo();
+    QCOMPARE(document.render(), updated);
+    document.undo();
+    document.undo();
+    QVERIFY(!document.canUndo());
+    QCOMPARE(document.render(), fixture);
+  }
+
   void calloutClickPlacementAndDraft() {
     QImage original(340, 300, QImage::Format_ARGB32_Premultiplied);
     original.fill(Qt::black);
