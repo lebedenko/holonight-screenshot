@@ -355,12 +355,15 @@ class LauncherTest final : public QObject {
     FakeWorkflow workflow;
     if (hasWindow) {
       workflow.selectedWindow = "one";
-      workflow.pickerModel.setItemRoleNames(
-          {{Qt::UserRole, "windowId"}, {Qt::UserRole + 1, "title"}, {Qt::UserRole + 2, "appName"}});
+      workflow.pickerModel.setItemRoleNames({{Qt::UserRole, "windowId"},
+                                             {Qt::UserRole + 1, "title"},
+                                             {Qt::UserRole + 2, "appName"},
+                                             {Qt::UserRole + 3, "appIcon"}});
       auto* row = new QStandardItem;
       row->setData("one", Qt::UserRole);
       row->setData("Test window", Qt::UserRole + 1);
       row->setData(QString(), Qt::UserRole + 2);
+      row->setData(QString(), Qt::UserRole + 3);
       workflow.pickerModel.appendRow(row);
     }
     QQmlEngine engine;

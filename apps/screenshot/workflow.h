@@ -42,11 +42,12 @@ class WindowPickerModel final : public QAbstractListModel {
   const QString& idAt(int row) const { return rows_[row].window.id; }
 
  private:
-  enum Role { WindowId = Qt::UserRole, Title, AppName };
+  enum Role { WindowId = Qt::UserRole, Title, AppName, AppIcon };
 
   struct Row {
     CaptureWindow window;
     QString appName;
+    QString appIcon;
   };
   QList<Row> rows_;
 };

@@ -13,9 +13,11 @@
 #include <QDBusPendingReply>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMetaEnum>
+#include <QPixmap>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickImageProvider>
@@ -195,18 +197,23 @@ void notifyOutput(QObject* context, const QString& title, const QString& error, 
   // The Qt parent also destroys the watcher if the call is still pending at shutdown.
 }  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
 
-QString applicationName(const QString& appId) {
+struct ApplicationMetadata {
+  QString name;
+  QString icon;
+};
+
+ApplicationMetadata applicationMetadata(const QString& appId) {
   if (appId.isEmpty() || appId.contains(u'/')) {
-    return appId;
+    return {appId, {}};
   }
   const auto desktopFile = appId.endsWith(".desktop") ? appId : appId + ".desktop";
   const auto path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, "applications/" + desktopFile);
   if (path.isEmpty()) {
-    return appId;
+    return {appId, {}};
   }
   const QSettings desktopEntry(path, QSettings::IniFormat);
   const auto name = desktopEntry.value("Desktop Entry/Name").toString();
-  return name.isEmpty() ? appId : name;
+  return {name.isEmpty() ? appId : name, desktopEntry.value("Desktop Entry/Icon").toString()};
 }
 
 void suppressHyprlandCloseAnimation(QObject* context, std::function<void(bool)> done) {
@@ -251,6 +258,26 @@ void suppressHyprlandCloseAnimation(QObject* context, std::function<void(bool)> 
        QStringLiteral(R"(hl.dsp.window.set_prop({ window = "%1", prop = "no_anim", value = "1" }))").arg(selector)});
 }
 
+class WindowIcon final : public QQuickImageProvider {
+ public:
+  WindowIcon() : QQuickImageProvider(Pixmap) {}
+
+  QPixmap requestPixmap(const QString& id, QSize* size, const QSize& requestedSize) override {
+    const auto icon = QIcon::fromTheme(QUrl::fromPercentEncoding(id.toUtf8()));
+    const auto targetSize = requestedSize.isEmpty() ? QSize(24, 24) : requestedSize;
+    auto pixmap = icon.pixmap(targetSize, 1.0);
+    if (pixmap.isNull()) {
+      // An unresolved app icon is an empty slot, which is normal for windows without a matching icon.
+      pixmap = QPixmap(1, 1);
+      pixmap.fill(Qt::transparent);
+    }
+    if (size) {
+      *size = pixmap.size();
+    }
+    return pixmap;
+  }
+};
+
 class EditorImage final : public QQuickImageProvider {
  public:
   explicit EditorImage(const EditorDocument& document) : QQuickImageProvider(Image), document_(document) {}
@@ -285,13 +312,15 @@ QVariant WindowPickerModel::data(const QModelIndex& index, int role) const {
       return row.window.title;
     case AppName:
       return row.appName;
+    case AppIcon:
+      return row.appIcon;
     default:
       return {};
   }
 }
 
 QHash<int, QByteArray> WindowPickerModel::roleNames() const {
-  return {{WindowId, "windowId"}, {Title, "title"}, {AppName, "appName"}};
+  return {{WindowId, "windowId"}, {Title, "title"}, {AppName, "appName"}, {AppIcon, "appIcon"}};
 }
 
 int WindowPickerModel::rowForId(const QString& id) const {
@@ -309,8 +338,9 @@ void WindowPickerModel::reconcile(const QList<CaptureWindow>& windows) {
       endRemoveRows();
     }
     if (index == rows_.size() || rows_[index].window.id != window.id) {
+      const auto [name, icon] = applicationMetadata(window.appId);
       beginInsertRows({}, index, index);
-      rows_.insert(index, Row{window, applicationName(window.appId)});
+      rows_.insert(index, Row{window, name, icon});
       endInsertRows();
     } else {
       auto& row = rows_[index];
@@ -321,10 +351,14 @@ void WindowPickerModel::reconcile(const QList<CaptureWindow>& windows) {
       }
       if (row.window.appId != window.appId) {
         row.window.appId = window.appId;
-        const auto name = applicationName(window.appId);
+        const auto [name, icon] = applicationMetadata(window.appId);
         if (row.appName != name) {
           row.appName = name;
           roles.append(AppName);
+        }
+        if (row.appIcon != icon) {
+          row.appIcon = icon;
+          roles.append(AppIcon);
         }
       }
       if (!roles.isEmpty()) {
@@ -353,6 +387,7 @@ bool Workflow::loadUi() {
   }
   engine_ = std::make_unique<QQmlApplicationEngine>();
   engine_->setInitialProperties({{QStringLiteral("workflow"), QVariant::fromValue(static_cast<QObject*>(this))}});
+  engine_->addImageProvider(QStringLiteral("window-icon"), new WindowIcon);
   engine_->addImageProvider(QStringLiteral("capture"), new EditorImage(document_));
   engine_->load(QUrl(QStringLiteral("qrc:/screenshot/Launcher.qml")));
   const auto roots = engine_->rootObjects();

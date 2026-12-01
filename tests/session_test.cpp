@@ -17,6 +17,8 @@
 #include <QKeySequence>
 #include <QPointer>
 #include <QProcess>
+#include <QQmlEngine>
+#include <QQuickImageProvider>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -562,6 +564,110 @@ class SessionTest final : public QObject {
     QTRY_COMPARE(launcher.target(), QString("window"));
     launcher.startCapture();
     QCOMPARE(launcher.page(), QString("picker"));
+  }
+
+  void pickerIconsFollowAppId() {
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    const auto oldDataHome = qgetenv("XDG_DATA_HOME");
+    const auto oldSearchPaths = QIcon::themeSearchPaths();
+    const auto oldTheme = QIcon::themeName();
+    const auto restore = qScopeGuard([&] {
+      if (oldDataHome.isNull()) {
+        qunsetenv("XDG_DATA_HOME");
+      } else {
+        qputenv("XDG_DATA_HOME", oldDataHome);
+      }
+      QIcon::setThemeSearchPaths(oldSearchPaths);
+      QIcon::setThemeName(oldTheme);
+    });
+    qputenv("XDG_DATA_HOME", data.path().toUtf8());
+
+    const QDir dir(data.path());
+    const auto write = [&dir](const QString& path, const QByteArray& contents) {
+      QFile file(dir.filePath(path));
+      return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+    };
+    QVERIFY(dir.mkpath("applications"));
+    QVERIFY(dir.mkpath("icons/picker-test/24x24"));
+    QVERIFY(write("icons/picker-test/index.theme",
+                  "[Icon Theme]\nName=Picker Test\nDirectories=24x24\n[24x24]\nSize=24\nType=Fixed\n"));
+    QIcon::setThemeSearchPaths({dir.filePath("icons")});
+    QIcon::setThemeName("picker-test");
+
+    QImage pixels(24, 24, QImage::Format_ARGB32);
+    pixels.fill(Qt::red);
+    QVERIFY(pixels.save(dir.filePath("icons/picker-test/24x24/picker-test-red.png")));
+    const auto absoluteIcon = dir.filePath("blue # %2F ü.png");
+    pixels.fill(Qt::blue);
+    QVERIFY(pixels.save(absoluteIcon));
+    QVERIFY(write("applications/test.app.desktop", "[Desktop Entry]\nName=Duplicate title\nIcon=picker-test-red\n"));
+    QVERIFY(write("applications/absolute.desktop", "[Desktop Entry]\nName=Absolute\nIcon=" + absoluteIcon.toUtf8()));
+    QVERIFY(write("applications/unresolved.desktop", "[Desktop Entry]\nName=Unresolved\nIcon=picker-test-absent\n"));
+
+    Registry registry;
+    registry.advertiseWindows(true);
+    registry.advertise(sourceProtocol);
+    registry.advertise(imageProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Window});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("picker"));
+    QTRY_VERIFY(QGuiApplication::focusWindow() && QGuiApplication::focusWindow()->objectName() == "window-picker");
+    auto* window = QGuiApplication::focusWindow();
+    auto* list = window->findChild<QQuickItem*>("window-picker-list");
+    QVERIFY(list);
+    QTRY_COMPARE(list->property("count").toInt(), 2);
+    auto* content = list->property("contentItem").value<QQuickItem*>();
+    QVERIFY(content);
+    QQuickItem* row = nullptr;
+    const auto findFirstRow = [&] {
+      for (auto* item : content->childItems()) {
+        if (item->property("windowId").toString() == "first") {
+          row = item;
+          return true;
+        }
+      }
+      return false;
+    };
+    QTRY_VERIFY(findFirstRow());
+    const QPointer<QQuickItem> originalRow = row;
+    const QPointer<QQuickItem> icon = row->findChild<QQuickItem*>("window-picker-app-icon");
+    QVERIFY(icon);
+    const auto iconPixel = [icon] {
+      if (!icon) {
+        return QColor();
+      }
+      const auto url = icon->property("source").toUrl();
+      auto* provider = static_cast<QQuickImageProvider*>(qmlEngine(icon)->imageProvider(url.host()));
+      if (!provider) {
+        return QColor();
+      }
+      const auto pixmap = provider->requestPixmap(url.toString(QUrl::RemoveScheme | QUrl::RemoveAuthority).mid(1),
+                                                  nullptr, QSize(24, 24));
+      return pixmap.isNull() ? QColor() : pixmap.toImage().pixelColor(0, 0);
+    };
+    QCOMPARE(iconPixel(), QColor(Qt::red));
+    QCOMPARE(row->property("subtitle").toString(), QString());
+    workflow.selectWindow("first");
+
+    const auto updateAppId = [&registry](const char* appId) {
+      auto* handle = registry.handles.front();
+      ext_foreign_toplevel_handle_v1_send_app_id(handle, appId);
+      ext_foreign_toplevel_handle_v1_send_done(handle);
+      wl_display_flush_clients(registry.display);
+    };
+    updateAppId("absolute");
+    QTRY_VERIFY(originalRow && originalRow->property("appIcon").toString() == absoluteIcon);
+    QCOMPARE(iconPixel(), QColor(Qt::blue));
+    updateAppId("unresolved");
+    QTRY_VERIFY(originalRow && originalRow->property("appIcon").toString() == "picker-test-absent");
+    QCOMPARE(iconPixel(), QColor(Qt::transparent));
+    QVERIFY(originalRow);
+    QVERIFY(findFirstRow());
+    QCOMPARE(row, originalRow.data());
+    QCOMPARE(workflow.selectedWindow(), QString("first"));
   }
 
   void pickerSelectionSurvivesTitleChanges_data() {

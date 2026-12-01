@@ -58,11 +58,20 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 10
+        spacing: 0
 
         Label {
+            Layout.leftMargin: 16
+            Layout.topMargin: 16
+            Layout.bottomMargin: 12
             text: qsTr("Choose a window to capture")
+            font.weight: Font.Medium
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: root.palette.mid
         }
 
         ListView {
@@ -71,8 +80,13 @@ ApplicationWindow {
             objectName: "window-picker-list"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 8
+            Layout.bottomMargin: 8
 
             Accessible.name: qsTr("Open windows")
+            spacing: 4
             clip: true
             model: root.workflow.windows
             keyNavigationEnabled: false
@@ -102,16 +116,74 @@ ApplicationWindow {
                 required property string windowId
                 required property string title
                 required property string appName
+                required property string appIcon
 
-                width: ListView.view.width
-                text: (title || qsTr("Untitled window")) + (appName ? "\n" + appName : "")
+                readonly property string displayTitle: title || qsTr("Untitled window")
+                readonly property string subtitle: appName === displayTitle ? "" : appName
+
+                width: picker.width
+                implicitHeight: Math.max(46, implicitContentHeight + topPadding + bottomPadding)
+                horizontalPadding: 10
+                verticalPadding: 5
+                hoverEnabled: true
+                text: displayTitle
                 highlighted: root.workflow.selectedWindow === windowDelegate.windowId
+                Accessible.name: subtitle ? displayTitle + "\n" + subtitle : displayTitle
                 Accessible.selected: highlighted
-                contentItem: Label {
-                    text: windowDelegate.text
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    maximumLineCount: 2
+
+                ToolTip.visible: hovered && titleLabel.truncated
+                ToolTip.delay: 500
+                ToolTip.text: displayTitle
+
+                background: Rectangle {
+                    radius: 8
+                    color: windowDelegate.highlighted ? Qt.alpha(windowDelegate.palette.accent, 0.18)
+                           : windowDelegate.hovered ? Qt.alpha(windowDelegate.palette.text, 0.08)
+                           : "transparent"
+                    border.width: windowDelegate.highlighted ? 1 : 0
+                    border.color: windowDelegate.palette.accent
+                }
+
+                contentItem: RowLayout {
+                    spacing: 10
+
+                    Image {
+                        objectName: "window-picker-app-icon"
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                        sourceSize: Qt.size(24, 24)
+                        fillMode: Image.PreserveAspectFit
+                        source: windowDelegate.appIcon ? "image://window-icon/" + encodeURIComponent(windowDelegate.appIcon) : ""
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+
+                        Label {
+                            id: titleLabel
+
+                            Layout.fillWidth: true
+                            text: windowDelegate.displayTitle
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            font.weight: Font.Medium
+                            Accessible.ignored: true
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: windowDelegate.subtitle !== ""
+                            text: windowDelegate.subtitle
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            font.pointSize: windowDelegate.font.pointSize * 0.9
+                            opacity: 0.72
+                            Accessible.ignored: true
+                        }
+                    }
                 }
                 onClicked: {
                     root.workflow.selectWindow(windowDelegate.windowId);
@@ -130,23 +202,42 @@ ApplicationWindow {
             }
         }
 
-        RowLayout {
-            Layout.alignment: Qt.AlignRight
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: root.palette.mid
+        }
 
-            Button {
-                id: pickerCancel
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: actions.implicitHeight + actions.anchors.topMargin + actions.anchors.bottomMargin
+            color: Qt.tint(root.palette.window, Qt.alpha(root.palette.buttonText, 0.045))
 
-                objectName: "window-picker-cancel"
-                text: qsTr("Cancel")
-                onClicked: root.workflow.cancelPicker()
-            }
+            RowLayout {
+                id: actions
 
-            Button {
-                objectName: "window-picker-capture"
-                text: qsTr("Capture")
-                highlighted: true
-                enabled: root.workflow.selectedWindow !== ""
-                onClicked: root.workflow.confirmWindow()
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 16
+                anchors.topMargin: 12
+                anchors.bottomMargin: 16
+
+                Button {
+                    id: pickerCancel
+
+                    objectName: "window-picker-cancel"
+                    text: qsTr("Cancel")
+                    onClicked: root.workflow.cancelPicker()
+                }
+
+                Button {
+                    objectName: "window-picker-capture"
+                    text: qsTr("Capture")
+                    highlighted: true
+                    enabled: root.workflow.selectedWindow !== ""
+                    onClicked: root.workflow.confirmWindow()
+                }
             }
         }
     }
