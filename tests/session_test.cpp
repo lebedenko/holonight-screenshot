@@ -1093,8 +1093,10 @@ text_font_size = 36
     registry.advertise(layoutProtocol);
     QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(writeConfig("[general]\nclose_after_save = false"));
+    const auto destination = helpers.filePath("number-highlight.png");
     QVERIFY(registry.connectInProcess());
-    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    Workflow workflow({.path = destination, .target = CaptureTarget::Screen, .editor = true});
     workflow.start();
     QTRY_COMPARE(workflow.page(), QString("editor"));
     auto* document = qobject_cast<screenshot::EditorDocument*>(workflow.document());
@@ -1129,9 +1131,13 @@ text_font_size = 36
     QCOMPARE(preview.pixelColor(50, 50), QColor(Qt::black));
     QCOMPARE(preview.pixelColor(0, 50), QColor(Qt::red));
     QCOMPARE(preview.pixelColor(0, 35), QColor(Qt::black));
-    QCOMPARE(preview.pixelColor(115, 50), QColor(Qt::red));
+    QCOMPARE(preview.pixelColor(115, 50), QColor(87, 0, 0));
+    QCOMPARE(preview.pixelColor(120, 50), QColor(Qt::red));
     QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
     QCOMPARE(document->render(), preview);
+    workflow.save();
+    const QImage saved(destination);
+    QCOMPARE(saved.convertToFormat(preview.format()), document->render(true));
 
     document->undo();
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);

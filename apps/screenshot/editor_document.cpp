@@ -57,6 +57,12 @@ QFont textFont(const QVariantMap& style) {
   return font;
 }
 
+QColor annotationTint(const QColor& color) {
+  auto tint = color.darker(275);
+  tint.setAlphaF(color.alphaF() * 0.94);
+  return tint;
+}
+
 QPointF translation(QRectF moving, QRectF limit, QPointF delta) {
   return {
       std::clamp(delta.x(), std::min(0.0, limit.left() - moving.left()), std::max(0.0, limit.right() - moving.right())),
@@ -181,9 +187,7 @@ void EditorDocument::Mark::paintCallout(QPainter& painter, const QColorTransform
   painter.setPen(QPen(ink, calloutStroke, Qt::SolidLine, Qt::RoundCap));
   painter.drawPath(leader);
   painter.fillPath(arrowhead, ink);
-  auto tint = color.darker(275);
-  tint.setAlphaF(color.alphaF() * 0.94);
-  painter.setBrush(transform.map(tint));
+  painter.setBrush(transform.map(annotationTint(color)));
   painter.save();
   painter.setClipRect(calloutBox);
   const auto borderInset = std::min(1.0, std::min(calloutBox.width(), calloutBox.height()) / 4);
@@ -321,7 +325,8 @@ void EditorDocument::Mark::paint(QImage& image) const {
   const auto colorSpace = image.colorSpace();
   const auto transform =
       colorSpace.isValid() ? QColorSpace(QColorSpace::SRgb).transformationToColorSpace(colorSpace) : QColorTransform();
-  const auto ink = transform.map(style.value("color").value<QColor>());
+  const auto color = style.value("color").value<QColor>();
+  const auto ink = transform.map(color);
   QPainter painter(&image);
   painter.setRenderHint(QPainter::Antialiasing);
   painter.setPen(QPen(ink, style.value("width").toInt(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -338,17 +343,33 @@ void EditorDocument::Mark::paint(QImage& image) const {
       painter.drawText(content, style.value("text").toString(), options);
     }
   } else if (tool == Number) {
+    const auto badge = badgeBounds();
+    const auto square = style.value("square").toBool();
+    const auto radius = std::min(3.0, badge.width() / 2);
     if (points.size() > 1) {
+      // Keep the frame stroke from showing through the translucent badge.
+      QPainterPath outsideBadge;
+      outsideBadge.addRect(image.rect());
+      if (square) {
+        outsideBadge.addRoundedRect(badge, radius, radius);
+      } else {
+        outsideBadge.addEllipse(badge);
+      }
+      painter.save();
+      painter.setClipPath(outsideBadge);
       painter.setPen(QPen(ink, numberOutlineWidth));
       painter.drawPath(highlightPath());
+      painter.restore();
     }
-    const auto badge = badgeBounds();
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(ink);
-    if (style.value("square").toBool()) {
-      painter.drawRoundedRect(badge, 3, 3);
+    const auto stroke = std::min(qreal(numberOutlineWidth), badge.width() / 4);
+    const auto inset = stroke / 2;
+    const auto outline = badge.adjusted(inset, inset, -inset, -inset);
+    painter.setPen(QPen(ink, stroke));
+    painter.setBrush(transform.map(annotationTint(color)));
+    if (square) {
+      painter.drawRoundedRect(outline, radius - inset, radius - inset);
     } else {
-      painter.drawEllipse(badge);
+      painter.drawEllipse(outline);
     }
     painter.setPen(transform.map(QColor(Qt::white)));
     auto font = textFont(style);

@@ -640,6 +640,29 @@ class EditorTest final : public QObject {
     QCOMPARE(document.render(), resized);
   }
 
+  void numberBadgeOutlineAndTint_data() {
+    QTest::addColumn<bool>("square");
+    QTest::newRow("circle") << false;
+    QTest::newRow("rounded square") << true;
+  }
+
+  void numberBadgeOutlineAndTint() {
+    QFETCH(bool, square);
+    QImage original(80, 80, QImage::Format_ARGB32_Premultiplied);
+    original.fill(Qt::transparent);
+    EditorDocument document;
+    document.reset(original);
+    document.setTool(EditorDocument::Number);
+    document.setPropertyValue("size", 40);
+    document.setPropertyValue("square", square);
+    draw(document, EditorDocument::Number, {40, 40}, {40, 40});
+    const auto badge = document.render();
+
+    QCOMPARE(badge.pixelColor(40, 19), QColor(Qt::transparent));
+    QCOMPARE(badge.pixelColor(40, 21), QColor(Qt::red));
+    QCOMPARE(badge.pixelColor(40, 24).rgba(), qRgba(92, 0, 0, 240));
+  }
+
   void numberClickJitterAndCancellation() {
     QImage original(100, 80, QImage::Format_ARGB32_Premultiplied);
     original.fill(Qt::black);
@@ -702,7 +725,7 @@ class EditorTest final : public QObject {
     }
     QCOMPARE(preview.pixelColor(int(end.x()), 40), QColor(Qt::red));
     QCOMPARE(preview.pixelColor(int(end.x()), top - 1), QColor(Qt::black));
-    QCOMPARE(preview.pixelColor(60, 32), QColor(Qt::red));
+    QCOMPARE(preview.pixelColor(60, 32), QColor(87, 0, 0));
     document.finish(end);
     QCOMPARE(document.render(), preview);
     document.undo();
