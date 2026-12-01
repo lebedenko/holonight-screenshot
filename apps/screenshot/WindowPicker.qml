@@ -47,11 +47,11 @@ ApplicationWindow {
     Shortcut {
         sequences: ["Return", "Enter"]
         autoRepeat: false
-        enabled: root.workflow.page === "picker"
+        enabled: root.workflow.page === "picker" && (pickerCancel.activeFocus || root.workflow.selectedWindow !== "")
         onActivated: {
             if (pickerCancel.activeFocus)
                 root.workflow.cancelPicker();
-            else if (root.workflow.selectedWindow !== "")
+            else
                 root.workflow.confirmWindow();
         }
     }
@@ -78,7 +78,6 @@ ApplicationWindow {
             keyNavigationEnabled: false
 
             activeFocusOnTab: true
-            onCountChanged: Qt.callLater(revealSelection)
 
             Keys.onUpPressed: root.workflow.moveSelection(-1)
             Keys.onDownPressed: root.workflow.moveSelection(1)
@@ -86,12 +85,9 @@ ApplicationWindow {
             ScrollBar.vertical: ScrollBar {}
 
             function revealSelection() {
-                for (let i = 0; i < count; ++i) {
-                    if (model[i].id === root.workflow.selectedWindow) {
-                        positionViewAtIndex(i, ListView.Contain);
-                        return;
-                    }
-                }
+                const row = root.workflow.selectedWindowRow();
+                if (row >= 0)
+                    positionViewAtIndex(row, ListView.Contain);
             }
 
             Connections {
@@ -103,11 +99,13 @@ ApplicationWindow {
 
             delegate: ItemDelegate {
                 id: windowDelegate
-                required property var modelData
+                required property string windowId
+                required property string title
+                required property string appName
 
                 width: ListView.view.width
-                text: (modelData.title || qsTr("Untitled window")) + (modelData.appName ? "\n" + modelData.appName : "")
-                highlighted: root.workflow.selectedWindow === modelData.id
+                text: (title || qsTr("Untitled window")) + (appName ? "\n" + appName : "")
+                highlighted: root.workflow.selectedWindow === windowDelegate.windowId
                 Accessible.selected: highlighted
                 contentItem: Label {
                     text: windowDelegate.text
@@ -116,11 +114,11 @@ ApplicationWindow {
                     maximumLineCount: 2
                 }
                 onClicked: {
-                    root.workflow.selectWindow(modelData.id);
+                    root.workflow.selectWindow(windowDelegate.windowId);
                     picker.forceActiveFocus();
                 }
                 onDoubleClicked: {
-                    root.workflow.selectWindow(modelData.id);
+                    root.workflow.selectWindow(windowDelegate.windowId);
                     root.workflow.confirmWindow();
                 }
             }

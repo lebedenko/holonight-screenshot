@@ -271,6 +271,75 @@ bool presetDelay(int delay) { return delay == 0 || delay == 3000 || delay == 500
 
 }  // namespace
 
+int WindowPickerModel::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : rows_.size(); }
+
+QVariant WindowPickerModel::data(const QModelIndex& index, int role) const {
+  if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid)) {
+    return {};
+  }
+  const auto& row = rows_[index.row()];
+  switch (role) {
+    case WindowId:
+      return row.window.id;
+    case Title:
+      return row.window.title;
+    case AppName:
+      return row.appName;
+    default:
+      return {};
+  }
+}
+
+QHash<int, QByteArray> WindowPickerModel::roleNames() const {
+  return {{WindowId, "windowId"}, {Title, "title"}, {AppName, "appName"}};
+}
+
+int WindowPickerModel::rowForId(const QString& id) const {
+  const auto row = std::ranges::lower_bound(rows_, id, {}, [](const Row& row) { return row.window.id; });
+  return row != rows_.end() && row->window.id == id ? row - rows_.begin() : -1;
+}
+
+void WindowPickerModel::reconcile(const QList<CaptureWindow>& windows) {
+  // CaptureSession supplies windows in ID order. Merge in that order to keep surviving rows in place.
+  int index = 0;
+  for (const auto& window : windows) {
+    while (index < rows_.size() && rows_[index].window.id < window.id) {
+      beginRemoveRows({}, index, index);
+      rows_.removeAt(index);
+      endRemoveRows();
+    }
+    if (index == rows_.size() || rows_[index].window.id != window.id) {
+      beginInsertRows({}, index, index);
+      rows_.insert(index, Row{window, applicationName(window.appId)});
+      endInsertRows();
+    } else {
+      auto& row = rows_[index];
+      QList<int> roles;
+      if (row.window.title != window.title) {
+        row.window.title = window.title;
+        roles.append(Title);
+      }
+      if (row.window.appId != window.appId) {
+        row.window.appId = window.appId;
+        const auto name = applicationName(window.appId);
+        if (row.appName != name) {
+          row.appName = name;
+          roles.append(AppName);
+        }
+      }
+      if (!roles.isEmpty()) {
+        emit dataChanged(this->index(index), this->index(index), roles);
+      }
+    }
+    ++index;
+  }
+  if (index < rows_.size()) {
+    beginRemoveRows({}, index, rows_.size() - 1);
+    rows_.remove(index, rows_.size() - index);
+    endRemoveRows();
+  }
+}
+
 Workflow::Workflow(Options options)
     : options_(std::move(options)), config_(loadConfig()), launcher_(!options_.target && !options_.list) {
   connect(&document_, &EditorDocument::toolDefaultChanged, this, saveToolDefault);
@@ -304,7 +373,11 @@ void Workflow::start() {
     }
     setPage(QStringLiteral("launcher"));
   }
-  connect(&session_, &CaptureSession::windowsChanged, this, &Workflow::refreshPicker);
+  connect(&session_, &CaptureSession::windowsChanged, this, [this] {
+    if (page_ == "picker") {
+      refreshPicker();
+    }
+  });
   connect(&session_, &CaptureSession::discovered, this, [this] {
     ready_ = true;
     if (options_.list) {
@@ -423,8 +496,9 @@ void Workflow::startCapture() {
   setMessage({});
   if (*options_.target == CaptureTarget::Window) {
     if (loadUi()) {
-      setPage(QStringLiteral("picker"));
+      setSelectedWindow({});
       refreshPicker();
+      setPage(QStringLiteral("picker"));
     }
   } else if (launcher_) {
     captureAfterHide();
@@ -443,45 +517,37 @@ QList<CaptureWindow> Workflow::pickableWindows() const {
   return windows;
 }
 
-QVariantList Workflow::windows() const {
-  QVariantList rows;
-  const auto windows = pickableWindows();
-  for (const auto& window : windows) {
-    rows.append(QVariantMap{{"id", window.id}, {"title", window.title}, {"appName", applicationName(window.appId)}});
-  }
-  return rows;
-}
-
 void Workflow::refreshPicker() {
-  if (page_ != "picker") {
-    return;
+  windows_.reconcile(pickableWindows());
+  if (!selectedWindow_.isEmpty() && selectedWindowRow() < 0) {
+    setSelectedWindow({});
   }
-  const auto rows = pickableWindows();
-  if (std::ranges::find(rows, selectedWindow_, &CaptureWindow::id) == rows.end()) {
-    selectedWindow_ = rows.isEmpty() ? QString() : rows.front().id;
-  }
-  emit windowsChanged();
-  emit selectionChanged();
 }
 
-void Workflow::selectWindow(const QString& id) {
-  if (page_ == "picker" && session_.containsWindow(id)) {
+void Workflow::setSelectedWindow(const QString& id) {
+  if (selectedWindow_ != id) {
     selectedWindow_ = id;
     emit selectionChanged();
   }
 }
 
+void Workflow::selectWindow(const QString& id) {
+  if (page_ == "picker" && windows_.rowForId(id) >= 0) {
+    setSelectedWindow(id);
+  }
+}
+
 void Workflow::moveSelection(int offset) {
-  const auto rows = pickableWindows();
-  const auto current = std::ranges::find(rows, selectedWindow_, &CaptureWindow::id);
-  if (current != rows.end()) {
-    const auto index = std::clamp(current - rows.begin() + offset, qsizetype(0), rows.size() - 1);
-    selectWindow(rows[index].id);
+  const int count = windows_.rowCount();
+  if (page_ == "picker" && count > 0 && offset != 0) {
+    const int current = selectedWindowRow();
+    const int row = current < 0 ? (offset > 0 ? 0 : count - 1) : std::clamp(current + offset, 0, count - 1);
+    selectWindow(windows_.idAt(row));
   }
 }
 
 void Workflow::confirmWindow() {
-  if (page_ == "picker" && session_.containsWindow(selectedWindow_)) {
+  if (page_ == "picker" && !selectedWindow_.isEmpty() && session_.containsWindow(selectedWindow_)) {
     captureAfterHide(selectedWindow_);
   }
 }
@@ -575,8 +641,7 @@ void Workflow::releaseCapture() {
   overlay_.reset();
   controller_.reset();
   acquisition_.reset();
-  selectedWindow_.clear();
-  emit selectionChanged();
+  setSelectedWindow({});
   busy_ = false;
 }
 

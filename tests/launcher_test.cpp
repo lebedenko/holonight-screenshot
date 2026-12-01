@@ -9,6 +9,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStandardItemModel>
 #include <QTest>
 #include <QVariant>
 
@@ -24,13 +25,15 @@ class FakeWorkflow final : public QObject {
   Q_PROPERTY(QString target MEMBER target NOTIFY modesChanged)
   Q_PROPERTY(QVariantList modes READ modes NOTIFY modesChanged)
   Q_PROPERTY(QString message READ message NOTIFY messageChanged)
-  Q_PROPERTY(QVariantList windows MEMBER windows CONSTANT)
+  Q_PROPERTY(QAbstractItemModel* windows READ windows CONSTANT)
   Q_PROPERTY(QString selectedWindow MEMBER selectedWindow CONSTANT)
 
  public:
   QString page = QStringLiteral("launcher");
   QString target;
-  QVariantList windows;
+  QStandardItemModel pickerModel;
+  QAbstractItemModel* windows() { return &pickerModel; }
+  Q_INVOKABLE int selectedWindowRow() const { return selectedWindow.isEmpty() ? -1 : 0; }
   QString selectedWindow;
   int delayMs = 0;
   bool includeCursor = false;
@@ -352,7 +355,13 @@ class LauncherTest final : public QObject {
     FakeWorkflow workflow;
     if (hasWindow) {
       workflow.selectedWindow = "one";
-      workflow.windows = {QVariantMap{{"id", "one"}, {"title", "Test window"}, {"appName", ""}}};
+      workflow.pickerModel.setItemRoleNames(
+          {{Qt::UserRole, "windowId"}, {Qt::UserRole + 1, "title"}, {Qt::UserRole + 2, "appName"}});
+      auto* row = new QStandardItem;
+      row->setData("one", Qt::UserRole);
+      row->setData("Test window", Qt::UserRole + 1);
+      row->setData(QString(), Qt::UserRole + 2);
+      workflow.pickerModel.appendRow(row);
     }
     QQmlEngine engine;
     QQmlComponent component(&engine, QUrl("qrc:/screenshot/Launcher.qml"));

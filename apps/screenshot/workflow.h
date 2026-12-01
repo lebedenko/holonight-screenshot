@@ -4,6 +4,7 @@
 #include "desktop_acquisition.h"
 #include "editor_document.h"
 
+#include <QAbstractListModel>
 #include <QImage>
 #include <QObject>
 #include <QVariantList>
@@ -30,6 +31,26 @@ struct Options {
   bool editor = false;
 };
 
+class WindowPickerModel final : public QAbstractListModel {
+ public:
+  int rowCount(const QModelIndex& parent = {}) const override;
+  QVariant data(const QModelIndex& index, int role) const override;
+  QHash<int, QByteArray> roleNames() const override;
+
+  void reconcile(const QList<CaptureWindow>& windows);
+  int rowForId(const QString& id) const;
+  const QString& idAt(int row) const { return rows_[row].window.id; }
+
+ private:
+  enum Role { WindowId = Qt::UserRole, Title, AppName };
+
+  struct Row {
+    CaptureWindow window;
+    QString appName;
+  };
+  QList<Row> rows_;
+};
+
 class Workflow final : public QObject {
   Q_OBJECT
   Q_PROPERTY(QString page READ page NOTIFY pageChanged)
@@ -37,7 +58,7 @@ class Workflow final : public QObject {
   Q_PROPERTY(int delayMs READ delayMs WRITE setDelayMs NOTIFY preferencesChanged)
   Q_PROPERTY(bool includeCursor READ includeCursor WRITE setIncludeCursor NOTIFY preferencesChanged)
   Q_PROPERTY(QString target READ target NOTIFY modesChanged)
-  Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
+  Q_PROPERTY(QAbstractItemModel* windows READ windows CONSTANT)
   Q_PROPERTY(QString selectedWindow READ selectedWindow NOTIFY selectionChanged)
   Q_PROPERTY(QString message READ message NOTIFY messageChanged)
   Q_PROPERTY(bool fixedSavePath READ fixedSavePath CONSTANT)
@@ -56,7 +77,7 @@ class Workflow final : public QObject {
   bool includeCursor() const { return options_.cursor == CursorPolicy::Include; }
   void setDelayMs(int delay);
   void setIncludeCursor(bool include);
-  QVariantList windows() const;
+  QAbstractItemModel* windows() { return &windows_; }
   const QString& selectedWindow() const { return selectedWindow_; }
   const QString& message() const { return message_; }
   bool fixedSavePath() const { return !options_.path.isEmpty(); }
@@ -66,6 +87,7 @@ class Workflow final : public QObject {
   Q_INVOKABLE void selectMode(const QString& name);
   Q_INVOKABLE void startCapture();
   Q_INVOKABLE void selectWindow(const QString& id);
+  Q_INVOKABLE int selectedWindowRow() const { return windows_.rowForId(selectedWindow_); }
   Q_INVOKABLE void moveSelection(int offset);
   Q_INVOKABLE void confirmWindow();
   Q_INVOKABLE void cancelPicker();
@@ -81,7 +103,6 @@ class Workflow final : public QObject {
   void pageChanged();
   void modesChanged();
   void preferencesChanged();
-  void windowsChanged();
   void selectionChanged();
   void messageChanged();
   void colorPickPendingChanged();
@@ -99,6 +120,7 @@ class Workflow final : public QObject {
   void restoreTarget();
   QList<CaptureWindow> pickableWindows() const;
   void refreshPicker();
+  void setSelectedWindow(const QString& id);
   void captureAfterHide(const QString& id = {});
   void capture(const QString& id);
   void captured(const CaptureFrame& frame);
@@ -121,6 +143,7 @@ class Workflow final : public QObject {
   QString selectedWindow_;
   QString colorPickPath_;
   CaptureSession session_;
+  WindowPickerModel windows_;
   EditorDocument document_;
   std::unique_ptr<QQmlApplicationEngine> engine_;
   QWindow* window_ = nullptr;

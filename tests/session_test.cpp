@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeySequence>
+#include <QPointer>
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -46,6 +47,7 @@ struct Registry {
   wl_event_loop* loop = wl_display_get_event_loop(display);
   QSocketNotifier events{wl_event_loop_get_fd(loop), QSocketNotifier::Read};
   QList<wl_resource*> handles;
+  wl_resource* windowList = nullptr;
 
   Registry() {
     QObject::connect(&events, &QSocketNotifier::activated, &events, [this] {
@@ -115,6 +117,7 @@ struct Registry {
               .destroy = [](wl_client*, wl_resource* list) { wl_resource_destroy(list); }};
           wl_resource_set_implementation(list, &listRequests, nullptr, nullptr);
           if (auto* self = static_cast<Registry*>(data)) {
+            self->windowList = list;
             self->addWindow(client, list, "first");
             self->addWindow(client, list, "second");
           }
@@ -559,6 +562,111 @@ class SessionTest final : public QObject {
     QTRY_COMPARE(launcher.target(), QString("window"));
     launcher.startCapture();
     QCOMPARE(launcher.page(), QString("picker"));
+  }
+
+  void pickerSelectionSurvivesTitleChanges_data() {
+    QTest::addColumn<bool>("cli");
+    QTest::newRow("launcher") << false;
+    QTest::newRow("cli") << true;
+  }
+
+  void pickerSelectionSurvivesTitleChanges() {
+    QFETCH(bool, cli);
+    Registry registry;
+    registry.advertiseWindows(true);
+    registry.advertise(sourceProtocol);
+    registry.advertise(imageProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow(cli ? Options{.target = CaptureTarget::Window} : Options{});
+    workflow.start();
+    if (!cli) {
+      QTRY_COMPARE(workflow.target(), QString("window"));
+      workflow.startCapture();
+    }
+    QTRY_COMPARE(workflow.page(), QString("picker"));
+    QTRY_VERIFY(QGuiApplication::focusWindow() && QGuiApplication::focusWindow()->objectName() == "window-picker");
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    QVERIFY(window);
+    auto* list = window->findChild<QQuickItem*>("window-picker-list");
+    auto* capture = window->findChild<QQuickItem*>("window-picker-capture");
+    QVERIFY(list && capture);
+    QCOMPARE(workflow.selectedWindow(), QString());
+    QVERIFY(!capture->isEnabled());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTest::keyClick(window, Qt::Key_Enter);
+    QCOMPARE(workflow.page(), QString("picker"));
+
+    QTRY_COMPARE(list->property("count").toInt(), 2);
+    auto* content = list->property("contentItem").value<QQuickItem*>();
+    QVERIFY(content);
+    const auto secondRow = [content]() -> QQuickItem* {
+      const auto children = content->childItems();
+      for (auto* item : children) {
+        if (item->y() > 0 && item->property("hovered").isValid()) {
+          return item;
+        }
+      }
+      return nullptr;
+    };
+    QTRY_VERIFY(secondRow());
+    auto* item = secondRow();
+    QVERIFY(item);
+    const auto point = item->mapToScene(item->boundingRect().center()).toPoint();
+    const QPointer<QQuickItem> row = item;
+    QTest::mouseMove(window, QPoint(2, 2));
+    QTest::mouseMove(window, point);
+    QTRY_VERIFY(row && row->property("hovered").toBool());
+    const auto contentY = list->property("contentY");
+
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point);
+    for (const auto* title : {"Updated title", "Another title", "Duplicate title"}) {
+      auto* handle = registry.handles.at(1);
+      ext_foreign_toplevel_handle_v1_send_title(handle, title);
+      ext_foreign_toplevel_handle_v1_send_done(handle);
+      wl_display_flush_clients(registry.display);
+      QTRY_VERIFY(row && row->property("text").toString().startsWith(QString::fromUtf8(title)));
+      QCOMPARE(secondRow(), row.data());
+      QVERIFY(row->property("hovered").toBool());
+      QCOMPARE(list->property("contentY"), contentY);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, point);
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+    QVERIFY(capture->isEnabled());
+
+    if (!cli) {
+      workflow.cancelPicker();
+      workflow.startCapture();
+      QTRY_VERIFY(window->isActive());
+      QCOMPARE(workflow.selectedWindow(), QString());
+      QVERIFY(!capture->isEnabled());
+      QTest::keyClick(window, Qt::Key_Down);
+      QCOMPARE(workflow.selectedWindow(), QString("first"));
+      QTest::keyClick(window, Qt::Key_Up);
+      QCOMPARE(workflow.selectedWindow(), QString("first"));
+      workflow.cancelPicker();
+      workflow.startCapture();
+      QTRY_VERIFY(window->isActive());
+      QTest::keyClick(window, Qt::Key_Up);
+      QCOMPARE(workflow.selectedWindow(), QString("second"));
+      QTest::keyClick(window, Qt::Key_Down);
+      QCOMPARE(workflow.selectedWindow(), QString("second"));
+    }
+
+    registry.addWindow(wl_resource_get_client(registry.windowList), registry.windowList, "third");
+    wl_display_flush_clients(registry.display);
+    QTRY_COMPARE(list->property("count").toInt(), 3);
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+
+    auto* selectedHandle = registry.handles.at(1);
+    registry.closeFirst();
+    QTRY_COMPARE(list->property("count").toInt(), 2);
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+    ext_foreign_toplevel_handle_v1_send_closed(selectedHandle);
+    wl_display_flush_clients(registry.display);
+    QTRY_COMPARE(list->property("count").toInt(), 1);
+    QCOMPARE(workflow.selectedWindow(), QString());
+    QVERIFY(!capture->isEnabled());
   }
 
   void cliClipboard_data() {
