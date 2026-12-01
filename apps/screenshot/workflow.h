@@ -7,6 +7,7 @@
 #include <QAbstractListModel>
 #include <QImage>
 #include <QObject>
+#include <QPointF>
 #include <QVariantList>
 
 #include <memory>
@@ -114,6 +115,7 @@ class Workflow final : public QObject {
   void colorPickResponse(uint response, const QVariantMap& results, const QDBusMessage& message);
 
  private:
+  bool eventFilter(QObject* watched, QEvent* event) override;
   bool subscribeColorPick(const QString& path);
   void clearColorPick();
   bool loadUi();
@@ -148,6 +150,8 @@ class Workflow final : public QObject {
   EditorDocument document_;
   std::unique_ptr<QQmlApplicationEngine> engine_;
   QWindow* window_ = nullptr;
+  QWindow* pickerWindow_ = nullptr;
+  std::optional<QPointF> pickerEntryPosition_;
   std::unique_ptr<GrimAcquisition> acquisition_;
   std::unique_ptr<CaptureController> controller_;
   std::unique_ptr<RegionOverlay> overlay_;

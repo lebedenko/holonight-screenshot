@@ -11,12 +11,14 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QEnterEvent>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMetaEnum>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QProcess>
 #include <QQmlApplicationEngine>
@@ -394,10 +396,38 @@ bool Workflow::loadUi() {
   if (!roots.isEmpty()) {
     window_ = qobject_cast<QWindow*>(roots.front());
   }
-  if (!window_) {
+  if (window_) {
+    pickerWindow_ = window_->findChild<QWindow*>(QStringLiteral("window-picker"));
+    if (pickerWindow_) {
+      pickerWindow_->installEventFilter(this);
+    }
+  } else {
     exitWithError(QStringLiteral("Could not load the screenshot interface."));
   }
   return window_ != nullptr;
+}
+
+bool Workflow::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == pickerWindow_ && !pickerWindow_->property("pickerHoverEnabled").toBool()) {
+    switch (event->type()) {
+      case QEvent::Enter:
+        pickerEntryPosition_ = static_cast<QEnterEvent*>(event)->position();
+        break;
+      case QEvent::MouseMove:
+        if (!pickerEntryPosition_ || static_cast<QMouseEvent*>(event)->position() != *pickerEntryPosition_) {
+          pickerWindow_->setProperty("pickerHoverEnabled", true);
+        }
+        break;
+      case QEvent::MouseButtonPress:
+        if (QRectF(QPointF(), pickerWindow_->size()).contains(static_cast<QMouseEvent*>(event)->position())) {
+          pickerWindow_->setProperty("pickerHoverEnabled", true);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  return QObject::eventFilter(watched, event);
 }
 
 void Workflow::start() {
@@ -531,6 +561,7 @@ void Workflow::startCapture() {
   setMessage({});
   if (*options_.target == CaptureTarget::Window) {
     if (loadUi()) {
+      pickerEntryPosition_.reset();
       setSelectedWindow({});
       refreshPicker();
       setPage(QStringLiteral("picker"));

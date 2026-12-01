@@ -6,6 +6,7 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: root
     required property var workflow
+    property bool pickerHoverEnabled: false
 
     objectName: "window-picker"
     title: qsTr("Choose a Window")
@@ -15,6 +16,7 @@ ApplicationWindow {
 
     function updateVisibility() {
         if (workflow.page === "picker") {
+            pickerHoverEnabled = false;
             width = 460;
             height = 380;
             picker.forceActiveFocus();
@@ -96,7 +98,9 @@ ApplicationWindow {
             Keys.onUpPressed: root.workflow.moveSelection(-1)
             Keys.onDownPressed: root.workflow.moveSelection(1)
 
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: ScrollBar {
+                hoverEnabled: root.pickerHoverEnabled
+            }
 
             function revealSelection() {
                 const row = root.workflow.selectedWindowRow();
@@ -125,13 +129,13 @@ ApplicationWindow {
                 implicitHeight: Math.max(46, implicitContentHeight + topPadding + bottomPadding)
                 horizontalPadding: 10
                 verticalPadding: 5
-                hoverEnabled: true
+                hoverEnabled: root.pickerHoverEnabled
                 text: displayTitle
                 highlighted: root.workflow.selectedWindow === windowDelegate.windowId
                 Accessible.name: subtitle ? displayTitle + "\n" + subtitle : displayTitle
                 Accessible.selected: highlighted
 
-                ToolTip.visible: hovered && titleLabel.truncated
+                ToolTip.visible: root.pickerHoverEnabled && hovered && titleLabel.truncated
                 ToolTip.delay: 500
                 ToolTip.text: displayTitle
 
@@ -228,12 +232,14 @@ ApplicationWindow {
 
                     objectName: "window-picker-cancel"
                     text: qsTr("Cancel")
+                    hoverEnabled: root.pickerHoverEnabled
                     onClicked: root.workflow.cancelPicker()
                 }
 
                 Button {
                     objectName: "window-picker-capture"
                     text: qsTr("Capture")
+                    hoverEnabled: root.pickerHoverEnabled
                     highlighted: true
                     enabled: root.workflow.selectedWindow !== ""
                     onClicked: root.workflow.confirmWindow()

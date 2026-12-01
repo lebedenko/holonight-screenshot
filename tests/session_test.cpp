@@ -8,6 +8,7 @@
 #include <QColorSpace>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEnterEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QHash>
@@ -15,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeySequence>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QProcess>
 #include <QQmlEngine>
@@ -623,7 +625,8 @@ class SessionTest final : public QObject {
     QVERIFY(content);
     QQuickItem* row = nullptr;
     const auto findFirstRow = [&] {
-      for (auto* item : content->childItems()) {
+      const auto children = content->childItems();
+      for (auto* item : children) {
         if (item->property("windowId").toString() == "first") {
           row = item;
           return true;
@@ -720,9 +723,25 @@ class SessionTest final : public QObject {
     QVERIFY(item);
     const auto point = item->mapToScene(item->boundingRect().center()).toPoint();
     const QPointer<QQuickItem> row = item;
-    QTest::mouseMove(window, QPoint(2, 2));
-    QTest::mouseMove(window, point);
+    const auto enterAt = [window](const QPoint& position) {
+      QEnterEvent enter(position, position, window->mapToGlobal(position));
+      QCoreApplication::sendEvent(window, &enter);
+    };
+    const auto moveTo = [window](const QPoint& position) {
+      QMouseEvent move(QEvent::MouseMove, position, window->mapToGlobal(position), Qt::NoButton, Qt::NoButton,
+                       Qt::NoModifier);
+      QCoreApplication::sendEvent(window, &move);
+    };
+    enterAt(point);
+    QVERIFY(row && !row->property("hovered").toBool());
+    moveTo(point);
+    QVERIFY(row && !row->property("hovered").toBool());
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, point);
+    QVERIFY(row && !row->property("hovered").toBool());
+    moveTo(point + QPoint(1, 0));
     QTRY_VERIFY(row && row->property("hovered").toBool());
+    QVERIFY(workflow.selectedWindow().isEmpty());
+    QVERIFY(!capture->isEnabled());
     const auto contentY = list->property("contentY");
 
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point);
@@ -773,6 +792,44 @@ class SessionTest final : public QObject {
     QTRY_COMPARE(list->property("count").toInt(), 1);
     QCOMPARE(workflow.selectedWindow(), QString());
     QVERIFY(!capture->isEnabled());
+
+    if (!cli) {
+      workflow.cancelPicker();
+      workflow.startCapture();
+      QTRY_VERIFY(window->isActive());
+      const auto thirdRow = [content]() -> QQuickItem* {
+        const auto children = content->childItems();
+        for (auto* child : children) {
+          if (child->property("windowId").toString() == "third") {
+            return child;
+          }
+        }
+        return nullptr;
+      };
+      QTRY_VERIFY(thirdRow());
+      auto* remainingRow = thirdRow();
+      const auto rowPoint = remainingRow->mapToScene(remainingRow->boundingRect().center()).toPoint();
+      enterAt(rowPoint);
+      moveTo(rowPoint);
+      QVERIFY(!remainingRow->property("hovered").toBool());
+      QVERIFY(workflow.selectedWindow().isEmpty());
+      QVERIFY(!capture->isEnabled());
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, rowPoint);
+      QCOMPARE(workflow.selectedWindow(), QString("third"));
+      QVERIFY(capture->isEnabled());
+
+      workflow.cancelPicker();
+      workflow.startCapture();
+      QTRY_VERIFY(window->isActive());
+      auto* cancel = window->findChild<QQuickItem*>("window-picker-cancel");
+      QVERIFY(cancel);
+      const auto cancelPoint = cancel->mapToScene(cancel->boundingRect().center()).toPoint();
+      enterAt(cancelPoint);
+      moveTo(cancelPoint);
+      QVERIFY(!cancel->property("hovered").toBool());
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, cancelPoint);
+      QCOMPARE(workflow.page(), QString("launcher"));
+    }
   }
 
   void cliClipboard_data() {
