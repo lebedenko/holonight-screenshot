@@ -97,6 +97,17 @@ ApplicationWindow {
 
             Keys.onUpPressed: root.workflow.moveSelection(-1)
             Keys.onDownPressed: root.workflow.moveSelection(1)
+            Keys.onPressed: function(event) {
+                if (event.modifiers !== Qt.NoModifier)
+                    return;
+                if (event.key === Qt.Key_J)
+                    root.workflow.moveSelection(1);
+                else if (event.key === Qt.Key_K)
+                    root.workflow.moveSelection(-1);
+                else
+                    return;
+                event.accepted = true;
+            }
 
             ScrollBar.vertical: ScrollBar {
                 hoverEnabled: root.pickerHoverEnabled

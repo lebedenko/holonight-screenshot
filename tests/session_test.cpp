@@ -759,6 +759,16 @@ class SessionTest final : public QObject {
     QCOMPARE(workflow.selectedWindow(), QString("second"));
     QVERIFY(capture->isEnabled());
 
+    QTRY_VERIFY(list->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_K, Qt::ShiftModifier);
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+    QTest::keyClick(window, Qt::Key_K);
+    QCOMPARE(workflow.selectedWindow(), QString("first"));
+    QTest::keyClick(window, Qt::Key_J, Qt::ShiftModifier);
+    QCOMPARE(workflow.selectedWindow(), QString("first"));
+    QTest::keyClick(window, Qt::Key_J);
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+
     if (!cli) {
       workflow.cancelPicker();
       workflow.startCapture();
@@ -775,6 +785,24 @@ class SessionTest final : public QObject {
       QTest::keyClick(window, Qt::Key_Up);
       QCOMPARE(workflow.selectedWindow(), QString("second"));
       QTest::keyClick(window, Qt::Key_Down);
+      QCOMPARE(workflow.selectedWindow(), QString("second"));
+      workflow.cancelPicker();
+      workflow.startCapture();
+      QTRY_VERIFY(window->isActive());
+      QCOMPARE(workflow.selectedWindow(), QString());
+      QTest::keyClick(window, Qt::Key_J);
+      QCOMPARE(workflow.selectedWindow(), QString("first"));
+      QTest::keyClick(window, Qt::Key_K);
+      QTest::keyClick(window, Qt::Key_K);
+      QCOMPARE(workflow.selectedWindow(), QString("first"));
+      workflow.cancelPicker();
+      workflow.startCapture();
+      QTRY_VERIFY(window->isActive());
+      QCOMPARE(workflow.selectedWindow(), QString());
+      QTest::keyClick(window, Qt::Key_K);
+      QCOMPARE(workflow.selectedWindow(), QString("second"));
+      QTest::keyClick(window, Qt::Key_J);
+      QTest::keyClick(window, Qt::Key_J);
       QCOMPARE(workflow.selectedWindow(), QString("second"));
     }
 
