@@ -22,11 +22,11 @@ tasks:
   format:
     desc: Format owned C and C++ files
     cmds:
-      - python3 scripts/quality.py format
+      - python3 scripts/screenshot_quality.py format
   format-check:
     desc: Check C and C++ formatting without editing files
     cmds:
-      - python3 scripts/quality.py format-check
+      - python3 scripts/screenshot_quality.py format-check
   tidy:
     desc: Build and run Clang static analysis for the selected preset
     cmds:
@@ -35,7 +35,7 @@ tasks:
   tidy:analyze:
     internal: true
     cmds:
-      - python3 scripts/quality.py tidy --build "build/{{.PRESET}}"
+      - python3 scripts/screenshot_quality.py tidy --build "build/{{.PRESET}}"
   clazy:
     desc: Build and run Clazy for the selected preset
     cmds:
@@ -44,7 +44,7 @@ tasks:
   clazy:analyze:
     internal: true
     cmds:
-      - python3 scripts/quality.py clazy --build "build/{{.PRESET}}"
+      - python3 scripts/screenshot_quality.py clazy --build "build/{{.PRESET}}"
   cppcheck:
     desc: Build and run Cppcheck for the selected preset
     cmds:
@@ -53,7 +53,7 @@ tasks:
   cppcheck:analyze:
     internal: true
     cmds:
-      - python3 scripts/quality.py cppcheck --build "build/{{.PRESET}}"
+      - python3 scripts/screenshot_quality.py cppcheck --build "build/{{.PRESET}}"
   asan-ubsan:
     desc: Build and run the full test suite with ASan and UBSan
     cmds:
