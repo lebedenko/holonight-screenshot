@@ -177,14 +177,20 @@ void exitWithError(const QString& reason) {
 }
 
 void notifyOutput(QObject* context, const QString& title, const QString& error, std::function<void()> done = {}) {
+  const auto bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected()) {
+    if (done) {
+      done();
+    }
+    return;
+  }
   auto message = QDBusMessage::createMethodCall(
       QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"),
       QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
   message.setArguments({QStringLiteral("HoloNight Screenshot"), uint{0}, QStringLiteral("holonight-screenshot"), title,
                         error.toHtmlEscaped(), QStringList{}, QVariantMap{}, -1});
   constexpr int cliNotificationTimeoutMs = 1000;
-  auto* watcher = new QDBusPendingCallWatcher(
-      QDBusConnection::sessionBus().asyncCall(message, done ? cliNotificationTimeoutMs : -1), context);
+  auto* watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, done ? cliNotificationTimeoutMs : -1), context);
   QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context,
                    [done = std::move(done)](QDBusPendingCallWatcher* finished) {
                      const QDBusPendingReply<uint> reply = *finished;

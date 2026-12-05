@@ -434,7 +434,7 @@ class LauncherTest final : public QObject {
     if (launcher->property("warningPalette").value<QObject*>() == nullptr) {
       auto* palette = launcher->property("palette").value<QObject*>();
       QVERIFY(palette);
-      QCOMPARE(button->property("glyphColor").value<QColor>(), palette->property("windowText").value<QColor>());
+      QCOMPARE(button->property("iconColor").value<QColor>(), palette->property("windowText").value<QColor>());
     }
 
     QSignalSpy frames(window, &QQuickWindow::afterAnimating);

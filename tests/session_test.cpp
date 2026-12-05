@@ -1166,6 +1166,7 @@ text_font_size = 36
       workflow.closeWindow();
     }
 
+    QVERIFY(registry.connectInProcess());
     Workflow fresh({.target = CaptureTarget::Screen, .editor = true});
     fresh.start();
     QTRY_COMPARE(fresh.page(), QString("editor"));
@@ -2235,7 +2236,10 @@ text_font_size = 36
         QVERIFY(strokeWidth && strokeWidth->isVisible());
         auto* tooltip = button->findChild<QObject*>("editor-rail-tooltip");
         QVERIFY(tooltip);
-        QTest::mouseMove(window, button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
+        const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
+        QEnterEvent enter(point, point, window->mapToGlobal(point));
+        QCoreApplication::sendEvent(window, &enter);
+        QTest::mouseMove(window, point + QPoint(1, 0));
         QTRY_VERIFY(tooltip->property("opened").toBool());
         QCOMPARE(tooltip->property("text").toString(), QString("Line"));
         QVERIFY(tooltip->property("x").toReal() > button->width());

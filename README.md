@@ -87,18 +87,21 @@ The editor restores its normal size and maximized state from `editor.ini`. Witho
 
 ## Code quality
 
-Run `task check` for C and C++ formatting, REUSE metadata, Clang static
-analysis, QML lint, and the full development test suite, followed by Clazy,
-ASan/UBSan, Valgrind, and Cppcheck. Install Python 3, Git, `clang-format`,
-`clang-tidy`, `reuse`, `clazy-standalone`, `cppcheck` with its Qt library
-model, and `valgrind` alongside the build tools. QML lint uses `qmllint`
+Run `task check` with Docker for the pinned Arch acceptance gate. It runs the
+quality-helper tests, formatting checks, REUSE, clang-tidy, QML lint, and CTest.
+Run `task check:integration` to also stage the Release installation and build
+and test against the installed capture package. GitHub Acceptance runs that
+same integration gate.
+
+For the optional native checks, install `clazy-standalone`, `cppcheck` with
+its Qt library model, and `valgrind` alongside the native build tools. QML lint uses `qmllint`
 from the Qt SDK selected by CMake. The sanitizer preset requires a compiler
 and runtimes that support both ASan and UBSan. Valgrind on glibc needs debug
 symbols that match the host's dynamic loader.
 
 | Task | What it does |
 | --- | --- |
-| `task format` | Format owned C and C++ files in place. |
+| `task format` | Format owned C and C++ files in place with the pinned container tools. |
 | `task format-check` | Check C and C++ formatting without editing files. |
 | `task tidy` | Build and analyze owned translation units in the selected preset. |
 | `task clazy` | Run the default Qt checks on owned translation units and treat warnings as errors. |
@@ -114,9 +117,7 @@ The static analyzers exclude generated Qt and Wayland translation units.
 Clang-tidy runs up to four translation units concurrently by default, limited
 by available CPUs. Set `TIDY_JOBS=2 task tidy` or `TIDY_JOBS=2 task check`
 to change the limit.
-The aggregate gate reuses its `dev` build for Clazy, Cppcheck, and Valgrind.
-Once the development tests pass, all four additional checks run independently.
-Findings and missing prerequisites fail the gate. The session test requires
+The session test requires
 local Unix socket access in both test suites. Run the sanitizer suite in an
 environment that lets LeakSanitizer inspect its processes.
 

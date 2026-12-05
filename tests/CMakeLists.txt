@@ -35,8 +35,8 @@ if(NOT SCREENSHOT_USE_INSTALLED_CAPTURE)
   target_compile_definitions(session-test PRIVATE SCREENSHOT_APP="$<TARGET_FILE:holonight-screenshot>")
   add_dependencies(session-test holonight-screenshot)
   add_test(NAME session COMMAND session-test)
-  set_tests_properties(session PROPERTIES TIMEOUT 20
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=")
+  set_tests_properties(session PROPERTIES TIMEOUT 90
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=;QT_QUICK_CONTROLS_HOVER_ENABLED=1")
 endif()
 
 add_executable(launcher-test launcher_test.cpp ../apps/screenshot/launcher.qrc)

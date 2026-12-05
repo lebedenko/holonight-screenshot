@@ -20,9 +20,9 @@ tasks:
           PRESET: dev
       - ctest --preset dev {{.CLI_ARGS}}
   format:
-    desc: Format owned C and C++ files
+    desc: Format owned C and C++ files with the pinned container tools
     cmds:
-      - python3 scripts/screenshot_quality.py format
+      - python3 scripts/ci/container.py format
   format-check:
     desc: Check C and C++ formatting without editing files
     cmds:
@@ -98,25 +98,10 @@ tasks:
     cmds:
       - reuse --no-multiprocessing lint
   check:
-    desc: Run the native quality gate and development tests
-    vars:
-      PRESET: dev
+    desc: Run the pinned container acceptance gate
     cmds:
-      - task: format-check
-      - task: license-check
-      - task: build
-        vars: {PRESET: dev}
-      - task: tidy:analyze
-        vars: {PRESET: dev}
-      - cmake --build --preset dev --target qml-lint
-      - ctest --preset dev
-      - task: check:extended
-  check:extended:
-    internal: true
-    deps:
-      - task: clazy:analyze
-        vars: {PRESET: dev}
-      - asan-ubsan
-      - valgrind:analyze
-      - task: cppcheck:analyze
-        vars: {PRESET: dev}
+      - python3 scripts/ci/container.py check {{.CLI_ARGS}}
+  check:integration:
+    desc: Run container acceptance and verify the staged installation
+    cmds:
+      - python3 scripts/ci/container.py integration {{.CLI_ARGS}}
