@@ -115,8 +115,8 @@ symbols that match the host's dynamic loader.
 `PRESET=release`. For example, run `task clazy PRESET=release`.
 The static analyzers exclude generated Qt and Wayland translation units.
 Clang-tidy runs up to four translation units concurrently by default, limited
-by available CPUs. Set `TIDY_JOBS=2 task tidy` or `TIDY_JOBS=2 task check`
-to change the limit.
+by available CPUs. Set `TIDY_JOBS=2 task tidy` to change the native analysis
+limit.
 The session test requires
 local Unix socket access in both test suites. Run the sanitizer suite in an
 environment that lets LeakSanitizer inspect its processes.
