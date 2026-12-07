@@ -6,6 +6,7 @@
 #include <QCursor>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QLoggingCategory>
 #include <QPainter>
 #include <QPainterPath>
 #include <QQuickPaintedItem>
@@ -19,6 +20,8 @@ static void initializePreviewResource() { Q_INIT_RESOURCE(region_preview); }
 
 namespace screenshot {
 namespace {
+
+Q_LOGGING_CATEGORY(overlayLog, "holonight.screenshot.overlay", QtWarningMsg)
 
 void configureOverlayView(QQuickView& view, QScreen* screen, bool primary) {
   using Window = LayerShellQt::Window;
@@ -147,7 +150,12 @@ RegionOverlay::RegionOverlay(CaptureFrame frame, GrimAcquisition& acquisition, M
     if (finished_ || closing_) {
       return;
     }
-    if (layoutCheck_ == LayoutCheck::Confirming) {
+    const auto completedCheck = layoutCheck_;
+    layoutCheck_ = LayoutCheck::Idle;
+    if (completedCheck == LayoutCheck::Confirming) {
+      if (!checkReadiness()) {
+        return;
+      }
       if (pendingAction_ == Action::PickColor) {
         finish({}, pickedColor_.isValid() ? QString() : QStringLiteral("Could not sample the selected pixel."),
                pickedColor_);
@@ -159,16 +167,20 @@ RegionOverlay::RegionOverlay(CaptureFrame frame, GrimAcquisition& acquisition, M
       } else {
         finish(std::move(crop));
       }
-    } else if (!pendingAction_) {
-      layoutCheck_ = LayoutCheck::Idle;
     } else {
-      // A poll started before confirmation. Check again against the confirmed selection.
-      layoutCheck_ = LayoutCheck::Confirming;
-      acquisition_.verifyLayout();
+      verifyConfirmation();
     }
   });
   connect(&acquisition_, &GrimAcquisition::layoutVerificationFailed, this,
           [this](const QString& reason) { finish({}, reason); });
+  recoveryTimer_.setSingleShot(true);
+  recoveryTimer_.setTimerType(Qt::PreciseTimer);
+  recoveryTimer_.setInterval(500);
+  connect(&recoveryTimer_, &QTimer::timeout, this, [this] {
+    if (checkReadiness(true)) {
+      verifyConfirmation();
+    }
+  });
   timeout_.setSingleShot(true);
   timeout_.setTimerType(Qt::PreciseTimer);
   connect(&timeout_, &QTimer::timeout, this, [this] {
@@ -310,24 +322,54 @@ void RegionOverlay::showLoadedViews() {
   checkReadiness();
 }
 
-void RegionOverlay::checkReadiness() {
+bool RegionOverlay::checkReadiness(bool recoveryExpired) {
   if (finished_ || closing_ || !groupShown_) {
-    return;
+    return false;
   }
-  for (const auto& surface : surfaces_) {
-    if (!surface.view->isExposed() || surface.view->size() != surface.output.logicalBounds.size().toSize()) {
-      if (ready_) {
-        finish({}, QStringLiteral("A screenshot overlay no longer covers its captured output."));
-      }
-      return;
+  bool complete = true;
+  QStringList affected;
+  for (auto& surface : surfaces_) {
+    const bool exposed = surface.view->isExposed();
+    const QSize actual = surface.view->size();
+    const QSize expected = surface.output.logicalBounds.size().toSize();
+    const bool sizeChanged = actual != expected;
+    const bool lost = !exposed || sizeChanged;
+    complete &= !lost;
+    if (!ready_) {
+      continue;
+    }
+    if (lost != surface.coverageLost || (lost && recoveryExpired)) {
+      const char* state = !lost ? "recovered" : recoveryExpired ? "expired" : "lost";
+      qCDebug(overlayLog) << "Overlay coverage" << state << surface.output.name << "exposed" << exposed << "actual"
+                          << actual << "expected" << expected << "dragging" << bool(dragView_) << "confirming"
+                          << pendingAction_.has_value();
+      surface.coverageLost = lost;
+    }
+    if (lost && recoveryExpired) {
+      const auto reason = !exposed && sizeChanged ? QStringLiteral("lost exposure and changed size")
+                          : !exposed              ? QStringLiteral("lost exposure")
+                                                  : QStringLiteral("changed size");
+      affected.append(QStringLiteral("%1 (%2)").arg(surface.output.name, reason));
     }
   }
-  timeout_.stop();
+  if (!complete) {
+    if (!affected.isEmpty()) {
+      finish(
+          {},
+          QStringLiteral("Screenshot overlay coverage did not recover: %1.").arg(affected.join(QStringLiteral(", "))));
+    } else if (ready_ && !recoveryTimer_.isActive()) {
+      recoveryTimer_.start();
+    }
+    return false;
+  }
+  recoveryTimer_.stop();
   if (!ready_) {
+    timeout_.stop();
     ready_ = true;
     layoutTimer_.start();
     redraw();
   }
+  return true;
 }
 
 bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
@@ -353,7 +395,7 @@ bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
       return false;
     case QEvent::Expose:
     case QEvent::Resize:
-      QMetaObject::invokeMethod(this, &RegionOverlay::checkReadiness, Qt::QueuedConnection);
+      QMetaObject::invokeMethod(this, [this] { verifyConfirmation(); }, Qt::QueuedConnection);
       return false;
     case QEvent::KeyPress: {
       const auto* key = static_cast<QKeyEvent*>(event);
@@ -492,8 +534,11 @@ void RegionOverlay::confirm(Action action) {
   }
   pendingAction_ = action;
   redraw();
-  layoutTimer_.stop();
-  if (layoutCheck_ == LayoutCheck::Idle) {
+  verifyConfirmation();
+}
+
+void RegionOverlay::verifyConfirmation() {
+  if (checkReadiness() && pendingAction_ && layoutCheck_ == LayoutCheck::Idle) {
     layoutCheck_ = LayoutCheck::Confirming;
     acquisition_.verifyLayout();
   }
@@ -559,6 +604,7 @@ void RegionOverlay::finish(QImage crop, const QString& error, QColor color) {
   finished_ = true;
   timeout_.stop();
   layoutTimer_.stop();
+  recoveryTimer_.stop();
   acquisition_.cancel();
   frame_.reset();
   retireViews();

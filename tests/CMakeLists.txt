@@ -57,3 +57,11 @@ target_link_libraries(region-preview-test PRIVATE Qt6::QuickControls2 Qt6::Test)
 add_test(NAME region-preview COMMAND region-preview-test)
 set_tests_properties(region-preview PROPERTIES TIMEOUT 10
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=;QT_QUICK_CONTROLS_STYLE=Basic")
+
+if(NOT SCREENSHOT_USE_INSTALLED_CAPTURE)
+  add_executable(region-overlay-test region_overlay_test.cpp)
+  target_link_libraries(region-overlay-test PRIVATE HolonightScreenshot::Capture Qt6::Quick Qt6::Test)
+  add_test(NAME region-overlay COMMAND region-overlay-test)
+  set_tests_properties(region-overlay PROPERTIES TIMEOUT 15 ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
+endif()

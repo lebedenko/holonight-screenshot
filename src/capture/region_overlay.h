@@ -36,10 +36,13 @@ class RegionOverlay final : public QObject {
   void failed(const QString& reason);
 
  private:
+  friend class RegionOverlayTest;
+
   bool eventFilter(QObject* watched, QEvent* event) override;
   void openViews();
   void showLoadedViews();
-  void checkReadiness();
+  bool checkReadiness(bool recoveryExpired = false);
+  void verifyConfirmation();
   void retireViews();
   void redraw();
   QColor updatePicker(QQuickItem* preview, QPointF point, QPointF localPoint);
@@ -53,6 +56,7 @@ class RegionOverlay final : public QObject {
     QPointer<QQuickItem> preview;
     OutputGeometry output{};
     std::unique_ptr<QQuickView> view;
+    bool coverageLost = false;
   };
 
   Mode mode_;
@@ -67,6 +71,7 @@ class RegionOverlay final : public QObject {
   QPointer<QQuickView> dragView_;
   QTimer timeout_;
   QTimer layoutTimer_;
+  QTimer recoveryTimer_;
   std::optional<Action> pendingAction_;
   enum class LayoutCheck { Idle, Polling, Confirming };
   LayoutCheck layoutCheck_ = LayoutCheck::Idle;
