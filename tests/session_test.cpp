@@ -2271,9 +2271,8 @@ text_font_size = 36
     actionFont.setPointSize(24);
     QVERIFY(applyCrop->setProperty("font", actionFont));
 
-    QSignalSpy frames(window, &QQuickWindow::frameSwapped);
-    window->requestUpdate();
-    QVERIFY(frames.wait());
+    // Render synchronously so layout settles even when the offscreen window skips a swap.
+    QVERIFY(!window->grabWindow().isNull());
     const auto footerHeight = footer->height();
     const auto viewportHeight = viewport->height();
 
@@ -2282,8 +2281,7 @@ text_font_size = 36
     QVERIFY(crop->property("selected").toBool());
     QVERIFY(!pen->property("selected").toBool());
     QTRY_VERIFY(redo->mapToItem(rail, {0, redo->height()}).y() <= rail->height());
-    window->requestUpdate();
-    QVERIFY(frames.wait());
+    QVERIFY(!window->grabWindow().isNull());
     QCOMPARE(footer->height(), footerHeight);
     QCOMPARE(viewport->height(), viewportHeight);
     QTest::keyClick(window, Qt::Key_Escape);
@@ -2291,8 +2289,7 @@ text_font_size = 36
     QVERIFY(!crop->property("selected").toBool());
     QVERIFY(pen->property("selected").toBool());
 
-    window->requestUpdate();
-    QVERIFY(frames.wait());
+    QVERIFY(!window->grabWindow().isNull());
     QCOMPARE(footer->height(), footerHeight);
     QCOMPARE(viewport->height(), viewportHeight);
 
@@ -2303,8 +2300,7 @@ text_font_size = 36
     QVERIFY(!document->cropping());
     QVERIFY(!crop->property("selected").toBool());
     QVERIFY(pen->property("selected").toBool());
-    window->requestUpdate();
-    QVERIFY(frames.wait());
+    QVERIFY(!window->grabWindow().isNull());
     QCOMPARE(footer->height(), footerHeight);
     QCOMPARE(viewport->height(), viewportHeight);
     QVERIFY(undo->isEnabled() && !redo->isEnabled());
