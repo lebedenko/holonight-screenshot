@@ -1508,10 +1508,12 @@ text_font_size = 36
       auto* sidebar = window->findChild<QQuickItem*>("editor-tool-settings");
       auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
       auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
-      auto* copy = window->findChild<QQuickItem*>("editor-copy");
+      auto* save = window->findChild<QQuickItem*>("editor-save");
+      auto* close = window->findChild<QQuickItem*>("editor-close");
       auto* document = qobject_cast<EditorDocument*>(workflow.document());
-      QVERIFY(toggle && sidebar && viewport && width && copy && document);
+      QVERIFY(toggle && sidebar && viewport && width && save && close && document);
       QVERIFY(sidebar->isVisible());
+      QVERIFY(toggle->property("checked").toBool());
       QCOMPARE(toggle->property("text").toString(), QString("Hide tool settings"));
       QTRY_VERIFY(viewport->width() > 0);
       const auto narrow = viewport->width();
@@ -1519,11 +1521,16 @@ text_font_size = 36
 
       document->setTool(EditorDocument::Pen);
       document->setPropertyValue("width", 12);
-      copy->forceActiveFocus();
+      save->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_Tab);
+      QTRY_VERIFY(toggle->hasActiveFocus());
+      QTest::keyClick(window, Qt::Key_Tab);
+      QTRY_VERIFY(close->hasActiveFocus());
       QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
       QTRY_VERIFY(toggle->hasActiveFocus());
       QTest::keyClick(window, Qt::Key_Space);
       QVERIFY(!sidebar->isVisible());
+      QVERIFY(!toggle->property("checked").toBool());
       QVERIFY(!width->isVisible());
       QTRY_VERIFY(viewport->width() > narrow);
       QCOMPARE(window->size(), size);
@@ -1531,6 +1538,8 @@ text_font_size = 36
       QCOMPARE(document->tool(), EditorDocument::Pen);
       QVERIFY(!document->dirty());
       QTest::keyClick(window, Qt::Key_Space);
+      QVERIFY(sidebar->isVisible());
+      QVERIFY(toggle->property("checked").toBool());
       QTRY_COMPARE(viewport->width(), narrow);
       QCOMPARE(width->property("value").toInt(), 12);
 
@@ -1542,8 +1551,10 @@ text_font_size = 36
       document->finish({0, 0});
       document->setPropertyValue("width", 24);
       QVERIFY(!sidebar->isVisible());
+      QVERIFY(!toggle->property("checked").toBool());
       QTest::keyClick(window, Qt::Key_Space);
       QVERIFY(sidebar->isVisible());
+      QVERIFY(toggle->property("checked").toBool());
       QCOMPARE(document->tool(), EditorDocument::Select);
       QCOMPARE(document->propertyTool(), EditorDocument::Pen);
       QCOMPARE(width->property("value").toInt(), 24);
@@ -1551,6 +1562,7 @@ text_font_size = 36
       QCOMPARE(width->property("value").toInt(), 12);
       QTest::keyClick(window, Qt::Key_Space);
       QVERIFY(!sidebar->isVisible());
+      QVERIFY(!toggle->property("checked").toBool());
     }
 
     QVERIFY(registry.connectInProcess());
@@ -1558,8 +1570,12 @@ text_font_size = 36
     fresh.start();
     QTRY_COMPARE(fresh.page(), QString("editor"));
     QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
-    auto* sidebar = QGuiApplication::focusWindow()->findChild<QQuickItem*>("editor-tool-settings");
-    QVERIFY(sidebar && !sidebar->isVisible());
+    auto* window = QGuiApplication::focusWindow();
+    auto* sidebar = window->findChild<QQuickItem*>("editor-tool-settings");
+    auto* toggle = window->findChild<QQuickItem*>("editor-tool-settings-toggle");
+    QVERIFY(sidebar && toggle);
+    QVERIFY(!sidebar->isVisible());
+    QVERIFY(!toggle->property("checked").toBool());
   }
 
   void editorOutputLifecycle_data() {
@@ -2561,9 +2577,10 @@ text_font_size = 36
         loadedIcons.insert(source);
       }
     }
-    const QStringList icons{"select",         "pen",    "rectangle", "ellipse", "arrow", "line",         "text",
-                            "annotation-box", "number", "blur",      "crop",    "minus", "plus",         "window-close",
-                            "undo",           "redo",   "zoom",      "copy",    "save",  "keyboard-help"};
+    const QStringList icons{
+        "select",         "pen",    "rectangle", "ellipse", "arrow", "line",          "text",
+        "annotation-box", "number", "blur",      "crop",    "minus", "plus",          "window-close",
+        "undo",           "redo",   "zoom",      "copy",    "save",  "keyboard-help", "sidebar-right"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));

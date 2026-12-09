@@ -83,7 +83,7 @@ The editor remembers these settings:
 
 Font settings are stored under the `tools/text`, `tools/annotationbox`, and `tools/number` groups in `editor.ini`. Each group accepts `family`, `weight` (1–1000), and `italic` (`true` or `false`). The `size` key stores the font size for Text and Annotation Box and the badge diameter for Number. Unavailable font families remain saved and are resolved by Qt at render time.
 
-The tool settings sidebar starts expanded. Use **Hide tool settings** or **Show tool settings** before **Copy** in the toolbar to change its visibility. Hiding it gives the canvas more room while preserving the current tool, selection, and properties.
+The tool settings sidebar starts expanded. Use the sidebar icon between **Save** and **Close** to change its visibility. The button is checked when the sidebar is visible and its tooltip reads **Hide tool settings** or **Show tool settings**. Hiding it gives the canvas more room while preserving the current tool, selection, and properties.
 
 The editor restores sidebar visibility, normal size, and maximized state from `editor.ini`. Without a valid saved size, it requests 1600 × 900 logical pixels. The app fits the requested size to the available screen space where the 760 × 520 minimum allows. The compositor places the window. Both `editor.ini` and `launcher.ini` live under `$XDG_STATE_HOME/holonight-screenshot/` or `~/.local/state/holonight-screenshot/` when the variable is unset, empty or relative.
 

@@ -552,15 +552,6 @@ FocusScope {
             Item { Layout.fillWidth: true }
 
             Button {
-                objectName: "editor-tool-settings-toggle"
-                text: editor.workflow.toolSettingsVisible ? qsTr("Hide tool settings") : qsTr("Show tool settings")
-                Accessible.name: text
-                ToolTip.text: text
-                ToolTip.visible: hovered
-                focusPolicy: Qt.StrongFocus
-                onClicked: editor.workflow.toolSettingsVisible = !editor.workflow.toolSettingsVisible
-            }
-            Button {
                 objectName: "editor-copy"
                 ToolTip.text: qsTr("%1 (%2)").arg(text).arg(copyShortcut.nativeText)
                 ToolTip.visible: hovered
@@ -579,6 +570,18 @@ FocusScope {
                 icon.source: "qrc:/screenshot/icons/save.svg"
                 enabled: !editor.document.busy
                 onClicked: editor.workflow.save()
+            }
+            IconButton {
+                objectName: "editor-tool-settings-toggle"
+                text: checked ? qsTr("Hide tool settings") : qsTr("Show tool settings")
+                icon.source: "qrc:/screenshot/icons/sidebar-right.svg"
+                Accessible.name: text
+                ToolTip.text: text
+                ToolTip.visible: hovered
+                focusPolicy: Qt.StrongFocus
+                checkable: true
+                checked: editor.workflow.toolSettingsVisible
+                onToggled: editor.workflow.toolSettingsVisible = checked
             }
             IconButton {
                 objectName: "editor-close"
