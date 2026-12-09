@@ -20,7 +20,6 @@ class QWindow;
 namespace screenshot {
 
 class CaptureController;
-class GrimAcquisition;
 class RegionOverlay;
 
 struct Options {
@@ -152,7 +151,7 @@ class Workflow final : public QObject {
   QWindow* window_ = nullptr;
   QWindow* pickerWindow_ = nullptr;
   std::optional<QPointF> pickerEntryPosition_;
-  std::unique_ptr<GrimAcquisition> acquisition_;
+  std::unique_ptr<DesktopAcquisition> acquisition_;
   std::unique_ptr<CaptureController> controller_;
   std::unique_ptr<RegionOverlay> overlay_;
 };

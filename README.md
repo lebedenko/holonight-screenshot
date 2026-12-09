@@ -137,7 +137,7 @@ Use `--delay-ms N` for a delay in milliseconds (0–2147483647) and `--include-c
 
 ## Wayland support
 
-Screen and Region require `grim`, an output capture protocol, and the layout helper below. Region also requires layer-shell for the selection overlay. Window and Active Window require `grim -T` and the compositor’s foreign toplevel list and image-copy protocols. Run [`holonight-screenshot --list-targets`](#list-targets) for the capabilities available in your current session.
+Screen and Region require `grim`, an output capture protocol, and the layout helper below. Region also requires layer-shell for the selection overlay. Window captures directly through the compositor’s foreign toplevel list, image source, image-copy, and shared-memory protocols. Active Window requires `grim -T`, the foreign toplevel list and image-copy protocols, and the focus helper below. Run [`holonight-screenshot --list-targets`](#list-targets) for the capabilities available in your current session.
 
 | Compositor | Target prerequisites | Tested configurations and limitations |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ In **Crop** mode, draw, move, or resize the crop and press Enter or **Apply** to
 
 **Copy** (Ctrl+C) and **Save** (Ctrl+S) export the same full-resolution image with committed marks, crop, and capture color profile. Successful exports submit a desktop notification and close the app by default. A failed export reports the error and leaves the capture and annotations open. Copy uses `wl-copy` from the `wl-clipboard` package. **Save…** opens a PNG dialog when the CLI has supplied no destination. Canceling the Save dialog leaves the editor open with its edits intact. Canceling the dialog or capture preserves any existing destination.
 
-The default asks grim to exclude the pointer. On the tested Hyprland 0.57.2 session, the pointer appeared in both the tooltip capture and the equivalent direct grim capture without `-c`.
+The default asks the capture provider to exclude the pointer. On the tested Hyprland 0.57.2 session, the pointer appeared in both the tooltip capture and the equivalent direct grim capture without `-c`.
 
 To try a delayed capture on Hyprland with Lua configuration, replace the executable and destination with absolute paths and choose a free key combination.
 

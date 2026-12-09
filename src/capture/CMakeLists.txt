@@ -15,11 +15,17 @@ install(TARGETS screenshot-capture EXPORT HolonightScreenshotTargets ARCHIVE DES
 install(FILES capture_session.h capture_frame.h capture_controller.h desktop_acquisition.h grim_acquisition.h
   annotations.h region_selection.h region_overlay.h png_encoder.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/holonight/screenshot)
 
-set(toplevel_header "${CMAKE_CURRENT_BINARY_DIR}/wayland-ext-foreign-toplevel-list-v1-client-protocol.h")
-set(toplevel_code "${CMAKE_CURRENT_BINARY_DIR}/wayland-ext-foreign-toplevel-list-v1-protocol.c")
-add_custom_command(OUTPUT "${toplevel_header}" "${toplevel_code}"
-  COMMAND Wayland::Scanner client-header "${toplevel_protocol}" "${toplevel_header}"
-  COMMAND Wayland::Scanner private-code "${toplevel_protocol}" "${toplevel_code}"
-  DEPENDS "${toplevel_protocol}" VERBATIM)
-target_sources(screenshot-capture PRIVATE "${toplevel_header}" "${toplevel_code}")
+foreach(protocol ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture)
+  set(xml "${wayland_protocols_dir}/staging/${protocol}/${protocol}-v1.xml")
+  if(NOT EXISTS "${xml}")
+    message(FATAL_ERROR "Wayland protocol XML not found: ${xml}")
+  endif()
+  set(header "${CMAKE_CURRENT_BINARY_DIR}/wayland-${protocol}-v1-client-protocol.h")
+  set(code "${CMAKE_CURRENT_BINARY_DIR}/wayland-${protocol}-v1-protocol.c")
+  add_custom_command(OUTPUT "${header}" "${code}"
+    COMMAND Wayland::Scanner client-header "${xml}" "${header}"
+    COMMAND Wayland::Scanner private-code "${xml}" "${code}"
+    DEPENDS "${xml}" VERBATIM)
+  target_sources(screenshot-capture PRIVATE "${header}" "${code}")
+endforeach()
 target_include_directories(screenshot-capture PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

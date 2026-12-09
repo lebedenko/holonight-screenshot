@@ -1,7 +1,9 @@
 #include "capture_controller.h"
 #include "capture_session.h"
+#include "ext-foreign-toplevel-list-server.h"
+#include "ext-image-capture-source-server.h"
+#include "ext-image-copy-capture-server.h"
 #include "grim_acquisition.h"
-#include "toplevel-server.h"
 #include "workflow.h"
 
 #include <QApplication>
@@ -39,6 +41,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <wayland-server-core.h>
+#include <wayland-server-protocol.h>
 
 using namespace screenshot;
 
@@ -52,6 +55,17 @@ struct Registry {
   QSocketNotifier events{wl_event_loop_get_fd(loop), QSocketNotifier::Read};
   QList<wl_resource*> handles;
   wl_resource* windowList = nullptr;
+  QHash<wl_resource*, QString> windowIds;
+  enum class Reply { Ready, Reject, Hold };
+  Reply reply = Reply::Ready;
+  QString capturedId;
+  uint32_t format = WL_SHM_FORMAT_XRGB8888;
+  uint32_t transform = WL_OUTPUT_TRANSFORM_NORMAL;
+  uint32_t cursorOptions = 0;
+  bool supersedeConstraints = false;
+  int frameRequests = 0;
+  int liveCaptureFrames = 0;
+  int liveCaptureSessions = 0;
 
   Registry() {
     QObject::connect(&events, &QSocketNotifier::activated, &events, [this] {
@@ -133,14 +147,150 @@ struct Registry {
     static const struct ext_foreign_toplevel_handle_v1_interface handleRequests{
         .destroy = [](wl_client*, wl_resource* handle) { wl_resource_destroy(handle); }};
     wl_resource_set_implementation(handle, &handleRequests, this, [](wl_resource* handle) {
-      static_cast<Registry*>(wl_resource_get_user_data(handle))->handles.removeOne(handle);
+      auto& self = *static_cast<Registry*>(wl_resource_get_user_data(handle));
+      self.handles.removeOne(handle);
+      self.windowIds.remove(handle);
     });
     handles.append(handle);
+    windowIds.insert(handle, QString::fromLatin1(id));
     ext_foreign_toplevel_list_v1_send_toplevel(list, handle);
     ext_foreign_toplevel_handle_v1_send_identifier(handle, id);
     ext_foreign_toplevel_handle_v1_send_title(handle, "Duplicate title");
     ext_foreign_toplevel_handle_v1_send_app_id(handle, "test.app");
     ext_foreign_toplevel_handle_v1_send_done(handle);
+  }
+
+  void advertiseCapture(bool source = true, bool copy = true, bool shm = true) {
+    if (shm) {
+      QCOMPARE(wl_display_init_shm(display), 0);
+      wl_display_add_shm_format(display, WL_SHM_FORMAT_RGB888);
+      wl_display_add_shm_format(display, WL_SHM_FORMAT_BGR888);
+    }
+    if (source) {
+      wl_global_create(
+          display, &ext_foreign_toplevel_image_capture_source_manager_v1_interface, 1, this,
+          [](wl_client* client, void* data, uint32_t, uint32_t id) {
+            auto* manager =
+                wl_resource_create(client, &ext_foreign_toplevel_image_capture_source_manager_v1_interface, 1, id);
+            static const struct ext_foreign_toplevel_image_capture_source_manager_v1_interface requests{
+                .create_source =
+                    [](wl_client* client, wl_resource* manager, uint32_t id, wl_resource* handle) {
+                      auto& self = *static_cast<Registry*>(wl_resource_get_user_data(manager));
+                      self.capturedId = self.windowIds.value(handle);
+                      auto* source = wl_resource_create(client, &ext_image_capture_source_v1_interface, 1, id);
+                      static const struct ext_image_capture_source_v1_interface sourceRequests{.destroy =
+                                                                                                   destroyResource};
+                      wl_resource_set_implementation(source, &sourceRequests, nullptr, nullptr);
+                    },
+                .destroy = destroyResource};
+            wl_resource_set_implementation(manager, &requests, data, nullptr);
+          });
+    }
+    if (copy) {
+      wl_global_create(display, &ext_image_copy_capture_manager_v1_interface, 1, this,
+                       [](wl_client* client, void* data, uint32_t, uint32_t id) {
+                         auto* manager =
+                             wl_resource_create(client, &ext_image_copy_capture_manager_v1_interface, 1, id);
+                         static const struct ext_image_copy_capture_manager_v1_interface requests{
+                             .create_session = createCaptureSession,
+                             .create_pointer_cursor_session = nullptr,
+                             .destroy = destroyResource};
+                         wl_resource_set_implementation(manager, &requests, data, nullptr);
+                       });
+    }
+  }
+
+  static void destroyResource(wl_client*, wl_resource* resource) { wl_resource_destroy(resource); }
+
+  static void createCaptureSession(wl_client* client, wl_resource* manager, uint32_t id, wl_resource*,
+                                   uint32_t options) {
+    auto& self = *static_cast<Registry*>(wl_resource_get_user_data(manager));
+    self.cursorOptions = options;
+    auto* session = wl_resource_create(client, &ext_image_copy_capture_session_v1_interface, 1, id);
+    static const struct ext_image_copy_capture_session_v1_interface requests{.create_frame = createCaptureFrame,
+                                                                             .destroy = destroyResource};
+    wl_resource_set_implementation(session, &requests, &self, [](wl_resource* session) {
+      --static_cast<Registry*>(wl_resource_get_user_data(session))->liveCaptureSessions;
+    });
+    ++self.liveCaptureSessions;
+    if (self.supersedeConstraints) {
+      ext_image_copy_capture_session_v1_send_buffer_size(session, 2, 1);
+      ext_image_copy_capture_session_v1_send_shm_format(session, WL_SHM_FORMAT_XRGB8888);
+      ext_image_copy_capture_session_v1_send_done(session);
+    }
+    ext_image_copy_capture_session_v1_send_buffer_size(session, 3, 2);
+    ext_image_copy_capture_session_v1_send_shm_format(session, self.format);
+    ext_image_copy_capture_session_v1_send_done(session);
+  }
+
+  struct Frame {
+    Registry& registry;
+    wl_resource* buffer = nullptr;
+    QRect damage;
+  };
+
+  static void createCaptureFrame(wl_client* client, wl_resource* session, uint32_t id) {
+    auto& self = *static_cast<Registry*>(wl_resource_get_user_data(session));
+    auto* frame = wl_resource_create(client, &ext_image_copy_capture_frame_v1_interface, 1, id);
+    static const struct ext_image_copy_capture_frame_v1_interface requests{
+        .destroy = destroyResource,
+        .attach_buffer =
+            [](wl_client*, wl_resource* frame, wl_resource* buffer) {
+              static_cast<Frame*>(wl_resource_get_user_data(frame))->buffer = buffer;
+            },
+        .damage_buffer =
+            [](wl_client*, wl_resource* frame, int32_t x, int32_t y, int32_t width, int32_t height) {
+              static_cast<Frame*>(wl_resource_get_user_data(frame))->damage = QRect(x, y, width, height);
+            },
+        .capture = captureFrame};
+    wl_resource_set_implementation(frame, &requests, new Frame{self}, [](wl_resource* frame) {
+      auto* state = static_cast<Frame*>(wl_resource_get_user_data(frame));
+      --state->registry.liveCaptureFrames;
+      delete state;
+    });
+    ++self.liveCaptureFrames;
+  }
+
+  static void captureFrame(wl_client*, wl_resource* frame) {
+    const auto& state = *static_cast<Frame*>(wl_resource_get_user_data(frame));
+    auto& self = state.registry;
+    ++self.frameRequests;
+    if (self.reply == Reply::Hold) {
+      return;
+    }
+    if (self.reply == Reply::Reject) {
+      ext_image_copy_capture_frame_v1_send_failed(frame, EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_UNKNOWN);
+      return;
+    }
+    auto* buffer = wl_shm_buffer_get(state.buffer);
+    QVERIFY(buffer);
+    QCOMPARE(wl_shm_buffer_get_width(buffer), 3);
+    QCOMPARE(wl_shm_buffer_get_height(buffer), 2);
+    QCOMPARE(wl_shm_buffer_get_stride(buffer), 12);
+    QCOMPARE(wl_shm_buffer_get_format(buffer), self.format);
+    QCOMPARE(state.damage, QRect(0, 0, 3, 2));
+    wl_shm_buffer_begin_access(buffer);
+    auto* bytes = static_cast<uchar*>(wl_shm_buffer_get_data(buffer));
+    const bool packed = self.format == WL_SHM_FORMAT_RGB888 || self.format == WL_SHM_FORMAT_BGR888;
+    const bool redFirst = self.format == WL_SHM_FORMAT_BGR888;
+    for (int y = 0; y < 2; ++y) {
+      auto* pixel = bytes + y * 12;
+      for (int x = 0; x < 3; ++x) {
+        const auto red = uchar(20 + x * 30);
+        const auto blue = uchar(80 + y * 40);
+        *pixel++ = redFirst ? red : blue;
+        *pixel++ = 40;
+        *pixel++ = redFirst ? blue : red;
+        if (!packed) {
+          *pixel++ = 0;  // The unused X byte must not make the frame transparent.
+        }
+      }
+    }
+    wl_shm_buffer_end_access(buffer);
+    ext_image_copy_capture_frame_v1_send_transform(frame, self.transform);
+    ext_image_copy_capture_frame_v1_send_damage(frame, 0, 0, 3, 2);
+    ext_image_copy_capture_frame_v1_send_presentation_time(frame, 0, 1, 0);
+    ext_image_copy_capture_frame_v1_send_ready(frame);
   }
 
   void closeFirst() {
@@ -152,10 +302,6 @@ struct Registry {
 constexpr wl_interface screenProtocol{"zwlr_screencopy_manager_v1", 1, 0, nullptr, 0, nullptr};
 constexpr wl_interface layerProtocol{"zwlr_layer_shell_v1", 1, 0, nullptr, 0, nullptr};
 constexpr wl_interface layoutProtocol{"zwlr_output_manager_v1", 1, 0, nullptr, 0, nullptr};
-constexpr wl_interface imageProtocol{"ext_image_copy_capture_manager_v1", 1, 0, nullptr, 0, nullptr};
-constexpr wl_interface sourceProtocol{
-    "ext_foreign_toplevel_image_capture_source_manager_v1", 1, 0, nullptr, 0, nullptr};
-
 bool writeHelper(const QDir& dir, const QString& name, const QByteArray& script) {
   QFile file(dir.filePath(name));
   return file.open(QIODevice::WriteOnly) && file.write("#!/bin/sh\n" + script) > 0 &&
@@ -213,8 +359,9 @@ class SessionTest final : public QObject {
     QTest::newRow("no list protocol") << QString("list") << QString("labwc") << QStringList{"screen", "area"};
     QTest::newRow("no image source") << QString("source") << QString("labwc") << QStringList{"screen", "area"};
     QTest::newRow("no image manager") << QString("image") << QString("labwc") << QStringList{"screen", "area"};
-    QTest::newRow("old grim") << QString("grim-T") << QString("labwc") << QStringList{"screen", "area"};
-    QTest::newRow("no grim") << QString("grim") << QString("labwc") << QStringList{};
+    QTest::newRow("no shm") << QString("shm") << QString("sway") << QStringList{"screen", "area", "active-window"};
+    QTest::newRow("old grim") << QString("grim-T") << QString("sway") << QStringList{"screen", "area", "window"};
+    QTest::newRow("no grim") << QString("grim") << QString("sway") << QStringList{"window"};
     QTest::newRow("no focus helper") << QString("focus") << QString("sway") << QStringList{"screen", "area", "window"};
   }
 
@@ -226,8 +373,7 @@ class SessionTest final : public QObject {
     Registry registry;
     if (missing != "layer") registry.advertise(layerProtocol);
     if (missing != "screen") registry.advertise(screenProtocol);
-    if (missing != "source") registry.advertise(sourceProtocol);
-    if (missing != "image") registry.advertise(imageProtocol);
+    registry.advertiseCapture(missing != "source", missing != "image", missing != "shm");
     if (missing != "list") registry.advertiseWindows(false);
     registry.advertise(layoutProtocol);
 
@@ -284,8 +430,7 @@ class SessionTest final : public QObject {
       Registry registry;
       QCOMPARE(wl_display_add_socket(registry.display, QFile::encodeName(socket).constData()), 0);
       registry.advertiseWindows(true);
-      registry.advertise(sourceProtocol);
-      registry.advertise(imageProtocol);
+      registry.advertiseCapture();
 
       QProcess first;
       QProcess second;
@@ -338,8 +483,7 @@ class SessionTest final : public QObject {
     QVERIFY(home.isValid());
     Registry registry;
     registry.advertiseWindows(false);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
 
     const auto ini = home.filePath(".local/state/holonight-screenshot/launcher.ini");
@@ -378,8 +522,7 @@ class SessionTest final : public QObject {
   void slowProbe() {
     Registry registry;
     registry.advertiseWindows(true);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     const auto release = helpers.filePath("release");
     const auto script = QByteArray("while [ ! -e '") + QFile::encodeName(release) +
                         "' ]; do /usr/bin/sleep 0.02; done\necho '  -T <identifier>'";
@@ -405,8 +548,7 @@ class SessionTest final : public QObject {
   void probeDeadline() {
     Registry registry;
     registry.advertiseWindows(false);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", "exec /usr/bin/sleep 30"));
     QVERIFY(registry.connectInProcess());
 
@@ -414,7 +556,8 @@ class SessionTest final : public QObject {
     QSignalSpy discovered(&session, &CaptureSession::discovered);
     session.discover();
     QTRY_COMPARE_WITH_TIMEOUT(discovered.size(), 1, 3500);
-    QCOMPARE(session.capabilities().reason(CaptureTarget::Window), QString("grim with -T support is required."));
+    QVERIFY(session.capabilities().supports(CaptureTarget::Window));
+    QCOMPARE(session.capabilities().reason(CaptureTarget::ActiveWindow), QString("grim with -T support is required."));
   }
 
   void shutdownDuringProbe() {
@@ -443,18 +586,37 @@ class SessionTest final : public QObject {
     QVERIFY(discovered.isEmpty());
   }
 
+  void windowCapture_data() {
+    QTest::addColumn<uint32_t>("format");
+    QTest::addColumn<bool>("cursor");
+    QTest::addColumn<uint32_t>("transform");
+    QTest::addColumn<bool>("supersedeConstraints");
+    QTest::newRow("odd-width BGR bytes") << uint32_t(WL_SHM_FORMAT_RGB888) << true
+                                         << uint32_t(WL_OUTPUT_TRANSFORM_NORMAL) << false;
+    QTest::newRow("odd-width RGB bytes with updated constraints")
+        << uint32_t(WL_SHM_FORMAT_BGR888) << false << uint32_t(WL_OUTPUT_TRANSFORM_NORMAL) << true;
+    QTest::newRow("XRGB32 rotated") << uint32_t(WL_SHM_FORMAT_XRGB8888) << false << uint32_t(WL_OUTPUT_TRANSFORM_90)
+                                    << false;
+  }
+
   void windowCapture() {
+    QFETCH(uint32_t, format);
+    QFETCH(bool, cursor);
+    QFETCH(uint32_t, transform);
+    QFETCH(bool, supersedeConstraints);
     Registry registry;
+    registry.format = format;
+    registry.transform = transform;
+    registry.supersedeConstraints = supersedeConstraints;
     registry.advertiseWindows(true);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
-    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    registry.advertiseCapture();
 
     QVERIFY(registry.connectInProcess());
     CaptureSession session;
     QSignalSpy discovered(&session, &CaptureSession::discovered);
     session.discover();
     QTRY_COMPARE(discovered.size(), 1);
+    QVERIFY(session.capabilities().supports(CaptureTarget::Window));
     const auto rows = session.windows();
     QCOMPARE(rows.size(), 2);
     QCOMPARE(rows.front().title, rows.back().title);
@@ -462,22 +624,81 @@ class SessionTest final : public QObject {
     QCOMPARE(rows.front().id, QString("first"));
     QCOMPARE(rows.back().id, QString("second"));
 
-    using namespace std::chrono_literals;
-    GrimAcquisition closed(session, CaptureTarget::Window, rows.front().id);
-    CaptureController delayed(closed, 250ms, CursorPolicy::Exclude);
-    QSignalSpy failed(&delayed, &CaptureController::failed);
-    registry.closeFirst();
-    QTRY_COMPARE(session.windows().size(), 1);
-    QTRY_COMPARE(failed.size(), 1);
-    QCOMPARE(failed.front().front().toString(), QString("The selected window closed before capture."));
-
-    GrimAcquisition open(session, CaptureTarget::Window, rows.back().id);
+    auto acquisition = session.windowAcquisition(rows.back().id);
     std::optional<CaptureFrame> result;
-    connect(&open, &DesktopAcquisition::captured, this, [&](const CaptureFrame& frame) { result = frame; });
-    open.start(CursorPolicy::Include);
+    connect(acquisition.get(), &DesktopAcquisition::captured, this, [&](const CaptureFrame& frame) { result = frame; });
+    acquisition->start(cursor ? CursorPolicy::Include : CursorPolicy::Exclude);
     QTRY_VERIFY(result.has_value());
-    QCOMPARE(result->image().size(), QSize(1, 1));
+    QCOMPARE(registry.capturedId, QString("second"));
+    QCOMPARE(registry.cursorOptions, cursor ? uint32_t(EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS) : 0U);
+    QCOMPARE(registry.frameRequests, 1);
+    const bool rotated = transform == WL_OUTPUT_TRANSFORM_90;
+    QCOMPARE(result->image().size(), rotated ? QSize(2, 3) : QSize(3, 2));
+    for (int y = 0; y < 2; ++y) {
+      for (int x = 0; x < 3; ++x) {
+        const QPoint point = rotated ? QPoint(1 - y, x) : QPoint(x, y);
+        QCOMPARE(result->image().pixelColor(point), QColor(20 + x * 30, 40, 80 + y * 40));
+      }
+    }
     QVERIFY(!result->desktopMapping());
+    QTRY_COMPARE(registry.liveCaptureFrames, 0);
+    QCOMPARE(registry.liveCaptureSessions, 0);
+  }
+
+  void windowCaptureInterrupted_data() {
+    QTest::addColumn<QString>("action");
+    QTest::addColumn<QString>("error");
+    QTest::newRow("closed during delay") << QString("delay") << QString("The selected window closed before capture.");
+    QTest::newRow("closed during copy") << QString("close") << QString("The selected window closed during capture.");
+    QTest::newRow("rejected") << QString("reject") << QString("The compositor rejected the window capture frame.");
+    QTest::newRow("canceled") << QString("cancel") << QString();
+    QTest::newRow("timeout") << QString("timeout") << QString("Window capture timed out.");
+  }
+
+  void windowCaptureInterrupted() {
+    QFETCH(QString, action);
+    QFETCH(QString, error);
+    Registry registry;
+    registry.reply = action == "reject" ? Registry::Reply::Reject : Registry::Reply::Hold;
+    registry.advertiseWindows(true);
+    registry.advertiseCapture();
+
+    QVERIFY(registry.connectInProcess());
+    CaptureSession session;
+    QSignalSpy discovered(&session, &CaptureSession::discovered);
+    session.discover();
+    QTRY_COMPARE(discovered.size(), 1);
+
+    auto acquisition = session.windowAcquisition("first");
+    using namespace std::chrono_literals;
+    CaptureController controller(*acquisition, action == "delay" ? 250ms : 0ms, CursorPolicy::Exclude);
+    QSignalSpy failed(&controller, &CaptureController::failed);
+    QSignalSpy captured(acquisition.get(), &DesktopAcquisition::captured);
+    QSignalSpy canceled(&controller, &CaptureController::canceled);
+    QElapsedTimer elapsed;
+    elapsed.start();
+    if (action != "delay") {
+      QTRY_COMPARE(registry.frameRequests, 1);
+    }
+    if (action == "delay" || action == "close") {
+      registry.closeFirst();
+    } else if (action == "cancel") {
+      controller.cancel();
+      QCOMPARE(canceled.size(), 1);
+    }
+    if (error.isEmpty()) {
+      QTRY_COMPARE(registry.liveCaptureFrames, 0);
+      QVERIFY(failed.isEmpty());
+    } else {
+      QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, action == "timeout" ? 16500 : 5000);
+      QCOMPARE(failed.front().front().toString(), error);
+    }
+    if (action == "timeout") {
+      QVERIFY(elapsed.elapsed() >= 15000);
+    }
+    QTRY_COMPARE(registry.liveCaptureFrames, 0);
+    QCOMPARE(registry.liveCaptureSessions, 0);
+    QVERIFY(captured.isEmpty());
   }
 
   void focusAtExpiry_data() {
@@ -491,8 +712,7 @@ class SessionTest final : public QObject {
     qputenv("XDG_CURRENT_DESKTOP", desktop.toUtf8());
     Registry registry;
     registry.advertiseWindows(false);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
     const auto helper = desktop == "Hyprland" ? QString("hyprctl") : QString("swaymsg");
     QVERIFY(writeHelper(QDir(helpers.path()), helper, "echo '{}'"));
@@ -526,8 +746,7 @@ class SessionTest final : public QObject {
   void launcherRestoresEditorAndPresetDelay() {
     Registry registry;
     registry.advertiseWindows(true);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
     const auto originalState = qgetenv("XDG_STATE_HOME");
     const auto restoreState = qScopeGuard([originalState] {
@@ -609,8 +828,7 @@ class SessionTest final : public QObject {
 
     Registry registry;
     registry.advertiseWindows(true);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
     QVERIFY(registry.connectInProcess());
     Workflow workflow({.target = CaptureTarget::Window});
@@ -683,8 +901,7 @@ class SessionTest final : public QObject {
     QFETCH(bool, cli);
     Registry registry;
     registry.advertiseWindows(true);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
     QVERIFY(registry.connectInProcess());
     Workflow workflow(cli ? Options{.target = CaptureTarget::Window} : Options{});
@@ -979,8 +1196,7 @@ text_font_family = " "
     using Tool = EditorDocument::Tool;
     Registry registry;
     registry.advertiseWindows(true);
-    registry.advertise(sourceProtocol);
-    registry.advertise(imageProtocol);
+    registry.advertiseCapture();
     registry.advertise(screenProtocol);
     registry.advertise(layoutProtocol);
     QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));

@@ -10,6 +10,9 @@
 
 namespace screenshot {
 
+class DesktopAcquisition;
+class WindowAcquisition;
+
 enum class CaptureTarget { Screen, Area, Window, ActiveWindow };
 enum class FocusLookup { None, Hyprland, Sway };
 
@@ -40,6 +43,7 @@ class CaptureSession final : public QObject {
   const CaptureCapabilities& capabilities() const;
   QList<CaptureWindow> windows() const;
   bool containsWindow(const QString& id) const;
+  std::unique_ptr<DesktopAcquisition> windowAcquisition(QString id);
 
   // Wait for requests already sent on Qt's display, including surface removal.
   static void afterHide(QObject* context, std::function<void(bool)> done);
@@ -49,6 +53,7 @@ class CaptureSession final : public QObject {
   void windowsChanged();
 
  private:
+  friend class WindowAcquisition;
   struct State;
   std::unique_ptr<State> state_;
 };

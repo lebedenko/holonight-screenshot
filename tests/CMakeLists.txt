@@ -22,11 +22,15 @@ set_tests_properties(png-output PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFO
 
 if(NOT SCREENSHOT_USE_INSTALLED_CAPTURE)
   find_package(Wayland REQUIRED COMPONENTS Server)
-  set(toplevel_server "${CMAKE_CURRENT_BINARY_DIR}/toplevel-server.h")
-  add_custom_command(OUTPUT "${toplevel_server}"
-    COMMAND Wayland::Scanner server-header "${toplevel_protocol}" "${toplevel_server}"
-    DEPENDS "${toplevel_protocol}" VERBATIM)
-  add_executable(session-test session_test.cpp "${toplevel_server}"
+  foreach(protocol ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture)
+    set(xml "${wayland_protocols_dir}/staging/${protocol}/${protocol}-v1.xml")
+    set(header "${CMAKE_CURRENT_BINARY_DIR}/${protocol}-server.h")
+    add_custom_command(OUTPUT "${header}"
+      COMMAND Wayland::Scanner server-header "${xml}" "${header}"
+      DEPENDS "${xml}" VERBATIM)
+    list(APPEND session_protocol_headers "${header}")
+  endforeach()
+  add_executable(session-test session_test.cpp ${session_protocol_headers}
     ../apps/screenshot/workflow.cpp ../apps/screenshot/launcher.qrc)
   set_target_properties(session-test PROPERTIES AUTORCC ON)
   target_include_directories(session-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

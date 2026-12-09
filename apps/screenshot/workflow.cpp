@@ -657,7 +657,11 @@ void Workflow::captureAfterHide(const QString& id) {
 }
 
 void Workflow::capture(const QString& id) {
-  acquisition_ = std::make_unique<GrimAcquisition>(session_, *options_.target, id);
+  if (*options_.target == CaptureTarget::Window) {
+    acquisition_ = session_.windowAcquisition(id);
+  } else {
+    acquisition_ = std::make_unique<GrimAcquisition>(session_, *options_.target);
+  }
   controller_ =
       std::make_unique<CaptureController>(*acquisition_, std::chrono::milliseconds(options_.delayMs), options_.cursor);
   connect(controller_.get(), &CaptureController::failed, this, &Workflow::failed, Qt::QueuedConnection);
@@ -670,7 +674,8 @@ void Workflow::captured(const CaptureFrame& frame) {
     return;
   }
 
-  overlay_ = std::make_unique<RegionOverlay>(frame, *acquisition_, RegionOverlay::Mode::SelectionOnly);
+  overlay_ = std::make_unique<RegionOverlay>(frame, static_cast<GrimAcquisition&>(*acquisition_),
+                                             RegionOverlay::Mode::SelectionOnly);
   connect(overlay_.get(), &RegionOverlay::failed, this, &Workflow::failed, Qt::QueuedConnection);
   connect(overlay_.get(), &RegionOverlay::canceled, this, &Workflow::canceled, Qt::QueuedConnection);
   connect(

@@ -1,6 +1,9 @@
 #include "capture_session.h"
 
+#include "desktop_acquisition.h"
 #include "wayland-ext-foreign-toplevel-list-v1-client-protocol.h"
+#include "wayland-ext-image-capture-source-v1-client-protocol.h"
+#include "wayland-ext-image-copy-capture-v1-client-protocol.h"
 #include "wayland_display_p.h"
 
 #include <QCryptographicHash>
@@ -11,6 +14,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLockFile>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -19,13 +23,18 @@
 #include <QStandardPaths>
 #include <QThread>
 #include <QTimer>
+#include <QTransform>
+#include <QtEndian>
 #include <QtGui/qguiapplication_platform.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <fcntl.h>
+#include <limits>
 #include <map>
 #include <memory>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -347,12 +356,15 @@ struct CaptureSession::State {
     helperThread.requestInterruption();
     helperThread.quit();
     helperThread.wait();
+    delete syncContext;
     delete read;
     delete write;
-    delete syncContext;
     clearWindows();
     if (list) {
       ext_foreign_toplevel_list_v1_destroy(list);
+    }
+    if (shm) {
+      wl_shm_destroy(shm);
     }
     if (registry) {
       wl_registry_destroy(registry);
@@ -398,11 +410,11 @@ struct CaptureSession::State {
     }
 
     QString screen;
-    QString window;
+    QString active;
     if (!connectionError.isEmpty()) {
-      screen = window = connectionError;
+      screen = active = connectionError;
     } else if (!helpers.grim) {
-      screen = window = QStringLiteral("grim is required.");
+      screen = active = QStringLiteral("grim is required.");
     } else {
       if (!has("zwlr_screencopy_manager_v1") &&
           !(has(copyManager) && has("ext_output_image_capture_source_manager_v1"))) {
@@ -414,18 +426,22 @@ struct CaptureSession::State {
             capabilities.wlrLayout ? QStringLiteral("wlr-randr is required.") : QStringLiteral("hyprctl is required.");
       }
       if (!list || !has(toplevelSource) || !has(copyManager)) {
-        window = QStringLiteral("The compositor does not provide window capture.");
+        active = QStringLiteral("The compositor does not provide window capture.");
       } else if (!helpers.grimToplevel) {
-        window = QStringLiteral("grim with -T support is required.");
+        active = QStringLiteral("grim with -T support is required.");
       }
     }
 
     const auto area = screen.isEmpty() && !has("zwlr_layer_shell_v1")
                           ? QStringLiteral("The compositor does not provide the region overlay protocol.")
                           : screen;
-    const auto active = window.isEmpty() && capabilities.focus == FocusLookup::None
-                            ? QStringLiteral("Active window lookup is unavailable in this session.")
-                            : window;
+    QString window = connectionError;
+    if (window.isEmpty() && (!list || !has(toplevelSource) || !has(copyManager) || !has(wl_shm_interface.name))) {
+      window = QStringLiteral("The compositor does not provide window capture.");
+    }
+    if (active.isEmpty() && capabilities.focus == FocusLookup::None) {
+      active = QStringLiteral("Active window lookup is unavailable in this session.");
+    }
     capabilities.unavailable = {screen, area, window, active};
     emit owner.discovered();
   }
@@ -548,6 +564,9 @@ struct CaptureSession::State {
               if (!self.list && self.globals.value(name) == ext_foreign_toplevel_list_v1_interface.name) {
                 self.bind(name);
               }
+              if (!self.shm && self.globals.value(name) == wl_shm_interface.name) {
+                self.shm = static_cast<wl_shm*>(wl_registry_bind(self.registry, name, &wl_shm_interface, 1));
+              }
             },
         .global_remove = [](void* data, wl_registry*,
                             uint32_t name) { static_cast<State*>(data)->globals.remove(name); }};
@@ -579,6 +598,7 @@ struct CaptureSession::State {
   wl_display* display = nullptr;
   wl_registry* registry = nullptr;
   ext_foreign_toplevel_list_v1* list = nullptr;
+  wl_shm* shm = nullptr;
   QSocketNotifier* read = nullptr;
   QSocketNotifier* write = nullptr;
   QObject* syncContext = nullptr;
@@ -591,6 +611,267 @@ struct CaptureSession::State {
   bool helperReady = false;
   bool published = false;
 };
+
+class WindowAcquisition final : public DesktopAcquisition {
+ public:
+  WindowAcquisition(CaptureSession& session, QString id) : session_(&session), id_(std::move(id)) {
+    timeout_.setSingleShot(true);
+    timeout_.setTimerType(Qt::PreciseTimer);
+    connect(&timeout_, &QTimer::timeout, this, [this] { fail(QStringLiteral("Window capture timed out.")); });
+  }
+
+  ~WindowAcquisition() override { cancel(); }
+
+  void start(CursorPolicy cursor) override {
+    if (std::exchange(started_, true)) {
+      return;
+    }
+    if (!session_ || !session_->containsWindow(id_)) {
+      fail(QStringLiteral("The selected window closed before capture."));
+      return;
+    }
+    auto& state = *session_->state_;
+    auto* sourceManager = bind<ext_foreign_toplevel_image_capture_source_manager_v1>(
+        ext_foreign_toplevel_image_capture_source_manager_v1_interface);
+    auto* copy = bind<ext_image_copy_capture_manager_v1>(ext_image_copy_capture_manager_v1_interface);
+    if (sourceManager && copy && state.shm && state.has(wl_shm_interface.name)) {
+      const auto window =
+          std::ranges::find_if(state.toplevels, [this](const auto& entry) { return entry.second.published.id == id_; });
+      source_ = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(sourceManager, window->first);
+      if (source_) {
+        const uint32_t options =
+            cursor == CursorPolicy::Include ? EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS : 0;
+        capture_ = ext_image_copy_capture_manager_v1_create_session(copy, source_, options);
+      }
+    }
+    if (sourceManager) {
+      ext_foreign_toplevel_image_capture_source_manager_v1_destroy(sourceManager);
+    }
+    if (copy) {
+      ext_image_copy_capture_manager_v1_destroy(copy);
+    }
+    if (!capture_) {
+      state.flush();
+      fail(QStringLiteral("Could not start Wayland window capture."));
+      return;
+    }
+    connect(state.syncContext, &QObject::destroyed, this, [this] { cancel(); });
+    connect(session_, &CaptureSession::windowsChanged, this, [this] {
+      if (capture_ && !session_->containsWindow(id_)) {
+        fail(QStringLiteral("The selected window closed during capture."));
+      }
+    });
+    static const ext_image_copy_capture_session_v1_listener listener{
+        .buffer_size =
+            [](void* data, ext_image_copy_capture_session_v1*, uint32_t width, uint32_t height) {
+              auto& self = *static_cast<WindowAcquisition*>(data);
+              self.pending_.width = width;
+              self.pending_.height = height;
+            },
+        .shm_format = [](void* data, ext_image_copy_capture_session_v1*,
+                         uint32_t format) { static_cast<WindowAcquisition*>(data)->pending_.formats.insert(format); },
+        .dmabuf_device = [](void*, ext_image_copy_capture_session_v1*, wl_array*) {},
+        .dmabuf_format = [](void*, ext_image_copy_capture_session_v1*, uint32_t, wl_array*) {},
+        .done =
+            [](void* data, ext_image_copy_capture_session_v1*) {
+              auto& self = *static_cast<WindowAcquisition*>(data);
+              self.constraints_ = std::exchange(self.pending_, {});
+              // The compositor can submit several batches in one dispatch, for example while resizing.
+              QTimer::singleShot(0, &self, [&self] { self.requestFrame(); });
+            },
+        .stopped =
+            [](void* data, ext_image_copy_capture_session_v1*) {
+              static_cast<WindowAcquisition*>(data)->fail(QStringLiteral("The compositor stopped window capture."));
+            }};
+    ext_image_copy_capture_session_v1_add_listener(capture_, &listener, this);
+    timeout_.start(15000);
+    state.flush();
+  }
+
+  void cancel() override {
+    started_ = true;
+    timeout_.stop();
+    const bool hadResources = source_ || capture_;
+    if (frame_) {
+      ext_image_copy_capture_frame_v1_destroy(std::exchange(frame_, nullptr));
+    }
+    if (capture_) {
+      ext_image_copy_capture_session_v1_destroy(std::exchange(capture_, nullptr));
+    }
+    if (source_) {
+      ext_image_capture_source_v1_destroy(std::exchange(source_, nullptr));
+    }
+    if (buffer_) {
+      wl_buffer_destroy(std::exchange(buffer_, nullptr));
+    }
+    if (pixels_ != MAP_FAILED) {
+      munmap(std::exchange(pixels_, MAP_FAILED), size_t(size_));
+    }
+    if (hadResources) {
+      session_->state_->flush();
+    }
+  }
+
+ private:
+  template <typename Proxy>
+  Proxy* bind(const wl_interface& interface) {
+    const auto& state = *session_->state_;
+    const auto global = std::ranges::find(state.globals, QByteArray(interface.name));
+    return global == state.globals.end()
+               ? nullptr
+               : static_cast<Proxy*>(wl_registry_bind(state.registry, global.key(), &interface, 1));
+  }
+
+  void fail(const QString& reason) {
+    cancel();
+    emit failed(reason);
+  }
+
+  void requestFrame() {
+    if (!capture_ || frame_) {
+      return;
+    }
+    constexpr std::array supported{WL_SHM_FORMAT_XRGB8888, WL_SHM_FORMAT_ARGB8888, WL_SHM_FORMAT_XBGR8888,
+                                   WL_SHM_FORMAT_ABGR8888, WL_SHM_FORMAT_RGB888,   WL_SHM_FORMAT_BGR888};
+    const auto format =
+        std::ranges::find_if(supported, [this](auto value) { return constraints_.formats.contains(value); });
+    if (format == supported.end()) {
+      fail(QStringLiteral("The compositor offers no supported shared-memory window format."));
+      return;
+    }
+    format_ = *format;
+    const bool packed = format_ == WL_SHM_FORMAT_RGB888 || format_ == WL_SHM_FORMAT_BGR888;
+    // Keep packed rows aligned to both a whole pixel and a four-byte boundary.
+    const auto stride = packed ? ((uint64_t(constraints_.width) * 3 + 11) / 12) * 12 : uint64_t(constraints_.width) * 4;
+    constexpr auto limit = uint64_t(std::numeric_limits<int32_t>::max());
+    if (!stride || !constraints_.height || stride > limit || constraints_.height > limit / stride) {
+      fail(QStringLiteral("The compositor reported invalid window buffer dimensions."));
+      return;
+    }
+    stride_ = int32_t(stride);
+    size_ = int32_t(stride * constraints_.height);
+    capturedSize_ = QSize(int(constraints_.width), int(constraints_.height));
+
+    const int fd = memfd_create("holonight-window-capture", MFD_CLOEXEC);
+    if (fd < 0) {
+      fail(QStringLiteral("Could not allocate the window capture buffer."));
+      return;
+    }
+    if (posix_fallocate(fd, 0, size_) == 0) {
+      pixels_ = mmap(nullptr, size_t(size_), PROT_READ, MAP_SHARED, fd, 0);
+    }
+    if (pixels_ == MAP_FAILED) {
+      close(fd);
+      fail(QStringLiteral("Could not allocate the window capture buffer."));
+      return;
+    }
+    auto* pool = wl_shm_create_pool(session_->state_->shm, fd, size_);
+    close(fd);
+    if (pool) {
+      buffer_ = wl_shm_pool_create_buffer(pool, 0, capturedSize_.width(), capturedSize_.height(), stride_, format_);
+      wl_shm_pool_destroy(pool);
+    }
+    if (buffer_) {
+      frame_ = ext_image_copy_capture_session_v1_create_frame(capture_);
+    }
+    if (!frame_) {
+      fail(QStringLiteral("Could not create a Wayland window capture frame."));
+      return;
+    }
+    static const ext_image_copy_capture_frame_v1_listener listener{
+        .transform = [](void* data, ext_image_copy_capture_frame_v1*,
+                        uint32_t transform) { static_cast<WindowAcquisition*>(data)->transform_ = transform; },
+        .damage = [](void*, ext_image_copy_capture_frame_v1*, int32_t, int32_t, int32_t, int32_t) {},
+        .presentation_time = [](void*, ext_image_copy_capture_frame_v1*, uint32_t, uint32_t, uint32_t) {},
+        .ready = [](void* data, ext_image_copy_capture_frame_v1*) { static_cast<WindowAcquisition*>(data)->ready(); },
+        .failed =
+            [](void* data, ext_image_copy_capture_frame_v1*, uint32_t) {
+              static_cast<WindowAcquisition*>(data)->fail(
+                  QStringLiteral("The compositor rejected the window capture frame."));
+            }};
+    ext_image_copy_capture_frame_v1_add_listener(frame_, &listener, this);
+    ext_image_copy_capture_frame_v1_attach_buffer(frame_, buffer_);
+    ext_image_copy_capture_frame_v1_damage_buffer(frame_, 0, 0, capturedSize_.width(), capturedSize_.height());
+    ext_image_copy_capture_frame_v1_capture(frame_);
+    session_->state_->flush();
+  }
+
+  QImage readImage() const {
+    const auto* bytes = static_cast<const uchar*>(pixels_);
+    if (format_ == WL_SHM_FORMAT_RGB888 || format_ == WL_SHM_FORMAT_BGR888) {
+      // wl_shm names the component order in the packed little-endian value.
+      const auto format = format_ == WL_SHM_FORMAT_RGB888 ? QImage::Format_BGR888 : QImage::Format_RGB888;
+      return QImage(bytes, capturedSize_.width(), capturedSize_.height(), stride_, format)
+          .convertToFormat(QImage::Format_RGB32);
+    }
+
+    const bool alpha = format_ == WL_SHM_FORMAT_ARGB8888 || format_ == WL_SHM_FORMAT_ABGR8888;
+    const bool swap = format_ == WL_SHM_FORMAT_XBGR8888 || format_ == WL_SHM_FORMAT_ABGR8888;
+    QImage image(capturedSize_, alpha ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
+    if (image.isNull()) {
+      return {};
+    }
+    for (int y = 0; y < image.height(); ++y) {
+      const auto* row = bytes + qsizetype(y) * stride_;
+      auto* target = reinterpret_cast<QRgb*>(image.scanLine(y));
+      for (int x = 0; x < image.width(); ++x) {
+        auto pixel = qFromLittleEndian<QRgb>(row + qsizetype(x) * 4);
+        if (swap) {
+          pixel = qRgba(qBlue(pixel), qGreen(pixel), qRed(pixel), qAlpha(pixel));
+        }
+        target[x] = alpha ? pixel : pixel | 0xff000000U;
+      }
+    }
+    return image;
+  }
+
+  void ready() {
+    auto image = readImage();
+    if (transform_ > WL_OUTPUT_TRANSFORM_FLIPPED_270) {
+      fail(QStringLiteral("The compositor reported an invalid window buffer transform."));
+      return;
+    }
+    // Undo the compositor's counter-clockwise rotation, then its horizontal flip.
+    if (const auto turns = transform_ % 4; turns != 0) {
+      image = image.transformed(QTransform().rotate(90 * turns));
+    }
+    if (transform_ >= WL_OUTPUT_TRANSFORM_FLIPPED) {
+      image.flip(Qt::Horizontal);
+    }
+    if (image.isNull()) {
+      fail(QStringLiteral("Could not read the window capture buffer."));
+      return;
+    }
+    cancel();
+    emit captured(CaptureFrame(image));
+  }
+
+  QPointer<CaptureSession> session_;
+  QString id_;
+  QTimer timeout_;
+  struct Constraints {
+    QSet<uint32_t> formats;
+    uint32_t width = 0;
+    uint32_t height = 0;
+  };
+  Constraints pending_;
+  Constraints constraints_;
+  ext_image_capture_source_v1* source_ = nullptr;
+  ext_image_copy_capture_session_v1* capture_ = nullptr;
+  ext_image_copy_capture_frame_v1* frame_ = nullptr;
+  wl_buffer* buffer_ = nullptr;
+  void* pixels_ = MAP_FAILED;
+  QSize capturedSize_;
+  uint32_t format_ = 0;
+  uint32_t transform_ = WL_OUTPUT_TRANSFORM_NORMAL;
+  int32_t stride_ = 0;
+  int32_t size_ = 0;
+  bool started_ = false;
+};
+
+std::unique_ptr<DesktopAcquisition> CaptureSession::windowAcquisition(QString id) {
+  return std::make_unique<WindowAcquisition>(*this, std::move(id));
+}
 
 CaptureSession::CaptureSession(QObject* parent) : QObject(parent), state_(std::make_unique<State>(*this)) {}
 CaptureSession::~CaptureSession() = default;
