@@ -178,26 +178,86 @@ FocusScope {
         Layout.fillWidth: true
 
         Label {
+            Layout.fillWidth: true
+            leftPadding: 8
+            rightPadding: 8
+            topPadding: 4
+            bottomPadding: 4
             text: group.title
-            font.bold: true
+            wrapMode: Text.Wrap
+            font.weight: Font.DemiBold
+            background: Rectangle {
+                radius: 4
+                color: editor.panelColor
+            }
         }
         Repeater {
             model: group.rows
 
-            RowLayout {
+            Item {
                 id: shortcutRow
 
                 required property var modelData
+                readonly property bool plainText: modelData[2] === true
+                readonly property Item shortcutValue: plainText ? shortcutHint : shortcutBadges
                 Layout.fillWidth: true
-                spacing: 16
+                implicitHeight: Math.max(actionLabel.implicitHeight, shortcutValue.implicitHeight)
 
                 Label {
-                    Layout.fillWidth: true
+                    id: actionLabel
+                    anchors.left: parent.left
+                    anchors.right: shortcutRow.shortcutValue.left
+                    anchors.rightMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
                     text: shortcutRow.modelData[0]
                     wrapMode: Text.Wrap
                 }
                 Label {
+                    id: shortcutHint
+                    visible: shortcutRow.plainText
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, Math.floor(shortcutRow.width / 2))
                     text: shortcutRow.modelData[1]
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.Wrap
+                }
+                Row {
+                    id: shortcutBadges
+                    visible: !shortcutRow.plainText
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+
+                    Repeater {
+                        id: combinations
+
+                        model: shortcutRow.plainText ? [] : shortcutRow.modelData[1].split(", ")
+
+                        Row {
+                            required property string modelData
+                            required property int index
+
+                            Label {
+                                leftPadding: 6
+                                rightPadding: 6
+                                topPadding: 2
+                                bottomPadding: 2
+                                text: parent.modelData
+                                background: Rectangle {
+                                    radius: 4
+                                    color: editor.palette.button
+                                    border.color: editor.palette.mid
+                                    border.width: 1
+                                }
+                            }
+                            Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: parent.index < combinations.count - 1
+                                text: ","
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -208,6 +268,7 @@ FocusScope {
         objectName: "editor-keyboard-help"
 
         property Item previousFocus
+        readonly property real cornerRadius: 8
         title: qsTr("Keyboard shortcuts")
         modal: true
         focus: true
@@ -215,36 +276,94 @@ FocusScope {
         anchors.centerIn: Overlay.overlay
         width: Math.min(500, editor.width - 32)
         height: Math.min(implicitHeight, editor.height - 32)
+        padding: 0
+        leftPadding: 1
+        rightPadding: 1
         onClosed: {
             if (previousFocus)
                 previousFocus.forceActiveFocus();
             previousFocus = null;
         }
 
+        background: Rectangle {
+            radius: keyboardHelp.cornerRadius
+            color: editor.palette.window
+            border.color: editor.palette.mid
+            border.width: 1
+        }
+
+        header: Label {
+            leftPadding: 20
+            rightPadding: 20
+            topPadding: 12
+            bottomPadding: 12
+            text: keyboardHelp.title
+            font.bold: true
+            wrapMode: Text.Wrap
+            background: Rectangle {
+                x: 1
+                y: 1
+                width: parent.width - 2
+                height: parent.height - 1
+                topLeftRadius: keyboardHelp.cornerRadius - 1
+                topRightRadius: topLeftRadius
+                color: editor.panelColor
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: editor.palette.mid
+                }
+            }
+        }
+
         footer: Item {
-            implicitHeight: closeHelp.implicitHeight + keyboardHelp.padding
+            implicitHeight: closeHelp.implicitHeight + 16
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.leftMargin: 1
+                anchors.rightMargin: 1
+                anchors.bottomMargin: 1
+                bottomLeftRadius: keyboardHelp.cornerRadius - 1
+                bottomRightRadius: bottomLeftRadius
+                color: editor.panelColor
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: editor.palette.mid
+            }
 
             Button {
                 id: closeHelp
                 objectName: "editor-keyboard-help-close"
                 anchors.right: parent.right
-                anchors.rightMargin: keyboardHelp.rightPadding
+                anchors.rightMargin: 20
+                anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Close")
                 onClicked: keyboardHelp.close()
             }
         }
 
         contentItem: ScrollView {
+            id: shortcutList
             objectName: "editor-keyboard-help-scroll"
             clip: true
             contentWidth: availableWidth
-            contentHeight: shortcutGroups.implicitHeight
+            contentHeight: shortcutGroups.implicitHeight + 32
             ScrollBar.vertical.policy: ScrollBar.AlwaysOn
-            rightPadding: effectiveScrollBarWidth
+            leftPadding: 20
+            rightPadding: 20 + effectiveScrollBarWidth + 8
 
             ColumnLayout {
                 id: shortcutGroups
-                width: parent.width
+                y: 16
+                width: shortcutList.availableWidth
                 spacing: 16
 
                 ShortcutGroup {
@@ -257,7 +376,7 @@ FocusScope {
                         [qsTr("Zoom in"), "Ctrl++"],
                         [qsTr("Zoom out"), "Ctrl+-"],
                         [qsTr("Fit"), "Ctrl+0"],
-                        [qsTr("Pan in Select mode"), qsTr("Arrow keys or H, J, K, L")]
+                        [qsTr("Pan in Select mode"), qsTr("Arrow keys or H, J, K, L"), true]
                     ]
                 }
                 ShortcutGroup {
