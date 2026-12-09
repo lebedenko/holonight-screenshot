@@ -1374,12 +1374,16 @@ text_font_size = 36
       QCOMPARE(state.value("maximized"), QVariant(false));
 
       workflow.closeWindow();
+      QCOMPARE(workflow.page(), QString("editor"));
+      workflow.discardEditorChanges();
       QCOMPARE(workflow.page(), QString("launcher"));
       workflow.startCapture();
       confirmCapture(workflow);
       verifyInitialView(document);
       verifyDefaults(document);
-      workflow.closeWindow();
+      QVERIFY(!document->dirty());
+      QGuiApplication::focusWindow()->close();
+      QTRY_COMPARE(workflow.page(), QString("launcher"));
     }
 
     QVERIFY(registry.connectInProcess());
@@ -1389,6 +1393,173 @@ text_font_size = 36
     auto* document = qobject_cast<EditorDocument*>(fresh.document());
     verifyInitialView(document);
     verifyDefaults(document);
+  }
+
+  void editorCloseConfirmation_data() {
+    QTest::addColumn<QString>("edit");
+    QTest::newRow("committed edit") << QString("committed");
+    QTest::newRow("text draft") << QString("text");
+    QTest::newRow("crop draft") << QString("crop");
+    QTest::newRow("drawing in progress") << QString("drawing");
+  }
+
+  void editorCloseConfirmation() {
+    QFETCH(QString, edit);
+    QTest::failOnWarning(QRegularExpression("qrc:/screenshot/Editor.qml:"));
+    Registry registry;
+    registry.advertiseWindows(true);
+    registry.advertiseCapture();
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("launcher"));
+    QTRY_COMPARE(workflow.target(), QString("window"));
+    workflow.setOpenEditor(true);
+    const auto capture = [&] {
+      workflow.startCapture();
+      QTRY_COMPARE(workflow.page(), QString("picker"));
+      workflow.selectWindow("second");
+      workflow.confirmWindow();
+    };
+    capture();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    auto* toolbarClose = window->findChild<QQuickItem*>("editor-close");
+    auto* confirmation = window->findChild<QObject*>("editor-close-confirmation");
+    auto* keep = window->findChild<QQuickItem*>("editor-keep-editing");
+    auto* discard = window->findChild<QQuickItem*>("editor-discard-changes");
+    QVERIFY(document && toolbarClose && confirmation && keep && discard);
+    QImage fixture(160, 100, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    const auto click = [window](QQuickItem* item) {
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                        item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+    };
+
+    QQuickItem* input = nullptr;
+    if (edit == "crop") {
+      document->startCrop();
+      document->begin({10, 10}, 0);
+      document->finish({80, 60});
+    } else {
+      document->setTool(edit == "text" ? EditorDocument::Text : EditorDocument::Pen);
+      document->begin({0, 0}, 0);
+      if (edit != "drawing") {
+        document->finish({0, 0});
+      }
+      if (edit == "text") {
+        input = window->findChild<QQuickItem*>("annotation-text-input");
+        QVERIFY(input);
+        input->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_D);
+      }
+    }
+    const auto rendered = document->render(true);
+    const auto crop = document->pendingCrop();
+    const auto revision = document->revision();
+    auto* previousFocus = window->activeFocusItem();
+    QVERIFY(previousFocus);
+
+    click(toolbarClose);
+    QTRY_VERIFY(keep->hasActiveFocus());
+    window->close();
+    QCoreApplication::processEvents();
+    QVERIFY(keep->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!confirmation->property("visible").toBool());
+    QTRY_COMPARE(window->activeFocusItem(), previousFocus);
+    QCOMPARE(document->revision(), revision);
+    QCOMPARE(document->render(true), rendered);
+    QCOMPARE(document->pendingCrop(), crop);
+    if (input) {
+      QCOMPARE(input->property("text").toString(), QString("d"));
+    }
+
+    window->close();
+    QTRY_VERIFY(keep->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!confirmation->property("visible").toBool());
+    QCOMPARE(document->revision(), revision);
+    QTRY_COMPARE(window->activeFocusItem(), previousFocus);
+    click(toolbarClose);
+    QTRY_VERIFY(keep->hasActiveFocus());
+    click(discard);
+    QTRY_COMPARE(workflow.page(), QString("launcher"));
+  }
+
+  void editorSidebarToggle() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    const auto options = Options{.target = CaptureTarget::Screen, .editor = true};
+    {
+      Workflow workflow(options);
+      workflow.start();
+      QTRY_COMPARE(workflow.page(), QString("editor"));
+      QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+      auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+      auto* toggle = window->findChild<QQuickItem*>("editor-tool-settings-toggle");
+      auto* sidebar = window->findChild<QQuickItem*>("editor-tool-settings");
+      auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
+      auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
+      auto* copy = window->findChild<QQuickItem*>("editor-copy");
+      auto* document = qobject_cast<EditorDocument*>(workflow.document());
+      QVERIFY(toggle && sidebar && viewport && width && copy && document);
+      QVERIFY(sidebar->isVisible());
+      QCOMPARE(toggle->property("text").toString(), QString("Hide tool settings"));
+      QTRY_VERIFY(viewport->width() > 0);
+      const auto narrow = viewport->width();
+      const auto size = window->size();
+
+      document->setTool(EditorDocument::Pen);
+      document->setPropertyValue("width", 12);
+      copy->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+      QTRY_VERIFY(toggle->hasActiveFocus());
+      QTest::keyClick(window, Qt::Key_Space);
+      QVERIFY(!sidebar->isVisible());
+      QVERIFY(!width->isVisible());
+      QTRY_VERIFY(viewport->width() > narrow);
+      QCOMPARE(window->size(), size);
+      QCOMPARE(toggle->property("text").toString(), QString("Show tool settings"));
+      QCOMPARE(document->tool(), EditorDocument::Pen);
+      QVERIFY(!document->dirty());
+      QTest::keyClick(window, Qt::Key_Space);
+      QTRY_COMPARE(viewport->width(), narrow);
+      QCOMPARE(width->property("value").toInt(), 12);
+
+      document->begin({0, 0}, 1);
+      document->finish({0, 0});
+      QTest::keyClick(window, Qt::Key_Space);
+      document->setTool(EditorDocument::Select);
+      document->begin({0, 0}, 1);
+      document->finish({0, 0});
+      document->setPropertyValue("width", 24);
+      QVERIFY(!sidebar->isVisible());
+      QTest::keyClick(window, Qt::Key_Space);
+      QVERIFY(sidebar->isVisible());
+      QCOMPARE(document->tool(), EditorDocument::Select);
+      QCOMPARE(document->propertyTool(), EditorDocument::Pen);
+      QCOMPARE(width->property("value").toInt(), 24);
+      document->setTool(EditorDocument::Pen);
+      QCOMPARE(width->property("value").toInt(), 12);
+      QTest::keyClick(window, Qt::Key_Space);
+      QVERIFY(!sidebar->isVisible());
+    }
+
+    QVERIFY(registry.connectInProcess());
+    Workflow fresh(options);
+    fresh.start();
+    QTRY_COMPARE(fresh.page(), QString("editor"));
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* sidebar = QGuiApplication::focusWindow()->findChild<QQuickItem*>("editor-tool-settings");
+    QVERIFY(sidebar && !sidebar->isVisible());
   }
 
   void editorOutputLifecycle_data() {
@@ -1449,6 +1620,10 @@ text_font_size = 36
       QTimer::singleShot(0, &workflow, exitWithoutClosing);
     });
     QCOMPARE(QCoreApplication::exec(), shouldClose ? 0 : 42);
+    QCOMPARE(document->dirty(), outcome != "ok");
+    document->undo();
+    QCOMPARE(document->dirty(), outcome == "ok");
+    document->redo();
     if (!shouldClose) {
       QCOMPARE(workflow.page(), QString("editor"));
       QCOMPARE(document->render(), rendered);

@@ -66,6 +66,8 @@ class Workflow final : public QObject {
   Q_PROPERTY(bool openEditor READ openEditor WRITE setOpenEditor NOTIFY preferencesChanged)
   Q_PROPERTY(bool colorPickPending READ colorPickPending NOTIFY colorPickPendingChanged)
   Q_PROPERTY(QObject* document READ document CONSTANT)
+  Q_PROPERTY(
+      bool toolSettingsVisible READ toolSettingsVisible WRITE setToolSettingsVisible NOTIFY toolSettingsVisibleChanged)
 
  public:
   explicit Workflow(Options options);
@@ -93,6 +95,9 @@ class Workflow final : public QObject {
   Q_INVOKABLE void confirmWindow();
   Q_INVOKABLE void cancelPicker();
   Q_INVOKABLE void closeWindow();
+  Q_INVOKABLE void discardEditorChanges();
+  bool toolSettingsVisible() const { return toolSettingsVisible_; }
+  void setToolSettingsVisible(bool visible);
   Q_INVOKABLE void showEditorWindow(QWindow* window);
   Q_INVOKABLE void copy();
   Q_INVOKABLE void save();
@@ -106,6 +111,8 @@ class Workflow final : public QObject {
   void preferencesChanged();
   void selectionChanged();
   void messageChanged();
+  void editorCloseConfirmationRequested();
+  void toolSettingsVisibleChanged();
   void colorPickPendingChanged();
   void screenColorPicked(const QColor& color);
   void screenColorPickFailed();
@@ -139,6 +146,7 @@ class Workflow final : public QObject {
   bool ready_ = false;
   bool busy_ = false;
   bool choosingPath_ = false;
+  bool toolSettingsVisible_ = true;
   QString savedTarget_;
   QString page_;
   QString message_;

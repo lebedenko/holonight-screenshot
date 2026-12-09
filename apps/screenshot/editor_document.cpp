@@ -386,7 +386,8 @@ void EditorDocument::Mark::paint(QImage& image) const {
 
 void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, const ToolDefaults& saved) {
   original_ = std::move(image);
-  state_ = {{}, original_.rect()};
+  state_ = {{}, original_.rect(), ++nextStateId_};
+  markClean();
   undo_.clear();
   redo_.clear();
   gesture_.reset();
@@ -982,6 +983,7 @@ void EditorDocument::redo() {
 void EditorDocument::remember(State previous) {
   undo_.append(std::move(previous));
   redo_.clear();
+  state_.id = ++nextStateId_;
 }
 
 void EditorDocument::notify() {

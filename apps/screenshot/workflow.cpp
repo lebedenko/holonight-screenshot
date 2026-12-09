@@ -384,6 +384,8 @@ void WindowPickerModel::reconcile(const QList<CaptureWindow>& windows) {
 
 Workflow::Workflow(Options options)
     : options_(std::move(options)), config_(loadConfig()), launcher_(!options_.target && !options_.list) {
+  const QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+  toolSettingsVisible_ = state.value("tool_settings_visible", true).toBool();
   connect(&document_, &EditorDocument::toolDefaultChanged, this, saveToolDefault);
 }
 
@@ -748,14 +750,44 @@ void Workflow::canceled() {
 void Workflow::closeWindow() {
   if (page_ == "picker") {
     QMetaObject::invokeMethod(this, &Workflow::cancelPicker, Qt::QueuedConnection);
-  } else if (page_ == "editor" && choosingPath_) {
+  } else if (page_ == "editor") {
+    if (choosingPath_) {
+      return;
+    }
+    if (document_.dirty() || document_.busy()) {
+      emit editorCloseConfirmationRequested();
+    } else {
+      discardEditorChanges();
+    }
+  } else {
+    QCoreApplication::exit(0);
+  }
+}
+
+void Workflow::discardEditorChanges() {
+  if (page_ != "editor" || choosingPath_) {
     return;
-  } else if (page_ == "editor" && launcher_) {
+  }
+  if (launcher_) {
     setPage(QStringLiteral("launcher"));
     document_.reset({});
   } else {
     QCoreApplication::exit(0);
   }
+}
+
+void Workflow::setToolSettingsVisible(bool visible) {
+  if (toolSettingsVisible_ == visible) {
+    return;
+  }
+  toolSettingsVisible_ = visible;
+  QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+  state.setValue("tool_settings_visible", visible);
+  state.sync();
+  if (state.status() != QSettings::NoError) {
+    qWarning() << "Could not save editor sidebar visibility to" << state.fileName();
+  }
+  emit toolSettingsVisibleChanged();
 }
 
 void Workflow::showEditorWindow(QWindow* window) {
@@ -801,8 +833,11 @@ void Workflow::copy() {
   }
   const auto error = copyPng(document_.render());
   notifyOutput(this, error.isEmpty() ? tr("Copied to clipboard.") : tr("Could not copy screenshot"), error);
-  if (error.isEmpty() && config_.closeAfterCopy) {
-    QCoreApplication::exit(0);
+  if (error.isEmpty()) {
+    document_.markClean();
+    if (config_.closeAfterCopy) {
+      QCoreApplication::exit(0);
+    }
   }
 }
 
@@ -915,8 +950,11 @@ void Workflow::save() {
   if (!path.isEmpty()) {
     const auto error = savePng(path, document_.render());
     notifyOutput(this, error.isEmpty() ? tr("Screenshot saved.") : tr("Could not save screenshot"), error);
-    if (error.isEmpty() && config_.closeAfterSave) {
-      QCoreApplication::exit(0);
+    if (error.isEmpty()) {
+      document_.markClean();
+      if (config_.closeAfterSave) {
+        QCoreApplication::exit(0);
+      }
     }
   }
 }

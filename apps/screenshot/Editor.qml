@@ -14,7 +14,7 @@ FocusScope {
     readonly property color panelColor: Qt.tint(palette.window, Qt.alpha(palette.buttonText, 0.045))
     readonly property bool textFocused: canvas.textInputFocused || propertiesPanel.textInputFocused
 
-    readonly property bool dialogOpen: keyboardHelp.visible || propertiesPanel.dialogOpen
+    readonly property bool dialogOpen: closeConfirmation.visible || keyboardHelp.visible || propertiesPanel.dialogOpen
     readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
         && !zoom.popup.visible && !propertiesPanel.badgeStylePopupOpen && !editor.dialogOpen
 
@@ -269,6 +269,72 @@ FocusScope {
         }
     }
 
+    Connections {
+        target: editor.workflow
+
+        function onEditorCloseConfirmationRequested() {
+            if (closeConfirmation.visible)
+                return;
+            closeConfirmation.previousFocus = editor.Window.window.activeFocusItem;
+            closeConfirmation.open();
+        }
+    }
+
+    Dialog {
+        id: closeConfirmation
+        objectName: "editor-close-confirmation"
+
+        property Item previousFocus
+        title: qsTr("Discard changes?")
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(Math.max(380, closeButtons.implicitWidth + leftPadding + rightPadding), editor.width - 32)
+        implicitHeight: closeContents.implicitHeight + topPadding + bottomPadding
+        header: null
+        footer: null
+        onOpened: keepEditing.forceActiveFocus()
+        onClosed: {
+            if (previousFocus)
+                previousFocus.forceActiveFocus();
+            previousFocus = null;
+        }
+
+        contentItem: ColumnLayout {
+            id: closeContents
+            spacing: 12
+
+            Label {
+                text: closeConfirmation.title
+                font.bold: true
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Closing the editor will discard unexported changes and any edit in progress.")
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                id: closeButtons
+                Layout.alignment: Qt.AlignRight
+
+                Button {
+                    id: keepEditing
+                    objectName: "editor-keep-editing"
+                    text: qsTr("Keep editing")
+                    highlighted: true
+                    onClicked: closeConfirmation.close()
+                }
+                Button {
+                    objectName: "editor-discard-changes"
+                    text: qsTr("Discard changes")
+                    onClicked: editor.workflow.discardEditorChanges()
+                }
+            }
+        }
+    }
+
     Dialog {
         id: keyboardHelp
         objectName: "editor-keyboard-help"
@@ -486,6 +552,15 @@ FocusScope {
             Item { Layout.fillWidth: true }
 
             Button {
+                objectName: "editor-tool-settings-toggle"
+                text: editor.workflow.toolSettingsVisible ? qsTr("Hide tool settings") : qsTr("Show tool settings")
+                Accessible.name: text
+                ToolTip.text: text
+                ToolTip.visible: hovered
+                focusPolicy: Qt.StrongFocus
+                onClicked: editor.workflow.toolSettingsVisible = !editor.workflow.toolSettingsVisible
+            }
+            Button {
                 objectName: "editor-copy"
                 ToolTip.text: qsTr("%1 (%2)").arg(text).arg(copyShortcut.nativeText)
                 ToolTip.visible: hovered
@@ -506,6 +581,9 @@ FocusScope {
                 onClicked: editor.workflow.save()
             }
             IconButton {
+                objectName: "editor-close"
+                // Mouse activation should preserve focus in the editor for Keep editing.
+                focusPolicy: Qt.TabFocus
                 icon.source: "qrc:/screenshot/icons/window-close.svg"
                 Accessible.name: qsTr("Close editor")
                 onClicked: editor.workflow.closeWindow()
@@ -536,6 +614,8 @@ FocusScope {
 
             EditorProperties {
                 id: propertiesPanel
+                objectName: "editor-tool-settings"
+                visible: editor.workflow.toolSettingsVisible
                 workflow: editor.workflow
                 document: editor.document
                 tools: editor.tools

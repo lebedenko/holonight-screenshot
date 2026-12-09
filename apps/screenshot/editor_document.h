@@ -47,6 +47,8 @@ class EditorDocument final : public QObject {
 
   void reset(QImage image, const AnnotationDefaults& annotations = {}, const ToolDefaults& saved = {});
   QImage render(bool canvas = false) const;
+  bool dirty() const { return state_.id != cleanStateId_; }
+  void markClean() { cleanStateId_ = state_.id; }
   int revision() const { return revision_; }
   int tool() const { return tool_; }
   int propertyTool() const;
@@ -118,6 +120,7 @@ class EditorDocument final : public QObject {
   struct State {
     QList<Mark> marks;
     QRect crop;
+    quint64 id = 0;
   };
 
   struct Gesture {
@@ -148,6 +151,8 @@ class EditorDocument final : public QObject {
   Tool tool_ = Select;
   qsizetype selected_ = -1;
   int revision_ = 0;
+  quint64 nextStateId_ = 0;
+  quint64 cleanStateId_ = 0;
 };
 
 }  // namespace screenshot

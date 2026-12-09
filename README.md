@@ -83,7 +83,9 @@ The editor remembers these settings:
 
 Font settings are stored under the `tools/text`, `tools/annotationbox`, and `tools/number` groups in `editor.ini`. Each group accepts `family`, `weight` (1–1000), and `italic` (`true` or `false`). The `size` key stores the font size for Text and Annotation Box and the badge diameter for Number. Unavailable font families remain saved and are resolved by Qt at render time.
 
-The editor restores its normal size and maximized state from `editor.ini`. Without a valid saved size, it requests 1600 × 900 logical pixels. The app fits the requested size to the available screen space where the 760 × 520 minimum allows. The compositor places the window. Both `editor.ini` and `launcher.ini` live under `$XDG_STATE_HOME/holonight-screenshot/` or `~/.local/state/holonight-screenshot/` when the variable is unset, empty or relative.
+The tool settings sidebar starts expanded. Use **Hide tool settings** or **Show tool settings** before **Copy** in the toolbar to change its visibility. Hiding it gives the canvas more room while preserving the current tool, selection, and properties.
+
+The editor restores sidebar visibility, normal size, and maximized state from `editor.ini`. Without a valid saved size, it requests 1600 × 900 logical pixels. The app fits the requested size to the available screen space where the 760 × 520 minimum allows. The compositor places the window. Both `editor.ini` and `launcher.ini` live under `$XDG_STATE_HOME/holonight-screenshot/` or `~/.local/state/holonight-screenshot/` when the variable is unset, empty or relative.
 
 ## Code quality
 
@@ -160,6 +162,8 @@ With **Text**, click for a two-line box or drag to set its size. Type on the can
 In **Crop** mode, draw, move, or resize the crop and press Enter or **Apply** to commit. Press Esc or **Cancel** to discard the pending crop. **Show guides** toggles a thirds grid.
 
 **Copy** (Ctrl+C) and **Save** (Ctrl+S) export the same full-resolution image with committed marks, crop, and capture color profile. Successful exports submit a desktop notification and close the app by default. A failed export reports the error and leaves the capture and annotations open. Copy uses `wl-copy` from the `wl-clipboard` package. **Save…** opens a PNG dialog when the CLI has supplied no destination. Canceling the Save dialog leaves the editor open with its edits intact. Canceling the dialog or capture preserves any existing destination.
+
+Closing from the toolbar or window manager asks for confirmation when there are unexported changes or an edit in progress. **Keep editing** or Esc preserves the work and restores focus. **Discard changes** returns to the launcher for launcher captures and exits for CLI captures. Undoing or redoing back to the initial capture or most recently exported state allows immediate close, provided no edit is in progress.
 
 The default asks the capture provider to exclude the pointer. On the tested Hyprland 0.57.2 session, the pointer appeared in both the tooltip capture and the equivalent direct grim capture without `-c`.
 

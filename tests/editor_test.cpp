@@ -18,6 +18,38 @@ class EditorTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  void cleanBaselineFollowsHistory() {
+    EditorDocument document;
+    document.reset(QImage(100, 100, QImage::Format_RGB32));
+    document.setTool(EditorDocument::Pen);
+    document.setPropertyValue("width", 12);
+    QVERIFY(!document.dirty());
+    document.begin({10, 10}, 1);
+    QVERIFY(document.busy());
+    QVERIFY(!document.dirty());
+    document.cancelGesture();
+    QVERIFY(!document.dirty());
+
+    draw(document, EditorDocument::Pen, {10, 10}, {20, 20});
+    QVERIFY(document.dirty());
+    document.undo();
+    QVERIFY(!document.dirty());
+    document.redo();
+    QVERIFY(document.dirty());
+    document.markClean();
+    QVERIFY(!document.dirty());
+    document.undo();
+    QVERIFY(document.dirty());
+    document.redo();
+    QVERIFY(!document.dirty());
+    document.undo();
+    draw(document, EditorDocument::Pen, {30, 30}, {40, 40});
+    QVERIFY(document.dirty());
+    QVERIFY(!document.canRedo());
+    document.reset({});
+    QVERIFY(!document.dirty());
+  }
+
   void fontEditUpdatesRenderingInOneHistoryStep_data() {
     QTest::addColumn<int>("tool");
     QTest::newRow("text") << int(EditorDocument::Text);
