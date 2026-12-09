@@ -154,12 +154,23 @@ ScrollView {
             Accessible.name: qsTr("Badge size")
             visible: properties.tool === 6
         }
+        Label { text: qsTr("Mode"); visible: obscureMode.visible }
+        ComboBox {
+            id: obscureMode
+            objectName: "editor-obscure-mode"
+            Accessible.name: qsTr("Obscure mode")
+            visible: properties.tool === 7
+            model: [qsTr("Blur"), qsTr("Redact")]
+            currentIndex: sidebar.document.properties.redact ? 1 : 0
+            onActivated: index => sidebar.document.setPropertyValue("redact", index === 1)
+        }
         Label { text: qsTr("Blur strength"); visible: strengthControl.visible }
         PropertyNumber {
             id: strengthControl
+            objectName: "editor-blur-strength"
             key: "strength"
             Accessible.name: qsTr("Blur strength")
-            visible: properties.tool === 7
+            visible: properties.tool === 7 && !sidebar.document.properties.redact
         }
     }
 }

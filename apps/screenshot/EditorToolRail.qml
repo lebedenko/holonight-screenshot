@@ -106,6 +106,7 @@ Rectangle {
                 iconName: modelData.icon
                 toolShortcut: modelData.shortcut
                 text: rail.tools[modelData.tool]
+                Accessible.name: modelData.tool === 7 ? qsTr("Blur") : text
                 tooltip: modelData.tooltip ?? text
                 selected: !rail.document.cropping && rail.document.tool === modelData.tool
                 Accessible.checkable: true

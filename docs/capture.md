@@ -59,7 +59,7 @@ The app-local editor document stores the original capture, an ordered list of ma
 | `Ctrl+0` | Restore Fit |
 | `S`, `P`, `R`, `E` | Select, Pen, Rectangle, Ellipse |
 | `A`, `Shift+L`, `T` | Arrow, Line, Text |
-| `X`, `N`, `B`, `C` | Annotation Box, Number, Blur, Crop |
+| `X`, `N`, `B`, `C` | Annotation Box, Number, Obscure, Crop |
 | `Ctrl+U`, `Ctrl+R` | Undo, Redo, alongside the platform shortcuts |
 | Arrow keys or `H`, `J`, `K`, `L` | Pan with Select active |
 

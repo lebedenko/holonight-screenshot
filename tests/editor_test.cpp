@@ -390,6 +390,77 @@ class EditorTest final : public QObject {
     QCOMPARE(document.render(true), result);
   }
 
+  void redactionMasksSourceBeforeBlurAndCoversLaterMarks() {
+    const QRect mask(10, 12, 15, 15);
+    const auto setup = [&](EditorDocument& document, QColor privateColor) {
+      QImage source(48, 40, QImage::Format_ARGB32);
+      source.fill(Qt::white);
+      for (int y = mask.top(); y <= mask.bottom(); ++y) {
+        for (int x = mask.left(); x <= mask.right(); ++x) {
+          source.setPixelColor(x, y, privateColor);
+        }
+      }
+      EditorDocument::ToolDefaults saved;
+      saved[EditorDocument::Blur]["strength"] = 7;
+      document.reset(source, {}, saved);
+      draw(document, EditorDocument::Blur, {4, 8}, {20, 30});
+      document.setPropertyValue("redact", true);
+      draw(document, EditorDocument::Blur, {10.2, 12.8}, {24.1, 26.1});
+      draw(document, EditorDocument::Line, {8, 18}, {32, 18});
+    };
+    EditorDocument document;
+    EditorDocument alternate;
+    setup(document, QColor(255, 0, 0, 100));
+    setup(alternate, Qt::blue);
+    const auto redacted = document.render();
+    QCOMPARE(redacted, alternate.render());
+    QCOMPARE(document.render(true), redacted);
+    for (int y = mask.top(); y <= mask.bottom(); ++y) {
+      for (int x = mask.left(); x <= mask.right(); ++x) {
+        QCOMPARE(redacted.pixelColor(x, y), QColor(Qt::black));
+      }
+    }
+    QCOMPARE(redacted.pixelColor(25, 12), QColor(Qt::white));
+    QCOMPARE(redacted.pixelColor(24, 27), QColor(Qt::white));
+    QCOMPARE(redacted.pixelColor(30, 18), QColor(Qt::red));
+
+    document.setTool(EditorDocument::Select);
+    document.begin({21, 23}, 0);
+    document.finish({21, 23});
+    QCOMPARE(document.propertyTool(), EditorDocument::Blur);
+    QCOMPARE(document.properties().value("strength").toInt(), 7);
+    document.setPropertyValue("redact", false);
+    QVERIFY(document.render() != redacted);
+    document.undo();
+    QCOMPARE(document.render(), redacted);
+    document.redo();
+    QVERIFY(document.render() != redacted);
+    document.undo();
+    document.begin({21, 23}, 0);
+    document.finish({30, 23});
+    const auto moved = document.render();
+    QCOMPARE(moved.pixelColor(33, 25), QColor(Qt::black));
+    document.beginAnnotationResize({33.1, 26.1}, Qt::RightEdge | Qt::BottomEdge);
+    document.finish({38.1, 31.1});
+    const auto resized = document.render();
+    QCOMPARE(resized.pixelColor(38, 31), QColor(Qt::black));
+    QCOMPARE(resized.pixelColor(39, 31), QColor(Qt::white));
+    document.undo();
+    QCOMPARE(document.render(), moved);
+    document.redo();
+    QCOMPARE(document.render(), resized);
+    document.startCrop();
+    document.begin({26, 21}, 0);
+    document.finish({42, 36});
+    document.applyCrop();
+    QCOMPARE(document.render(), resized.copy(26, 21, 16, 15));
+    document.setTool(EditorDocument::Blur);
+    QVERIFY(document.properties().value("redact").toBool());
+    document.reset(QImage(48, 40, QImage::Format_RGB32));
+    document.setTool(EditorDocument::Blur);
+    QVERIFY(!document.properties().value("redact").toBool());
+  }
+
   void resizeBoxes_data() {
     QTest::addColumn<int>("tool");
     QTest::newRow("rectangle") << int(EditorDocument::Rectangle);

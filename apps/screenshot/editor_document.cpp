@@ -423,6 +423,7 @@ void EditorDocument::reset(QImage image, const AnnotationDefaults& annotations, 
   for (std::size_t tool = 0; tool < defaults_.size(); ++tool) {
     defaults_[tool].insert(saved[tool]);
   }
+  defaults_[Blur]["redact"] = false;
   notify();
 }
 
@@ -430,11 +431,29 @@ QImage EditorDocument::render(bool canvas) const {
   const auto& state = !canvas && gesture_ ? gesture_->before : state_;
   auto image = original_;
   const bool showCalloutDraft = canvas && editingCallout();
+  const auto paintRedactions = [&](QPoint origin) {
+    QPainter painter;
+    for (const auto& mark : state.marks) {
+      if (!mark.redacts() || mark.bounds().isEmpty()) {
+        continue;
+      }
+      const auto bounds = mark.bounds().toAlignedRect().translated(-origin).intersected(image.rect());
+      if (!bounds.isEmpty()) {
+        if (!painter.isActive()) {
+          painter.begin(&image);
+          painter.setCompositionMode(QPainter::CompositionMode_Source);
+        }
+        painter.fillRect(bounds, Qt::black);
+      }
+    }
+  };
   if (!state.marks.isEmpty() || showCalloutDraft) {
     const auto format = image.depth() > 32 ? QImage::Format_RGBA64_Premultiplied : QImage::Format_ARGB32_Premultiplied;
     image.convertTo(format);
+    // Remove source pixels before any blur samples the composited image.
+    paintRedactions({});
     for (qsizetype index = 0; index < state.marks.size(); ++index) {
-      if (!canvas || !editingText() || index != selected_) {
+      if (!state.marks[index].redacts() && (!canvas || !editingText() || index != selected_)) {
         state.marks[index].paint(image);
       }
     }
@@ -452,6 +471,7 @@ QImage EditorDocument::render(bool canvas) const {
     painter.translate(-area.topLeft());
     textDraft_->paintCallout(painter, QColorTransform(), true);
   }
+  paintRedactions(area.topLeft());
   return image;
 }
 
@@ -530,11 +550,13 @@ void EditorDocument::setTool(int tool) {
 }
 
 void EditorDocument::setPropertyValue(const QString& key, const QVariant& value) {
-  if (busy() || !defaults_[tool_].contains(key)) {
+  if (busy() || !(key == "redact" ? propertyTool() == Blur : defaults_[tool_].contains(key))) {
     return;
   }
   QVariant normalized = value;
-  if (key == "color" || key == "fill") {
+  if (key == "redact") {
+    normalized = value.toBool();
+  } else if (key == "color" || key == "fill") {
     const auto color = value.value<QColor>();
     if (!color.isValid()) {
       return;
@@ -553,7 +575,9 @@ void EditorDocument::setPropertyValue(const QString& key, const QVariant& value)
     state_.marks[selected_].style.insert(key, normalized);
   } else {
     defaults_[tool_].insert(key, normalized);
-    emit toolDefaultChanged(tool_, key, normalized);
+    if (key != "redact") {
+      emit toolDefaultChanged(tool_, key, normalized);
+    }
   }
   notify();
 }

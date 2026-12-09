@@ -111,6 +111,7 @@ class EditorDocument final : public QObject {
     QRectF bounds() const;
     QPainterPath path() const;
     bool hits(QPointF point, qreal tolerance) const;
+    bool redacts() const { return tool == Blur && style.value("redact").toBool(); }
     void paint(QImage& image) const;
   };
 
