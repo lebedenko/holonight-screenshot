@@ -79,7 +79,7 @@ The editor remembers these settings:
 - Rectangle and Ellipse also remember fill, including transparent fill. Rectangle remembers corner radius.
 - Text and Annotation Box each remember color plus the font family, weight, italic, and size from **Font…**. Font sizes are in source pixels (1–256).
 - Number remembers color, badge diameter, badge shape, and font family, weight, and italic. Its digits use half the badge diameter in source pixels, with a minimum of one pixel.
-- Blur remembers strength.
+- Obscure remembers blur strength. Each capture starts in Blur mode.
 
 Font settings are stored under the `tools/text`, `tools/annotationbox`, and `tools/number` groups in `editor.ini`. Each group accepts `family`, `weight` (1–1000), and `italic` (`true` or `false`). The `size` key stores the font size for Text and Annotation Box and the badge diameter for Number. Unavailable font families remain saved and are resolved by Qt at render time.
 
@@ -131,15 +131,27 @@ environment that lets LeakSanitizer inspect its processes.
 | `holonight-screenshot --output PATH` | Save a Screen capture directly. Combine with a target to save that target directly. |
 | `holonight-screenshot --editor [--output PATH]` | Open the annotation editor. Defaults to Screen. With a path, Save writes to it when invoked. |
 | `holonight-screenshot --target active-window --output PATH` | Save the window focused when the delay expires. Active Window is CLI-only and supports clipboard output, direct save, and the editor. |
-| `holonight-screenshot --list-targets` | Print the session’s supported target names as a JSON array. |
+| <a id="list-targets"></a>`holonight-screenshot --list-targets` | Print the session’s supported target names as a JSON array. |
 
 Use `--delay-ms N` for a delay in milliseconds (0–2147483647) and `--include-cursor` to request the pointer. The delay starts after any launcher or window picker hides. Screen and Active Window clipboard and direct-save captures use no GUI. PNG output replaces the destination atomically. Direct CLI captures exit with status 0 on success, 1 on error, or 2 when the region selector or window picker is canceled. Help and version work outside a Wayland session.
 
-Screen and Region require `grim` and a layout helper. Hyprland uses `hyprctl`, while Sway and labwc use `wlr-randr` with JSON support. Window requires `grim -T` and the compositor’s foreign toplevel list and image-copy protocols. Active Window also requires `hyprctl` on Hyprland or `swaymsg` on Sway. labwc offers Window when the protocols are available.
+## Wayland support
+
+Screen and Region require `grim`, an output capture protocol, and the layout helper below. Region also requires layer-shell for the selection overlay. Window and Active Window require `grim -T` and the compositor’s foreign toplevel list and image-copy protocols. Run [`holonight-screenshot --list-targets`](#list-targets) for the capabilities available in your current session.
+
+| Compositor | Target prerequisites | Tested configurations and limitations |
+| --- | --- | --- |
+| Hyprland | `hyprctl` for layout and Active Window | Hyprland 0.57.2 nested at 1× and previously at 1×/2×. In the nested software-cursor test, the pointer appeared with both policies in the app and direct grim. |
+| Sway | `wlr-randr --json` for layout and `swaymsg` for Active Window | Sway 1.12 headless at 1× verified large PNG clipboard persistence after exit. Earlier headless checks covered region capture at 1×/1.5×. |
+| labwc | `wlr-randr --json` for layout. Window is available when its protocols are present. | Headless 1×/2× region selection was verified previously. Physical mixed-scale crop, mark alignment, cancellation, and layout recovery remain pending. Active Window is unavailable. |
+
+See the [Wayland validation record](docs/aidlc/2026-12-09-wayland-capture-validation.md) for the test conditions and results.
 
 ## Review and annotate a capture
 
-Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular blur. The properties panel edits the selection or the active tool’s defaults. Undo and redo cover drawing, moves, deletes, property changes, and cropping. The canvas opens at **Fit** and offers **100%** and zoom steps. Scroll when the image extends past the viewport.
+Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular obscuring marks. The properties panel edits the selection or the active tool’s defaults. Undo and redo cover drawing, moves, deletes, property changes, and cropping. The canvas opens at **Fit** and offers **100%** and zoom steps. Scroll when the image extends past the viewport.
+
+Choose **Obscure** (B) and drag a rectangle. **Blur** softens the covered area. **Redact** replaces the covered source pixels with opaque black, including where the area intersects a blur or another mark. Select an existing obscuring mark to change its mode. Tooltips show the keyboard shortcuts. The stroke and fill color dialog offers six presets alongside custom colors.
 
 Hold Ctrl while dragging with **Rectangle** or **Ellipse** to draw a square or circle. Press or release Ctrl during the drag to update the preview. The shape you commit depends on whether Ctrl is held when you release the mouse button.
 
