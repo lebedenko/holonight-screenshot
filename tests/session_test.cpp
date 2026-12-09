@@ -1666,6 +1666,40 @@ text_font_size = 36
     QTRY_VERIFY(!visible());
     QTRY_VERIFY(stroke->hasActiveFocus());
     QCOMPARE(document->properties().value("color").value<QColor>(), QColor(Qt::red));
+    openSwatch(stroke);
+    QTRY_VERIFY(visible());
+    auto* controls = dialog->findChild<QQuickItem*>("editor-color-controls");
+    QVERIFY(controls);
+    QTRY_VERIFY(controls->property("contentHeight").toReal() <= controls->height());
+    const auto focusByTab = [&](const QString& name) {
+      for (int i = 0; i < 30; ++i) {
+        const auto* focused = window->activeFocusItem();
+        if (focused && focused->objectName() == name) {
+          return true;
+        }
+        QTest::keyClick(window, Qt::Key_Tab);
+      }
+      return false;
+    };
+    QVERIFY(focusByTab("editor-color-preset-#00ffff"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QCOMPARE(hex->property("text").toString(), QString("#00FFFF"));
+    QVERIFY(focusByTab(cancel->objectName()));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(stroke->hasActiveFocus());
+    QCOMPARE(document->render(), original);
+
+    openSwatch(fill);
+    QTRY_VERIFY(visible());
+    QVERIFY(focusByTab("editor-color-preset-#ffff00"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QCOMPARE(hex->property("text").toString(), QString("#FFFF00"));
+    QVERIFY(focusByTab(ok->objectName()));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(fill->hasActiveFocus());
+    QCOMPARE(document->properties().value("fill").value<QColor>(), QColor(Qt::yellow));
   }
 
   void editorFontDialogDraftsAndRestoresFocus_data() {
