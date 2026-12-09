@@ -96,6 +96,9 @@ FocusScope {
         event.accepted = true;
     }
 
+    readonly property string undoKeys: qsTr("%1, Ctrl+U").arg(undoShortcut.nativeText)
+    readonly property string redoKeys: qsTr("%1, Ctrl+R").arg(redoShortcut.nativeText)
+
     Shortcut {
         id: copyShortcut
         sequences: [StandardKey.Copy]
@@ -121,16 +124,19 @@ FocusScope {
         onActivated: editor.document.redo()
     }
     Shortcut {
+        id: zoomInShortcut
         sequences: ["Ctrl++", "Ctrl+Shift++"]
         enabled: editor.toolAndZoomShortcutsEnabled && canvas.zoomInIndex > 0
         onActivated: canvas.zoomIndex = canvas.zoomInIndex
     }
     Shortcut {
+        id: zoomOutShortcut
         sequence: "Ctrl+-"
         enabled: editor.toolAndZoomShortcutsEnabled && canvas.zoomOutIndex > 0
         onActivated: canvas.zoomIndex = canvas.zoomOutIndex
     }
     Shortcut {
+        id: fitShortcut
         sequence: "Ctrl+0"
         enabled: editor.toolAndZoomShortcutsEnabled
         onActivated: canvas.zoomIndex = 0
@@ -373,9 +379,9 @@ FocusScope {
                 ShortcutGroup {
                     title: qsTr("Navigation")
                     rows: [
-                        [qsTr("Zoom in"), "Ctrl++"],
-                        [qsTr("Zoom out"), "Ctrl+-"],
-                        [qsTr("Fit"), "Ctrl+0"],
+                        [qsTr("Zoom in"), zoomInShortcut.nativeText],
+                        [qsTr("Zoom out"), zoomOutShortcut.nativeText],
+                        [qsTr("Fit"), fitShortcut.nativeText],
                         [qsTr("Pan in Select mode"), qsTr("Arrow keys or H, J, K, L"), true]
                     ]
                 }
@@ -384,8 +390,8 @@ FocusScope {
                     rows: [
                         [qsTr("Copy"), copyShortcut.nativeText],
                         [qsTr("Save"), saveShortcut.nativeText],
-                        [qsTr("Undo"), qsTr("%1, Ctrl+U").arg(undoShortcut.nativeText)],
-                        [qsTr("Redo"), qsTr("%1, Ctrl+R").arg(redoShortcut.nativeText)],
+                        [qsTr("Undo"), editor.undoKeys],
+                        [qsTr("Redo"), editor.redoKeys],
                         [qsTr("Delete selection"), qsTr("Delete")],
                         [qsTr("Apply crop or callout"), qsTr("Enter")],
                         [qsTr("Apply text draft"), qsTr("Ctrl+Enter")],
@@ -419,6 +425,8 @@ FocusScope {
                 id: zoom
                 objectName: "editor-zoom"
                 Accessible.name: qsTr("Zoom")
+                ToolTip.text: qsTr("Fit (%1)").arg(fitShortcut.nativeText)
+                ToolTip.visible: hovered
                 model: [qsTr("Fit")].concat(canvas.zoomLevels.map(level => qsTr("%1%").arg(level * 100)))
                 currentIndex: canvas.zoomIndex
                 onActivated: index => canvas.zoomIndex = index
@@ -440,6 +448,8 @@ FocusScope {
                         cornerRadius: zoomButtons.cornerRadius
                         icon.source: "qrc:/screenshot/icons/minus.svg"
                         Accessible.name: qsTr("Zoom out")
+                        ToolTip.text: qsTr("Zoom out (%1)").arg(zoomOutShortcut.nativeText)
+                        ToolTip.visible: hovered
                         enabled: canvas.zoomOutIndex > 0
                         onClicked: if (enabled)
                             canvas.zoomIndex = canvas.zoomOutIndex
@@ -450,6 +460,8 @@ FocusScope {
                         cornerRadius: zoomButtons.cornerRadius
                         icon.source: "qrc:/screenshot/icons/plus.svg"
                         Accessible.name: qsTr("Zoom in")
+                        ToolTip.text: qsTr("Zoom in (%1)").arg(zoomInShortcut.nativeText)
+                        ToolTip.visible: hovered
                         enabled: canvas.zoomInIndex > 0
                         onClicked: if (enabled)
                             canvas.zoomIndex = canvas.zoomInIndex
@@ -475,6 +487,8 @@ FocusScope {
 
             Button {
                 objectName: "editor-copy"
+                ToolTip.text: qsTr("%1 (%2)").arg(text).arg(copyShortcut.nativeText)
+                ToolTip.visible: hovered
                 text: qsTr("Copy")
                 display: AbstractButton.TextBesideIcon
                 icon.source: "qrc:/screenshot/icons/copy.svg"
@@ -483,6 +497,8 @@ FocusScope {
             }
             Button {
                 objectName: "editor-save"
+                ToolTip.text: qsTr("%1 (%2)").arg(text).arg(saveShortcut.nativeText)
+                ToolTip.visible: hovered
                 text: editor.workflow.fixedSavePath ? qsTr("Save") : qsTr("Save…")
                 display: AbstractButton.TextBesideIcon
                 icon.source: "qrc:/screenshot/icons/save.svg"
@@ -503,6 +519,8 @@ FocusScope {
 
             EditorToolRail {
                 id: toolRail
+                undoKeys: editor.undoKeys
+                redoKeys: editor.redoKeys
                 toolShortcutsEnabled: editor.toolAndZoomShortcutsEnabled
                 document: editor.document
                 tools: editor.tools

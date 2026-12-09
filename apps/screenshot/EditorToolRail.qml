@@ -8,6 +8,8 @@ Rectangle {
 
     required property var document
     required property var tools
+    required property string undoKeys
+    required property string redoKeys
     required property bool toolShortcutsEnabled
     required property color panelColor
 
@@ -33,7 +35,8 @@ Rectangle {
         icon.height: 20
         property bool selected: false
         property bool grouped: false
-        property string tooltip: text
+        property string shortcutLabel: toolShortcut
+        property string hint: ""
         property string toolShortcut: ""
 
         Shortcut {
@@ -52,7 +55,9 @@ Rectangle {
             objectName: "editor-rail-tooltip"
             x: button.width + 4
             y: (button.height - height) / 2
-            text: button.tooltip
+            text: button.hint.length > 0
+                ? qsTr("%1 (%2)\n%3").arg(button.text).arg(button.shortcutLabel).arg(button.hint)
+                : qsTr("%1 (%2)").arg(button.text).arg(button.shortcutLabel)
             visible: button.hovered
         }
 
@@ -106,8 +111,8 @@ Rectangle {
                 iconName: modelData.icon
                 toolShortcut: modelData.shortcut
                 text: rail.tools[modelData.tool]
+                hint: modelData.tooltip ?? ""
                 Accessible.name: modelData.tool === 7 ? qsTr("Blur") : text
-                tooltip: modelData.tooltip ?? text
                 selected: !rail.document.cropping && rail.document.tool === modelData.tool
                 Accessible.checkable: true
                 Accessible.checked: selected
@@ -153,6 +158,7 @@ Rectangle {
                     height: rail.buttonHeight
                     grouped: true
                     iconName: "undo"
+                    shortcutLabel: rail.undoKeys
                     text: qsTr("Undo")
                     enabled: rail.document.canUndo
                     onClicked: rail.document.undo()
@@ -162,6 +168,7 @@ Rectangle {
                     height: rail.buttonHeight
                     grouped: true
                     iconName: "redo"
+                    shortcutLabel: rail.redoKeys
                     text: qsTr("Redo")
                     enabled: rail.document.canRedo
                     onClicked: rail.document.redo()

@@ -2212,6 +2212,16 @@ text_font_size = 36
     auto* undo = railButtons.value("undo");
     auto* redo = railButtons.value("redo");
     QVERIFY(rail && crop && undo && redo);
+    const auto railTooltip = [](QQuickItem* button) {
+      auto* tooltip = button->findChild<QObject*>("editor-rail-tooltip");
+      return tooltip ? tooltip->property("text").toString() : QString();
+    };
+    QCOMPARE(railTooltip(railButtons.value("annotation-box")),
+             QString("Annotation Box (X)\nClick the target or drag from it to place the label."));
+    QCOMPARE(railTooltip(railButtons.value("blur")), QString("Obscure (B)"));
+    QCOMPARE(railTooltip(crop), QString("Crop (C)"));
+    QVERIFY(railTooltip(undo).contains("Ctrl+U"));
+    QVERIFY(railTooltip(redo).contains("Ctrl+R"));
 
     const auto originalSize = window->size();
     window->resize(1080, 700);
@@ -2241,7 +2251,7 @@ text_font_size = 36
         QCoreApplication::sendEvent(window, &enter);
         QTest::mouseMove(window, point + QPoint(1, 0));
         QTRY_VERIFY(tooltip->property("opened").toBool());
-        QCOMPARE(tooltip->property("text").toString(), QString("Line"));
+        QCOMPARE(tooltip->property("text").toString(), QString("Line (Shift+L)"));
         QVERIFY(tooltip->property("x").toReal() > button->width());
         QCOMPARE(tooltip->property("y").toReal() + tooltip->property("height").toReal() / 2, button->height() / 2);
       }
