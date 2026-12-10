@@ -25,27 +25,129 @@ ScrollView {
         onValueModified: sidebar.document.setPropertyValue(key, value)
     }
 
-    component PropertyColor: Button {
-        id: swatch
+    component PropertyColors: GridLayout {
+        id: colors
         required property string key
+        required property string label
         readonly property color value: sidebar.document.properties[key] ?? "transparent"
-        text: value.a === 0 ? qsTr("None") : String(value)
-        objectName: "editor-swatch-" + key
-        onClicked: {
-            colorPicker.key = key;
-            colorPicker.begin(swatch, value.a === 0 ? sidebar.document.properties.color : value);
-        }
-        contentItem: Row {
-            spacing: 6
-            Rectangle {
-                width: 16
-                height: 16
-                radius: 3
-                color: swatch.value
-                border.color: swatch.palette.mid
-                anchors.verticalCenter: parent.verticalCenter
+        readonly property bool cleared: key === "fill" && value.a === 0
+        readonly property var presets: [
+            { name: qsTr("%1: Black").arg(label), color: "#000000", check: "white" },
+            { name: qsTr("%1: White").arg(label), color: "#ffffff", check: "black" },
+            { name: qsTr("%1: Red").arg(label), color: "#ff0000", check: "black" },
+            { name: qsTr("%1: Yellow").arg(label), color: "#ffff00", check: "black" },
+            { name: qsTr("%1: Cyan").arg(label), color: "#00ffff", check: "black" },
+            { name: qsTr("%1: HoloNight purple").arg(label), color: "#c178f1", check: "black" }
+        ]
+        readonly property bool customSelected: !cleared
+            && !presets.some(preset => Qt.colorEqual(preset.color, value))
+
+        columns: 4
+        columnSpacing: 4
+        rowSpacing: 4
+
+        Repeater {
+            model: colors.presets
+            delegate: ColorButton {
+                required property var modelData
+                objectName: "editor-color-preset-" + colors.key + "-" + modelData.color
+                Accessible.name: modelData.name
+                swatchColor: Qt.color(modelData.color)
+                checkColor: modelData.check
+                selected: Qt.colorEqual(swatchColor, colors.value)
+                onClicked: sidebar.document.setPropertyValue(colors.key, swatchColor)
             }
-            Label { text: swatch.text }
+        }
+
+        ColorButton {
+            id: custom
+            objectName: "editor-swatch-" + colors.key
+            Accessible.name: qsTr("%1: Custom color").arg(colors.label)
+            customColor: true
+            selected: colors.customSelected
+            swatchColor: colors.value
+            icon.source: "icons/palette.svg"
+            icon.width: 18
+            icon.height: 18
+            icon.color: palette.buttonText
+            onClicked: {
+                colorPicker.key = colors.key;
+                colorPicker.begin(custom, colors.cleared ? sidebar.document.properties.color : colors.value);
+            }
+        }
+    }
+
+    component ColorButton: ToolButton {
+        id: button
+        required property color swatchColor
+        required property bool selected
+        property bool customColor: false
+        property color checkColor: "black"
+
+        implicitWidth: 36
+        implicitHeight: 36
+        padding: 0
+        display: AbstractButton.IconOnly
+        focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
+        ToolTip.text: Accessible.name
+        ToolTip.visible: hovered || visualFocus
+
+        background: Rectangle {
+            radius: 5
+            color: button.hovered || button.down ? button.palette.button : "transparent"
+            border.color: button.palette.windowText
+            border.width: button.visualFocus ? 2 : 0
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 28
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.color: button.palette.highlight
+                border.width: button.selected ? 2 : 0
+                antialiasing: true
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: width
+                    radius: width / 2
+                    visible: !button.customColor
+                    color: button.swatchColor
+                    border.color: button.palette.mid
+                    antialiasing: true
+
+                    Label {
+                        anchors.centerIn: parent
+                        visible: button.selected
+                        text: "✓"
+                        color: button.checkColor
+                        font.bold: true
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 4
+            width: 10
+            height: width
+            radius: width / 2
+            visible: button.customColor && button.selected
+            color: button.palette.base
+            antialiasing: true
+
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: button.swatchColor
+                border.color: button.palette.mid
+                antialiasing: true
+            }
         }
     }
 
@@ -91,24 +193,32 @@ ScrollView {
                 onClicked: sidebar.document.deleteSelection()
             }
         }
-        Label { text: qsTr("Fill"); visible: fillControl.visible }
         RowLayout {
-            id: fillControl
-            visible: properties.tool === 2 || properties.tool === 3
-            PropertyColor { key: "fill"; Accessible.name: qsTr("Fill color") }
+            visible: fillControl.visible
+            Label { text: fillControl.label }
             ToolButton {
+                objectName: "editor-clear-fill"
                 text: qsTr("Clear")
+                Accessible.name: qsTr("Clear fill")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered || visualFocus
                 onClicked: sidebar.document.setPropertyValue("fill", Qt.rgba(0, 0, 0, 0))
             }
         }
+        PropertyColors {
+            id: fillControl
+            key: "fill"
+            label: qsTr("Fill")
+            visible: properties.tool === 2 || properties.tool === 3
+        }
         Label {
-            text: properties.hasStroke ? qsTr("Stroke") : qsTr("Color")
+            text: ink.label
             visible: ink.visible
         }
-        PropertyColor {
+        PropertyColors {
             id: ink
             key: "color"
-            Accessible.name: qsTr("Annotation color")
+            label: properties.hasStroke ? qsTr("Stroke") : qsTr("Color")
             visible: properties.hasStroke || properties.tool === 5 || properties.tool === 6 || properties.tool === 9
         }
         Label { text: qsTr("Stroke width"); visible: widthControl.visible }

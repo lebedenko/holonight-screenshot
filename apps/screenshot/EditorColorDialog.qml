@@ -318,35 +318,6 @@ Dialog {
                 }
             }
 
-            RowLayout {
-                Repeater {
-                    model: [
-                        { name: qsTr("Black"), color: "#000000" },
-                        { name: qsTr("White"), color: "#ffffff" },
-                        { name: qsTr("Red"), color: "#ff0000" },
-                        { name: qsTr("Yellow"), color: "#ffff00" },
-                        { name: qsTr("Cyan"), color: "#00ffff" },
-                        { name: qsTr("HoloNight purple"), color: "#c178f1" }
-                    ]
-                    delegate: Button {
-                        id: preset
-                        required property var modelData
-                        objectName: "editor-color-preset-" + modelData.color
-                        Accessible.name: modelData.name
-                        implicitWidth: 36
-                        implicitHeight: 32
-                        ToolTip.text: modelData.name
-                        ToolTip.visible: hovered || visualFocus
-                        contentItem: Rectangle {
-                            radius: 3
-                            color: preset.modelData.color
-                            border.color: preset.palette.mid
-                        }
-                        onClicked: picker.setDraft(Qt.color(modelData.color), false)
-                    }
-                }
-            }
-
             Label {
                 Layout.fillWidth: true
                 visible: !picker.validInput

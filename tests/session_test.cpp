@@ -1990,23 +1990,74 @@ text_font_size = 36
     fixture.fill(Qt::black);
     document->reset(fixture);
     document->setTool(EditorDocument::Rectangle);
-    document->setPropertyValue("color", QColor(Qt::red));
-    document->begin({15, 15}, 1);
-    document->finish({60, 60});
-    document->setTool(EditorDocument::Select);
-    document->begin({30, 30}, 1);
-    document->finish({30, 30});
-    QCOMPARE(document->propertyTool(), EditorDocument::Rectangle);
-    const auto original = document->render();
-
+    QTRY_COMPARE(window->size(), QSize(760, 520));
+    auto* sidebar = window->findChild<QQuickItem*>("editor-tool-settings");
     auto* stroke = window->findChild<QQuickItem*>("editor-swatch-color");
     auto* fill = window->findChild<QQuickItem*>("editor-swatch-fill");
+    auto* clear = window->findChild<QQuickItem*>("editor-clear-fill");
     auto* dialog = window->findChild<QObject*>("editor-color-dialog");
-    QVERIFY(stroke && fill && dialog);
+    QVERIFY(sidebar && stroke && fill && clear && dialog);
+
+    const auto preset = [&](const QString& key, const QString& color) {
+      const auto name = "editor-color-preset-" + key + "-" + color;
+      for (auto* grid : sidebar->findChildren<QQuickItem*>()) {
+        for (auto* button : grid->childItems()) {
+          if (button->objectName() == name) {
+            return button;
+          }
+        }
+      }
+      return static_cast<QQuickItem*>(nullptr);
+    };
+    auto* cyanStroke = preset("color", "#00ffff");
+    auto* redStroke = preset("color", "#ff0000");
+    auto* yellowFill = preset("fill", "#ffff00");
+    QVERIFY(cyanStroke && redStroke && yellowFill);
+
+    const auto fits = [&](QQuickItem* item) {
+      return item->isVisible() && sidebar->contains(item->mapToItem(sidebar, {0, 0})) &&
+             sidebar->contains(item->mapToItem(sidebar, {item->width(), item->height()}));
+    };
+    // Settle the offscreen layout before mapping clicks after the resize.
+    QVERIFY(!window->grabWindow().isNull());
+    QTRY_VERIFY(fits(clear) && fits(stroke) && fits(fill));
+    for (const QString& key : {QString("fill"), QString("color")}) {
+      for (const QString& color : {QString("#000000"), QString("#ffffff"), QString("#ff0000"), QString("#ffff00"),
+                                   QString("#00ffff"), QString("#c178f1")}) {
+        auto* button = preset(key, color);
+        QVERIFY(button);
+        QVERIFY(fits(button));
+      }
+    }
+
     const auto click = [&](QQuickItem* item) {
       QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                         item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
     };
+    const auto color = [&](const QString& key) { return document->properties().value(key).value<QColor>(); };
+    const auto selected = [](QQuickItem* item) { return item->property("selected").toBool(); };
+    click(cyanStroke);
+    QCOMPARE(color("color"), QColor(Qt::cyan));
+    QVERIFY(selected(cyanStroke));
+    QCOMPARE(color("fill"), QColor(Qt::transparent));
+    click(redStroke);
+    QCOMPARE(color("color"), QColor(Qt::red));
+    QVERIFY(selected(redStroke));
+    QVERIFY(!selected(cyanStroke));
+
+    document->begin({15, 15}, 1);
+    document->finish({60, 60});
+    document->setTool(EditorDocument::Select);
+    const auto selectRectangle = [&] {
+      document->begin({30, 30}, 1);
+      document->finish({30, 30});
+    };
+    selectRectangle();
+    QCOMPARE(document->propertyTool(), EditorDocument::Rectangle);
+    const auto original = document->render();
+    QVERIFY(selected(redStroke));
+    QVERIFY(!selected(fill));
+
     const auto typeHex = [&](const QString& text) {
       QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
       for (const auto character : text) {
@@ -2046,14 +2097,17 @@ text_font_size = 36
     QTRY_VERIFY(visible());
     QTRY_VERIFY(hex->hasActiveFocus());
     QCOMPARE(hex->property("text").toString(), QString("#FF0000"));
-    typeHex("#8000ff00");
+    typeHex("#80ffff00");
     QVERIFY(ok->isEnabled());
     QCOMPARE(document->render(), original);
     click(ok);
     QTRY_VERIFY(!visible());
     QTRY_VERIFY(fill->hasActiveFocus());
-    QCOMPARE(document->properties().value("fill").value<QColor>(), QColor(0, 255, 0, 128));
-    QCOMPARE(document->render().pixelColor(30, 30), QColor(0, 128, 0));
+    QCOMPARE(document->properties().value("fill").value<QColor>(), QColor(255, 255, 0, 128));
+    QCOMPARE(document->render().pixelColor(30, 30), QColor(128, 128, 0));
+    QVERIFY(selected(fill));
+    QVERIFY(!selected(yellowFill));
+    QVERIFY(selected(redStroke));
     QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
     QCOMPARE(document->render(), original);
     document->begin({30, 30}, 1);
@@ -2088,25 +2142,45 @@ text_font_size = 36
       }
       return false;
     };
-    QVERIFY(focusByTab("editor-color-preset-#00ffff"));
-    QTest::keyClick(window, Qt::Key_Space);
-    QCOMPARE(hex->property("text").toString(), QString("#00FFFF"));
     QVERIFY(focusByTab(cancel->objectName()));
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(!visible());
     QTRY_VERIFY(stroke->hasActiveFocus());
     QCOMPARE(document->render(), original);
 
-    openSwatch(fill);
-    QTRY_VERIFY(visible());
-    QVERIFY(focusByTab("editor-color-preset-#ffff00"));
+    QVERIFY(focusByTab(yellowFill->objectName()));
+    QVERIFY(yellowFill->property("visualFocus").toBool());
     QTest::keyClick(window, Qt::Key_Space);
-    QCOMPARE(hex->property("text").toString(), QString("#FFFF00"));
-    QVERIFY(focusByTab(ok->objectName()));
-    QTest::keyClick(window, Qt::Key_Space);
-    QTRY_VERIFY(!visible());
-    QTRY_VERIFY(fill->hasActiveFocus());
-    QCOMPARE(document->properties().value("fill").value<QColor>(), QColor(Qt::yellow));
+    QVERIFY(!visible());
+    QCOMPARE(color("fill"), QColor(Qt::yellow));
+    QCOMPARE(color("color"), QColor(Qt::red));
+    QCOMPARE(document->render().pixelColor(30, 30), QColor(Qt::yellow));
+    QVERIFY(selected(yellowFill));
+    QVERIFY(!selected(fill));
+    QVERIFY(selected(redStroke));
+
+    click(clear);
+    QCOMPARE(color("fill"), QColor(Qt::transparent));
+    QCOMPARE(document->render(), original);
+    QVERIFY(!selected(yellowFill));
+    QVERIFY(!selected(fill));
+    QVERIFY(selected(redStroke));
+
+    document->undo();
+    selectRectangle();
+    QVERIFY(selected(yellowFill));
+    document->redo();
+    selectRectangle();
+    QVERIFY(!selected(yellowFill));
+    QVERIFY(!selected(fill));
+    QVERIFY(selected(redStroke));
+
+    document->setTool(EditorDocument::Line);
+    QVERIFY(!fill->isVisible());
+    document->setTool(EditorDocument::Rectangle);
+    QVERIFY(fill->isVisible());
+    QVERIFY(selected(redStroke));
+    QCOMPARE(color("fill"), QColor(Qt::transparent));
   }
 
   void editorFontDialogDraftsAndRestoresFocus_data() {
@@ -2560,6 +2634,7 @@ text_font_size = 36
     auto* saveButton = window->findChild<QQuickItem*>("editor-save");
     QVERIFY(canvas && zoom && copyButton && saveButton);
 
+    document->setTool(EditorDocument::Rectangle);
     QHash<QString, QQuickItem*> railButtons;
     QSet<QUrl> loadedIcons;
     QList<QQuickItem*> items{window->contentItem()};
@@ -2578,13 +2653,15 @@ text_font_size = 36
       }
     }
     const QStringList icons{
-        "select",         "pen",    "rectangle", "ellipse", "arrow", "line",          "text",
-        "annotation-box", "number", "blur",      "crop",    "minus", "plus",          "window-close",
-        "undo",           "redo",   "zoom",      "copy",    "save",  "keyboard-help", "sidebar-right"};
+        "select", "pen",  "rectangle", "ellipse",       "arrow",         "line",         "text", "annotation-box",
+        "number", "blur", "crop",      "minus",         "plus",          "window-close", "undo", "redo",
+        "zoom",   "copy", "save",      "keyboard-help", "sidebar-right", "palette"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));
     }
+
+    document->setTool(EditorDocument::Select);
 
     const auto click = [&](QQuickItem* button) {
       QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
