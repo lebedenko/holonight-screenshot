@@ -16,7 +16,7 @@ FocusScope {
 
     readonly property bool dialogOpen: closeConfirmation.visible || keyboardHelp.visible || propertiesPanel.dialogOpen
     readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
-        && !zoom.popup.visible && !propertiesPanel.badgeStylePopupOpen && !editor.dialogOpen
+        && !zoom.popup.visible && !propertiesPanel.controlPopupOpen && !editor.dialogOpen
 
     function openKeyboardHelp() {
         if (!toolAndZoomShortcutsEnabled)
@@ -618,11 +618,11 @@ FocusScope {
             EditorProperties {
                 id: propertiesPanel
                 objectName: "editor-tool-settings"
+                toolBindings: toolRail.toolBindings
                 visible: editor.workflow.toolSettingsVisible
                 workflow: editor.workflow
                 document: editor.document
                 tools: editor.tools
-                panelColor: editor.panelColor
             }
         }
 

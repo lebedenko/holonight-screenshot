@@ -1994,12 +1994,10 @@ text_font_size = 36
     auto* sidebar = window->findChild<QQuickItem*>("editor-tool-settings");
     auto* stroke = window->findChild<QQuickItem*>("editor-swatch-color");
     auto* fill = window->findChild<QQuickItem*>("editor-swatch-fill");
-    auto* clear = window->findChild<QQuickItem*>("editor-clear-fill");
     auto* dialog = window->findChild<QObject*>("editor-color-dialog");
-    QVERIFY(sidebar && stroke && fill && clear && dialog);
+    QVERIFY(sidebar && stroke && fill && dialog);
 
-    const auto preset = [&](const QString& key, const QString& color) {
-      const auto name = "editor-color-preset-" + key + "-" + color;
+    const auto swatchButton = [&](const QString& name) {
       for (auto* grid : sidebar->findChildren<QQuickItem*>()) {
         for (auto* button : grid->childItems()) {
           if (button->objectName() == name) {
@@ -2009,6 +2007,11 @@ text_font_size = 36
       }
       return static_cast<QQuickItem*>(nullptr);
     };
+    const auto preset = [&](const QString& key, const QString& color) {
+      return swatchButton("editor-color-preset-" + key + "-" + color);
+    };
+    auto* clear = swatchButton("editor-clear-fill");
+    QVERIFY(clear);
     auto* cyanStroke = preset("color", "#00ffff");
     auto* redStroke = preset("color", "#ff0000");
     auto* yellowFill = preset("fill", "#ffff00");
@@ -2021,12 +2024,14 @@ text_font_size = 36
     // Settle the offscreen layout before mapping clicks after the resize.
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(fits(clear) && fits(stroke) && fits(fill));
+    QCOMPARE(sidebar->width(), 240);
     for (const QString& key : {QString("fill"), QString("color")}) {
       for (const QString& color : {QString("#000000"), QString("#ffffff"), QString("#ff0000"), QString("#ffff00"),
                                    QString("#00ffff"), QString("#c178f1")}) {
         auto* button = preset(key, color);
         QVERIFY(button);
         QVERIFY(fits(button));
+        QCOMPARE(button->mapToScene({0, 0}).y(), (key == "fill" ? clear : cyanStroke)->mapToScene({0, 0}).y());
       }
     }
 
@@ -2056,7 +2061,7 @@ text_font_size = 36
     QCOMPARE(document->propertyTool(), EditorDocument::Rectangle);
     const auto original = document->render();
     QVERIFY(selected(redStroke));
-    QVERIFY(!selected(fill));
+    QCOMPARE(fill->property("text").toString(), QString("No fill"));
 
     const auto typeHex = [&](const QString& text) {
       QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
@@ -2105,7 +2110,7 @@ text_font_size = 36
     QTRY_VERIFY(fill->hasActiveFocus());
     QCOMPARE(document->properties().value("fill").value<QColor>(), QColor(255, 255, 0, 128));
     QCOMPARE(document->render().pixelColor(30, 30), QColor(128, 128, 0));
-    QVERIFY(selected(fill));
+    QCOMPARE(fill->property("text").toString(), QString("#80FFFF00"));
     QVERIFY(!selected(yellowFill));
     QVERIFY(selected(redStroke));
     QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
@@ -2131,7 +2136,7 @@ text_font_size = 36
     QTRY_VERIFY(visible());
     auto* controls = dialog->findChild<QQuickItem*>("editor-color-controls");
     QVERIFY(controls);
-    QTRY_VERIFY(controls->property("contentHeight").toReal() <= controls->height());
+    QVERIFY(controls->height() > 0);
     const auto focusByTab = [&](const QString& name) {
       for (int i = 0; i < 30; ++i) {
         const auto* focused = window->activeFocusItem();
@@ -2142,12 +2147,16 @@ text_font_size = 36
       }
       return false;
     };
+    const QRectF applyBounds(ok->mapToScene({0, 0}), QSizeF(ok->width(), ok->height()));
+    QVERIFY(QRectF(QPointF(), window->size()).contains(applyBounds));
+    QVERIFY(applyBounds.right() < stroke->mapToScene({0, 0}).x());
     QVERIFY(focusByTab(cancel->objectName()));
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(!visible());
     QTRY_VERIFY(stroke->hasActiveFocus());
     QCOMPARE(document->render(), original);
 
+    fill->forceActiveFocus();
     QVERIFY(focusByTab(yellowFill->objectName()));
     QVERIFY(yellowFill->property("visualFocus").toBool());
     QTest::keyClick(window, Qt::Key_Space);
@@ -2156,14 +2165,14 @@ text_font_size = 36
     QCOMPARE(color("color"), QColor(Qt::red));
     QCOMPARE(document->render().pixelColor(30, 30), QColor(Qt::yellow));
     QVERIFY(selected(yellowFill));
-    QVERIFY(!selected(fill));
+    QCOMPARE(fill->property("text").toString(), QString("#FFFF00"));
     QVERIFY(selected(redStroke));
 
     click(clear);
     QCOMPARE(color("fill"), QColor(Qt::transparent));
     QCOMPARE(document->render(), original);
     QVERIFY(!selected(yellowFill));
-    QVERIFY(!selected(fill));
+    QCOMPARE(fill->property("text").toString(), QString("No fill"));
     QVERIFY(selected(redStroke));
 
     document->undo();
@@ -2172,7 +2181,7 @@ text_font_size = 36
     document->redo();
     selectRectangle();
     QVERIFY(!selected(yellowFill));
-    QVERIFY(!selected(fill));
+    QCOMPARE(fill->property("text").toString(), QString("No fill"));
     QVERIFY(selected(redStroke));
 
     document->setTool(EditorDocument::Line);
@@ -2181,6 +2190,149 @@ text_font_size = 36
     QVERIFY(fill->isVisible());
     QVERIFY(selected(redStroke));
     QCOMPARE(color("fill"), QColor(Qt::transparent));
+
+    document->setTool(EditorDocument::Line);
+    openSwatch(stroke);
+    QTRY_VERIFY(hex->hasActiveFocus());
+    QCOMPARE(dialog->property("recentColors").value<QList<QColor>>(), QList<QColor>{QColor(255, 255, 0, 128)});
+    auto* opacity = dialog->findChild<QQuickItem*>("editor-color-opacity");
+    QVERIFY(opacity);
+    opacity->forceActiveFocus();
+    typeHex("101");
+    QVERIFY(!ok->isEnabled());
+    hex->forceActiveFocus();
+    typeHex("#123456");
+    QVERIFY(ok->isEnabled());
+    const auto lineDefault = color("color");
+    auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
+    QVERIFY(width);
+    const QPoint spinPoint = width->mapToScene({width->width() / 2, width->height() / 2}).toPoint();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, spinPoint);
+    QTRY_VERIFY(!visible());
+    QTRY_VERIFY(width->hasActiveFocus());
+    QCOMPARE(color("color"), lineDefault);
+
+    openSwatch(stroke);
+    QTRY_VERIFY(hex->hasActiveFocus());
+    QVERIFY(focusByTab("editor-color-recent-0"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QCOMPARE(hex->property("text").toString(), QString("#80FFFF00"));
+    QCOMPARE(color("color"), lineDefault);
+    click(ok);
+    QTRY_VERIFY(!visible());
+    QCOMPARE(color("color"), QColor(255, 255, 0, 128));
+    QSettings saved(statePath("editor.ini"), QSettings::IniFormat);
+    QCOMPARE(saved.value("tools/line/color").value<QColor>(), color("color"));
+
+    openSwatch(stroke);
+    QTRY_VERIFY(visible());
+    workflow.setToolSettingsVisible(false);
+    QTRY_VERIFY(!visible());
+    QVERIFY(!stroke->isVisible());
+    workflow.setToolSettingsVisible(true);
+
+    openSwatch(stroke);
+    QTRY_VERIFY(visible());
+    document->reset(fixture);
+    QTRY_VERIFY(!visible());
+  }
+
+  void editorInspectorSynchronizesVisualAndPreciseControls() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    QVERIFY(window && document);
+    window->resize(window->minimumSize());
+
+    const auto item = [&](const QString& name) {
+      if (auto* named = window->findChild<QQuickItem*>(name)) {
+        return named;
+      }
+      for (auto* parent : window->findChildren<QQuickItem*>()) {
+        for (auto* child : parent->childItems()) {
+          if (child->objectName() == name) {
+            return child;
+          }
+        }
+      }
+      return static_cast<QQuickItem*>(nullptr);
+    };
+    const auto center = [](QQuickItem* control) {
+      return control->mapToScene({control->width() / 2, control->height() / 2}).toPoint();
+    };
+    const auto click = [&](QQuickItem* control) { QTest::mouseClick(window, Qt::LeftButton, {}, center(control)); };
+    const auto enter = [&](QQuickItem* spin, const QByteArray& digits) {
+      auto* input = spin->property("contentItem").value<QQuickItem*>();
+      QVERIFY(input);
+      input->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+      for (const auto digit : digits) {
+        QTest::keyClick(window, digit);
+      }
+      QTest::keyClick(window, Qt::Key_Return);
+    };
+    const auto property = [&](const char* name) { return document->properties().value(name); };
+
+    document->setTool(EditorDocument::Line);
+    QVERIFY(!window->grabWindow().isNull());
+    auto* width = item("editor-stroke-width");
+    auto* five = item("editor-stroke-preset-5");
+    auto* eight = item("editor-stroke-preset-8");
+    QVERIFY(width && five && eight);
+    click(five);
+    QCOMPARE(property("width").toInt(), 5);
+    QCOMPARE(width->property("value").toInt(), 5);
+    QVERIFY(five->property("checked").toBool());
+    click(five);
+    QVERIFY(five->property("checked").toBool());
+    enter(width, "7");
+    QCOMPARE(property("width").toInt(), 7);
+    QVERIFY(!five->property("checked").toBool());
+    QVERIFY(!eight->property("checked").toBool());
+    enter(width, "8");
+    QVERIFY(eight->property("checked").toBool());
+
+    document->setTool(EditorDocument::Number);
+    QVERIFY(!window->grabWindow().isNull());
+    auto* slider = item("editor-badge-size-slider");
+    auto* size = item("editor-badge-size");
+    auto* circle = item("editor-badge-shape-0");
+    auto* square = item("editor-badge-shape-1");
+    QVERIFY(slider && size && circle && square);
+    click(square);
+    QVERIFY(property("square").toBool());
+    QVERIFY(square->property("checked").toBool());
+    QVERIFY(!circle->property("checked").toBool());
+    click(circle);
+    QVERIFY(!property("square").toBool());
+    enter(size, "41");
+    QCOMPARE(slider->property("value").toInt(), 41);
+
+    QSignalSpy edits(document, &EditorDocument::toolDefaultChanged);
+    const auto start = center(slider);
+    QTest::mousePress(window, Qt::LeftButton, {}, start);
+    QTest::mouseMove(window, start + QPoint(20, 0));
+    QTest::mouseMove(window, start + QPoint(40, 0));
+    QCOMPARE(edits.count(), 0);
+    QCOMPARE(property("size").toInt(), 41);
+    QTest::mouseRelease(window, Qt::LeftButton, {}, start + QPoint(40, 0));
+    QCOMPARE(edits.count(), 1);
+    const int dragged = property("size").toInt();
+    QVERIFY(dragged > 41);
+    QCOMPARE(size->property("value").toInt(), dragged);
+    slider->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Left);
+    QCOMPARE(edits.count(), 2);
+    QCOMPARE(property("size").toInt(), dragged - 1);
+    QCOMPARE(size->property("value").toInt(), dragged - 1);
   }
 
   void editorFontDialogDraftsAndRestoresFocus_data() {

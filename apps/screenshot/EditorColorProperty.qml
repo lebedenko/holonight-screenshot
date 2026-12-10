@@ -1,0 +1,143 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Controls.impl as Impl
+
+ColumnLayout {
+    id: control
+
+    required property string propertyKey
+    required property string label
+    required property color value
+    readonly property bool isFill: propertyKey === "fill"
+    readonly property bool noFill: isFill && value.a === 0
+    signal colorChosen(color color)
+    signal customRequested(Item field)
+
+    function colorLabel(color: color): string {
+        const byte = component => Math.round(component * 255).toString(16).padStart(2, "0").toUpperCase();
+        return "#" + (color.a < 1 ? byte(color.a) : "") + byte(color.r) + byte(color.g) + byte(color.b);
+    }
+
+    component Swatch: Rectangle {
+        required property color ink
+        property bool slashed: false
+        implicitWidth: 18
+        implicitHeight: 18
+        radius: 4
+        color: control.palette.base
+        border.color: control.palette.mid
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: parent.ink
+            border.color: control.palette.mid
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            visible: parent.slashed
+            width: parent.width - 2
+            height: 1
+            rotation: -45
+            color: control.palette.text
+            antialiasing: true
+        }
+    }
+
+    Layout.fillWidth: true
+    spacing: 4
+
+    Button {
+        id: field
+        objectName: "editor-swatch-" + control.propertyKey
+        Layout.fillWidth: true
+        text: control.noFill ? qsTr("No fill") : control.colorLabel(control.value)
+        Accessible.name: qsTr("%1: %2").arg(control.label).arg(text)
+        onClicked: control.customRequested(field)
+
+        contentItem: RowLayout {
+            Swatch {
+                ink: control.value
+                slashed: control.noFill
+            }
+            Label {
+                Layout.fillWidth: true
+                text: field.text
+                color: field.palette.buttonText
+                elide: Text.ElideRight
+            }
+            Impl.IconImage {
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
+                source: "qrc:/screenshot/icons/palette.svg"
+                color: field.palette.buttonText
+            }
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 2
+
+        Repeater {
+            model: [
+                { name: qsTr("Black"), color: "#000000" },
+                { name: qsTr("White"), color: "#ffffff" },
+                { name: qsTr("Red"), color: "#ff0000" },
+                { name: qsTr("Yellow"), color: "#ffff00" },
+                { name: qsTr("Cyan"), color: "#00ffff" },
+                { name: qsTr("HoloNight purple"), color: "#c178f1" }
+            ].concat(control.isFill ? [{ name: qsTr("No fill"), color: "transparent" }] : [])
+
+            ToolButton {
+                id: preset
+                required property var modelData
+                readonly property bool slashed: modelData.color === "transparent"
+                readonly property color swatchColor: Qt.color(modelData.color)
+                readonly property bool selected: slashed ? control.noFill : Qt.colorEqual(swatchColor, control.value)
+                objectName: slashed ? "editor-clear-fill"
+                    : "editor-color-preset-" + control.propertyKey + "-" + modelData.color
+                Accessible.name: qsTr("%1: %2").arg(control.label).arg(modelData.name)
+                Accessible.checkable: true
+                Accessible.checked: selected
+                Layout.fillWidth: true
+                Layout.minimumWidth: 23
+                implicitWidth: 28
+                implicitHeight: 28
+                padding: 0
+                focusPolicy: Qt.StrongFocus
+                hoverEnabled: true
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered || visualFocus
+                onClicked: control.colorChosen(swatchColor)
+
+                background: Rectangle {
+                    radius: 6
+                    color: preset.hovered || preset.down ? preset.palette.button : "transparent"
+                    border.color: preset.visualFocus ? preset.palette.windowText : "transparent"
+                    border.width: 2
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 24
+                        height: 24
+                        radius: 6
+                        color: "transparent"
+                        border.color: preset.palette.highlight
+                        border.width: preset.selected ? 2 : 0
+
+                        Swatch {
+                            anchors.centerIn: parent
+                            width: implicitWidth
+                            height: implicitHeight
+                            ink: preset.swatchColor
+                            slashed: preset.slashed
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

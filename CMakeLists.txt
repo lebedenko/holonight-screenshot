@@ -42,6 +42,8 @@ add_custom_target(qml-lint
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/Editor.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorProperties.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorColorDialog.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorColorProperty.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorPropertyPopover.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorFontDialog.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorCanvas.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorToolRail.qml"

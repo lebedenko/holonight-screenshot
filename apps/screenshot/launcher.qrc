@@ -4,6 +4,8 @@
     <file>Editor.qml</file>
     <file>EditorProperties.qml</file>
     <file>EditorColorDialog.qml</file>
+    <file>EditorColorProperty.qml</file>
+    <file>EditorPropertyPopover.qml</file>
     <file>EditorFontDialog.qml</file>
     <file>EditorCanvas.qml</file>
     <file>EditorToolRail.qml</file>

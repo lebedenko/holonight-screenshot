@@ -3,13 +3,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+EditorPropertyPopover {
     id: picker
     objectName: "editor-font-dialog"
 
     signal fontAccepted(string family, int weight, bool italic, int size)
 
-    property Item openingButton
     property string draftFamily
     property int draftWeight: Font.Normal
     property bool numberBadge
@@ -39,35 +38,14 @@ Dialog {
     ]
 
     title: qsTr("Annotation font")
-    modal: true
-    focus: true
-    closePolicy: Popup.CloseOnEscape
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(440, (parent?.width ?? 472) - 32)
-    height: Math.min(implicitHeight, (parent?.height ?? 552) - 32)
+    controlPrefix: "editor-font"
+    initialFocus: search
+    validDraft: validSize
 
-    background: Rectangle {
-        radius: 8
-        antialiasing: true
-        color: picker.palette.window
-        border.color: picker.palette.mid
-        border.width: 1
-    }
-
-    header: Label {
-        text: picker.title
-        color: picker.palette.windowText
-        font.weight: Font.DemiBold
-        horizontalAlignment: Text.AlignLeft
-        leftPadding: picker.leftPadding
-        rightPadding: picker.rightPadding
-        topPadding: 12
-        bottomPadding: 12
-    }
+    onApplyDraft: fontAccepted(draftFamily, draftWeight, italic.checked,
+        numberBadge ? initialSize : Number(sizeField.text))
 
     function begin(button: Item, style: var, badge: bool) {
-        openingButton = button;
         draftFamily = style.family;
         draftWeight = style.weight;
         initialSize = style.size;
@@ -83,48 +61,15 @@ Dialog {
         weights = options.sort((a, b) => a.value - b.value);
         italic.checked = style.italic;
         sizeField.text = String(initialSize);
-        open();
+        showFor(button);
     }
 
     onOpened: {
-        search.forceActiveFocus();
         if (families.currentIndex >= 0)
             families.positionViewAtIndex(families.currentIndex, ListView.Contain);
     }
 
-    onClosed: {
-        if (openingButton)
-            openingButton.forceActiveFocus();
-        openingButton = null;
-    }
-
-    footer: Item {
-        implicitHeight: buttons.implicitHeight + picker.padding
-
-        RowLayout {
-            id: buttons
-            anchors.right: parent.right
-            anchors.rightMargin: picker.rightPadding
-
-            Button {
-                objectName: "editor-font-cancel"
-                text: qsTr("Cancel")
-                onClicked: picker.reject()
-            }
-            Button {
-                objectName: "editor-font-ok"
-                text: qsTr("OK")
-                enabled: picker.validSize
-                onClicked: {
-                    picker.fontAccepted(picker.draftFamily, picker.draftWeight, italic.checked,
-                        picker.numberBadge ? picker.initialSize : Number(sizeField.text));
-                    picker.accept();
-                }
-            }
-        }
-    }
-
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         Label {
             Layout.fillWidth: true
             text: qsTr("Family: %1").arg(picker.draftFamily)
@@ -140,7 +85,6 @@ Dialog {
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.fillHeight: true
             Layout.preferredHeight: 136
             color: picker.palette.base
             border.color: picker.palette.mid

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.impl as Impl
 
 ScrollView {
     id: sidebar
@@ -9,278 +10,368 @@ ScrollView {
     required property var workflow
     required property var document
     required property var tools
-    required property color panelColor
-    readonly property bool textInputFocused: widthControl.activeFocus
-        || radiusControl.activeFocus || sizeControl.activeFocus || strengthControl.activeFocus
+    required property var toolBindings
 
+    readonly property bool textInputFocused: widthControl.inputFocused
+        || radiusControl.inputFocused || sizeControl.inputFocused || strengthControl.inputFocused
+    readonly property bool controlPopupOpen: obscureMode.popup.visible
     readonly property bool dialogOpen: colorPicker.visible || fontPicker.visible
-    readonly property bool badgeStylePopupOpen: badgeStyle.popup.visible
+    readonly property real scrollOffset: (contentItem as Flickable)?.contentY ?? 0
 
-    component PropertyNumber: SpinBox {
-        required property string key
-        editable: true
-        from: 1
-        to: 256
-        value: sidebar.document.properties[key] ?? from
-        onValueModified: sidebar.document.setPropertyValue(key, value)
-    }
+    readonly property int tool: document.propertyTool
+    readonly property var style: document.properties
+    readonly property bool hasStroke: (tool >= 1 && tool <= 4) || tool === 8
+    readonly property bool hasFill: tool === 2 || tool === 3
+    readonly property bool hasFont: tool === 5 || tool === 6 || tool === 9
+    readonly property bool hasSelection: document.selection.width > 0
+    readonly property var toolBinding: toolBindings.find(binding => binding.tool === tool)
 
-    component PropertyColors: GridLayout {
-        id: colors
-        required property string key
-        required property string label
-        readonly property color value: sidebar.document.properties[key] ?? "transparent"
-        readonly property bool cleared: key === "fill" && value.a === 0
-        readonly property var presets: [
-            { name: qsTr("%1: Black").arg(label), color: "#000000", check: "white" },
-            { name: qsTr("%1: White").arg(label), color: "#ffffff", check: "black" },
-            { name: qsTr("%1: Red").arg(label), color: "#ff0000", check: "black" },
-            { name: qsTr("%1: Yellow").arg(label), color: "#ffff00", check: "black" },
-            { name: qsTr("%1: Cyan").arg(label), color: "#00ffff", check: "black" },
-            { name: qsTr("%1: HoloNight purple").arg(label), color: "#c178f1", check: "black" }
-        ]
-        readonly property bool customSelected: !cleared
-            && !presets.some(preset => Qt.colorEqual(preset.color, value))
-
-        columns: 4
-        columnSpacing: 4
-        rowSpacing: 4
-
-        Repeater {
-            model: colors.presets
-            delegate: ColorButton {
-                required property var modelData
-                objectName: "editor-color-preset-" + colors.key + "-" + modelData.color
-                Accessible.name: modelData.name
-                swatchColor: Qt.color(modelData.color)
-                checkColor: modelData.check
-                selected: Qt.colorEqual(swatchColor, colors.value)
-                onClicked: sidebar.document.setPropertyValue(colors.key, swatchColor)
-            }
-        }
-
-        ColorButton {
-            id: custom
-            objectName: "editor-swatch-" + colors.key
-            Accessible.name: qsTr("%1: Custom color").arg(colors.label)
-            customColor: true
-            selected: colors.customSelected
-            swatchColor: colors.value
-            icon.source: "icons/palette.svg"
-            icon.width: 18
-            icon.height: 18
-            icon.color: palette.buttonText
-            onClicked: {
-                colorPicker.key = colors.key;
-                colorPicker.begin(custom, colors.cleared ? sidebar.document.properties.color : colors.value);
-            }
-        }
-    }
-
-    component ColorButton: ToolButton {
-        id: button
-        required property color swatchColor
-        required property bool selected
-        property bool customColor: false
-        property color checkColor: "black"
-
-        implicitWidth: 36
-        implicitHeight: 36
-        padding: 0
-        display: AbstractButton.IconOnly
-        focusPolicy: Qt.StrongFocus
-        hoverEnabled: true
-        ToolTip.text: Accessible.name
-        ToolTip.visible: hovered || visualFocus
-
-        background: Rectangle {
-            radius: 5
-            color: button.hovered || button.down ? button.palette.button : "transparent"
-            border.color: button.palette.windowText
-            border.width: button.visualFocus ? 2 : 0
-
-            Rectangle {
-                anchors.centerIn: parent
-                width: 28
-                height: width
-                radius: width / 2
-                color: "transparent"
-                border.color: button.palette.highlight
-                border.width: button.selected ? 2 : 0
-                antialiasing: true
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 20
-                    height: width
-                    radius: width / 2
-                    visible: !button.customColor
-                    color: button.swatchColor
-                    border.color: button.palette.mid
-                    antialiasing: true
-
-                    Label {
-                        anchors.centerIn: parent
-                        visible: button.selected
-                        text: "✓"
-                        color: button.checkColor
-                        font.bold: true
-                    }
-                }
-            }
-        }
+    component Section: ColumnLayout {
+        required property string title
+        Layout.fillWidth: true
+        spacing: 6
 
         Rectangle {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 4
-            width: 10
-            height: width
-            radius: width / 2
-            visible: button.customColor && button.selected
-            color: button.palette.base
-            antialiasing: true
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: Qt.alpha(sidebar.palette.mid, 0.55)
+        }
+        Label {
+            text: parent.title
+            font.weight: Font.DemiBold
+        }
+    }
 
-            Rectangle {
-                anchors.fill: parent
-                radius: parent.radius
-                color: button.swatchColor
-                border.color: button.palette.mid
-                antialiasing: true
-            }
+    component VisualChoice: Button {
+        id: choice
+        readonly property color ink: checked ? palette.highlightedText : palette.buttonText
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        checkable: true
+        autoExclusive: true
+
+        background: Rectangle {
+            implicitHeight: 36
+            radius: 4
+            color: choice.checked ? choice.palette.highlight
+                : (choice.hovered || choice.down ? choice.palette.midlight : choice.palette.button)
+            border.color: choice.visualFocus ? choice.ink : choice.palette.mid
+            border.width: choice.visualFocus ? 2 : 1
+        }
+    }
+
+    component PropertyNumber: RowLayout {
+        id: row
+        required property string key
+        required property string label
+        required property string controlName
+        property int minimum: 1
+        readonly property alias inputFocused: spin.activeFocus
+        Layout.fillWidth: true
+
+        Label {
+            Layout.fillWidth: true
+            text: row.label
+            wrapMode: Text.WordWrap
+        }
+        SpinBox {
+            id: spin
+            objectName: row.controlName
+            Accessible.name: row.label
+            editable: true
+            from: row.minimum
+            to: 256
+            value: sidebar.style[row.key] ?? from
+            onValueModified: sidebar.document.setPropertyValue(row.key, value)
         }
     }
 
     EditorColorDialog {
         id: colorPicker
-        property string key
+        key: ""
         workflow: sidebar.workflow
-        onColorAccepted: color => sidebar.document.setPropertyValue(colorPicker.key, color)
+        scrollOffset: sidebar.scrollOffset
+        onColorAccepted: color => sidebar.document.setPropertyValue(key, color)
     }
 
     EditorFontDialog {
         id: fontPicker
+        scrollOffset: sidebar.scrollOffset
         onFontAccepted: (family, weight, italic, size) =>
             sidebar.document.setFontProperties(family, weight, italic, size)
     }
 
-    Layout.preferredWidth: 208
-    padding: 12
-    background: Rectangle {
-        color: sidebar.panelColor
-        radius: 6
+    Connections {
+        target: sidebar.document
+        function onChanged() { sidebar.closePickers(); }
     }
+
+    function closePickers() {
+        if (colorPicker.visible)
+            colorPicker.dismiss(false);
+        if (fontPicker.visible)
+            fontPicker.dismiss(false);
+    }
+
+    onDocumentChanged: closePickers()
+
+    Layout.preferredWidth: 240
     Layout.fillHeight: true
+    leftPadding: 12
+    rightPadding: 12
+    topPadding: 12
+    bottomPadding: 12
     contentWidth: availableWidth
     clip: true
+    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+    background: Rectangle {
+        color: Qt.tint(sidebar.palette.window, Qt.alpha(sidebar.palette.buttonText, 0.045))
+        radius: 6
+    }
 
     ColumnLayout {
         width: sidebar.availableWidth
         enabled: !sidebar.document.busy
-        readonly property int tool: sidebar.document.propertyTool
-        readonly property bool hasStroke: (tool > 0 && tool <= 4) || tool === 8
-        id: properties
+        spacing: 8
 
         RowLayout {
+            Layout.fillWidth: true
+
+            Impl.IconImage {
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
+                source: "qrc:/screenshot/icons/" + (sidebar.toolBinding?.icon ?? "select") + ".svg"
+                color: sidebar.palette.windowText
+            }
             Label {
                 Layout.fillWidth: true
-                text: sidebar.tools[properties.tool] ?? ""
+                text: sidebar.tools[sidebar.tool] ?? ""
                 font.bold: true
+                wrapMode: Text.WordWrap
             }
-            ToolButton {
-                text: qsTr("Delete")
-                visible: sidebar.document.selection.width > 0
-                onClicked: sidebar.document.deleteSelection()
-            }
-        }
-        RowLayout {
-            visible: fillControl.visible
-            Label { text: fillControl.label }
-            ToolButton {
-                objectName: "editor-clear-fill"
-                text: qsTr("Clear")
-                Accessible.name: qsTr("Clear fill")
-                ToolTip.text: Accessible.name
-                ToolTip.visible: hovered || visualFocus
-                onClicked: sidebar.document.setPropertyValue("fill", Qt.rgba(0, 0, 0, 0))
+            Label {
+                text: sidebar.toolBinding?.shortcut ?? ""
+                color: sidebar.palette.windowText
             }
         }
-        PropertyColors {
-            id: fillControl
-            key: "fill"
+
+        Section { title: qsTr("Fill"); visible: sidebar.hasFill }
+
+        EditorColorProperty {
+            propertyKey: "fill"
             label: qsTr("Fill")
-            visible: properties.tool === 2 || properties.tool === 3
+            value: sidebar.style.fill ?? "transparent"
+            visible: sidebar.hasFill
+            onColorChosen: color => sidebar.document.setPropertyValue(propertyKey, color)
+            onCustomRequested: field => {
+                colorPicker.key = propertyKey;
+                colorPicker.begin(field, value, noFill ? sidebar.style.color : value);
+            }
         }
-        Label {
-            text: ink.label
-            visible: ink.visible
+
+        Section { title: qsTr("Appearance"); visible: sidebar.tool === 6 }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: sidebar.tool === 6
+
+            Repeater {
+                model: [qsTr("Circle"), qsTr("Rounded square")]
+                delegate: VisualChoice {
+                    id: shape
+                    required property int index
+                    required property string modelData
+                    objectName: "editor-badge-shape-" + index
+                    Layout.fillHeight: true
+                    text: modelData
+                    checked: Boolean(sidebar.style.square) === (index === 1)
+                    onClicked: sidebar.document.setPropertyValue("square", index === 1)
+
+                    contentItem: ColumnLayout {
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: shape.index === 0 ? 10 : 4
+                            color: shape.ink
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: shape.text
+                            color: shape.ink
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+            }
         }
-        PropertyColors {
-            id: ink
-            key: "color"
-            label: properties.hasStroke ? qsTr("Stroke") : qsTr("Color")
-            visible: properties.hasStroke || properties.tool === 5 || properties.tool === 6 || properties.tool === 9
-        }
-        Label { text: qsTr("Stroke width"); visible: widthControl.visible }
+
         PropertyNumber {
-            id: widthControl
-            objectName: "editor-stroke-width"
-            key: "width"
-            Accessible.name: qsTr("Stroke width")
-            visible: properties.hasStroke
+            id: sizeControl
+            controlName: "editor-badge-size"
+            key: "size"
+            label: qsTr("Badge size (px)")
+            visible: sidebar.tool === 6
         }
-        Label { text: qsTr("Corner radius"); visible: radiusControl.visible }
-        PropertyNumber {
-            id: radiusControl
-            key: "radius"
-            from: 0
-            Accessible.name: qsTr("Corner radius")
-            visible: properties.tool === 2
+        Slider {
+            objectName: "editor-badge-size-slider"
+            Layout.fillWidth: true
+            visible: sizeControl.visible
+            Accessible.name: sizeControl.label
+            from: 1
+            to: 256
+            stepSize: 1
+            live: false
+            value: sidebar.style.size ?? from
+            onMoved: {
+                if (!pressed)
+                    sidebar.document.setPropertyValue("size", value);
+            }
+            onPressedChanged: {
+                if (!pressed)
+                    sidebar.document.setPropertyValue("size", value);
+            }
         }
-        Button {
-            text: qsTr("Edit text")
-            visible: properties.tool === 5 && sidebar.document.selection.width > 0
-            onClicked: sidebar.document.editSelectedText()
+
+        Section {
+            title: sidebar.hasStroke ? qsTr("Stroke") : qsTr("Color")
+            visible: sidebar.hasStroke || sidebar.tool === 5 || sidebar.tool === 9
         }
+
+        EditorColorProperty {
+            propertyKey: "color"
+            label: sidebar.hasStroke ? qsTr("Stroke") : qsTr("Color")
+            value: sidebar.style.color ?? "transparent"
+            visible: sidebar.hasStroke || sidebar.hasFont
+            onColorChosen: color => sidebar.document.setPropertyValue(propertyKey, color)
+            onCustomRequested: field => {
+                colorPicker.key = propertyKey;
+                colorPicker.begin(field, value, value);
+            }
+        }
+
+        Section { title: qsTr("Typography"); visible: sidebar.hasFont }
+
         Button {
             id: fontButton
             objectName: "editor-font-button"
-            text: qsTr("Font…")
-            visible: properties.tool === 5 || properties.tool === 6 || properties.tool === 9
-            onClicked: fontPicker.begin(fontButton, sidebar.document.properties, properties.tool === 6)
+            Layout.fillWidth: true
+            readonly property var fontWeight: fontPicker.namedWeights.find(option => option.value === sidebar.style.weight)
+            visible: sidebar.hasFont
+            text: sidebar.style.family ?? ""
+            Accessible.name: qsTr("%1, %2").arg(text).arg(fontDetails.text)
+            onClicked: fontPicker.begin(fontButton, sidebar.style, sidebar.tool === 6)
+
+            contentItem: ColumnLayout {
+                Label {
+                    Layout.fillWidth: true
+                    text: fontButton.text
+                    color: fontButton.palette.buttonText
+                    elide: Text.ElideRight
+                }
+                Label {
+                    id: fontDetails
+                    Layout.fillWidth: true
+                    color: fontButton.palette.buttonText
+                    wrapMode: Text.WordWrap
+                    text: {
+                        const weight = fontButton.fontWeight?.label ?? qsTr("Custom (%1)").arg(sidebar.style.weight ?? "");
+                        const posture = sidebar.style.italic ? qsTr("Italic") : qsTr("Upright");
+                        return sidebar.tool === 6 ? qsTr("%1 · %2").arg(weight).arg(posture)
+                            : qsTr("%1 · %2 · %3 px").arg(weight).arg(posture).arg(sidebar.style.size ?? "");
+                    }
+                }
+            }
         }
-        ComboBox {
-            id: badgeStyle
-            visible: properties.tool === 6
-            Accessible.name: qsTr("Number badge style")
-            model: [qsTr("Circle"), qsTr("Rounded square")]
-            currentIndex: sidebar.document.properties.square ? 1 : 0
-            onActivated: index => sidebar.document.setPropertyValue("square", index === 1)
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: sidebar.hasStroke
+            spacing: 2
+
+            Repeater {
+                model: [1, 3, 5, 8, 12]
+                delegate: VisualChoice {
+                    id: stroke
+                    required property int modelData
+                    objectName: "editor-stroke-preset-" + modelData
+                    text: qsTr("%1 px").arg(modelData)
+                    Accessible.name: qsTr("Stroke width: %1").arg(text)
+                    checked: sidebar.style.width === modelData
+                    onClicked: sidebar.document.setPropertyValue("width", modelData)
+
+                    contentItem: ColumnLayout {
+                        spacing: 3
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: 12
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: parent.width
+                                height: stroke.modelData
+                                radius: height / 2
+                                color: stroke.ink
+                            }
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            // The section's precise input supplies the source-pixel unit.
+                            text: stroke.modelData
+                            color: stroke.ink
+                        }
+                    }
+                }
+            }
         }
-        Label { text: qsTr("Badge size"); visible: sizeControl.visible }
+
         PropertyNumber {
-            id: sizeControl
-            key: "size"
-            Accessible.name: qsTr("Badge size")
-            visible: properties.tool === 6
+            id: widthControl
+            controlName: "editor-stroke-width"
+            key: "width"
+            label: qsTr("Width (px)")
+            visible: sidebar.hasStroke
         }
-        Label { text: qsTr("Mode"); visible: obscureMode.visible }
+        PropertyNumber {
+            id: radiusControl
+            controlName: "editor-corner-radius"
+            key: "radius"
+            minimum: 0
+            label: qsTr("Corner radius (px)")
+            visible: sidebar.tool === 2
+        }
+
+        Section { title: qsTr("Mode"); visible: sidebar.tool === 7 }
+
         ComboBox {
             id: obscureMode
             objectName: "editor-obscure-mode"
+            Layout.fillWidth: true
             Accessible.name: qsTr("Obscure mode")
-            visible: properties.tool === 7
+            visible: sidebar.tool === 7
             model: [qsTr("Blur"), qsTr("Redact")]
-            currentIndex: sidebar.document.properties.redact ? 1 : 0
+            currentIndex: sidebar.style.redact ? 1 : 0
             onActivated: index => sidebar.document.setPropertyValue("redact", index === 1)
         }
-        Label { text: qsTr("Blur strength"); visible: strengthControl.visible }
         PropertyNumber {
             id: strengthControl
-            objectName: "editor-blur-strength"
+            controlName: "editor-blur-strength"
             key: "strength"
-            Accessible.name: qsTr("Blur strength")
-            visible: properties.tool === 7 && !sidebar.document.properties.redact
+            label: qsTr("Blur strength (px)")
+            visible: sidebar.tool === 7 && !sidebar.style.redact
+        }
+
+        RowLayout {
+            visible: sidebar.hasSelection
+            Button {
+                text: qsTr("Edit text")
+                visible: sidebar.tool === 5
+                onClicked: sidebar.document.editSelectedText()
+            }
+            Button {
+                text: qsTr("Delete")
+                onClicked: sidebar.document.deleteSelection()
+            }
         }
     }
 }
