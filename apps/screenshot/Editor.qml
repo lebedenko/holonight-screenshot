@@ -301,6 +301,13 @@ FocusScope {
             previousFocus = null;
         }
 
+        background: Rectangle {
+            radius: 8
+            color: editor.palette.window
+            border.color: editor.palette.mid
+            border.width: 1
+        }
+
         contentItem: ColumnLayout {
             id: closeContents
             spacing: 12
