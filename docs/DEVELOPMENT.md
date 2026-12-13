@@ -1,0 +1,90 @@
+# HoloNight Screenshot development
+
+## Build and run
+
+Build on the host with CMake 3.25+, Ninja, Task, pkg-config, C and C++23 compilers, libwayland-client, `wayland-scanner`, the `wayland-protocols` XML files, LayerShellQt 6.6+, toml++, and Qt 6.11+ (Core, D-Bus, Gui, Widgets, Quick, Quick Controls, Wayland Client, and Test for the development preset). On Arch Linux, `qt6-base` provides Qt Wayland Client. Screenshot has no HoloNight package dependencies. Region selection also requires the compositor's `zwlr_layer_shell_v1` protocol.
+
+```sh
+task build
+task test
+task run
+task run -- --help
+task run PRESET=release -- --version
+```
+
+## Stage the HoloNight color picker backend
+
+To try the HoloNight frozen preview, install this project into a staging prefix.
+Configure the sibling `xdg-desktop-portal-holonight` with
+`-DHOLONIGHT_PORTAL_SCREENSHOT=ON` and put the staging prefix first in its
+`CMAKE_PREFIX_PATH` so it links the updated capture library. Build and install
+the portal into the same prefix. Add the prefix's `bin` to `PATH` and its
+`share` to `XDG_DATA_DIRS` in the staged session. Add this preference under
+`[preferred]` in the staged session's active portal configuration, keeping
+its other preferences, then start the portal broker in that session.
+
+```ini
+org.freedesktop.impl.portal.Screenshot=holonight
+```
+
+See [portal configuration lookup](https://flatpak.github.io/xdg-desktop-portal/docs/portals.conf.html)
+for the active configuration file. Keep the session's Access backend
+configured if the broker requires it to expose Screenshot. The HoloNight
+backend returns the selected sRGB tuple to the caller. The standalone app writes the clipboard after it
+receives a valid tuple.
+
+## Code quality
+
+Run `task check` with Docker for the pinned Arch acceptance gate. It runs the
+quality-helper tests, formatting checks, REUSE, clang-tidy, QML lint, and CTest.
+Run `task check:integration` to also stage the Release installation and build
+and test against the installed capture package. GitHub Acceptance runs that
+same integration gate.
+
+For the optional native checks, install `clazy-standalone`, `cppcheck` with
+its Qt library model, and `valgrind` alongside the native build tools. QML lint uses `qmllint`
+from the Qt SDK selected by CMake. The sanitizer preset requires a compiler
+and runtimes that support both ASan and UBSan. Valgrind on glibc needs debug
+symbols that match the host's dynamic loader.
+
+| Task | What it does |
+| --- | --- |
+| `task format` | Format owned C and C++ files in place with the pinned container tools. |
+| `task format-check` | Check C and C++ formatting without editing files. |
+| `task tidy` | Build and analyze owned translation units in the selected preset. |
+| `task clazy` | Run the default Qt checks on owned translation units and treat warnings as errors. |
+| `task asan-ubsan` | Build separately and run all nine offscreen CTest entries with ASan and fatal UBSan. |
+| `task valgrind` | Run the uninstrumented dev capture, editor, region, and PNG output tests offscreen. Memcheck errors and definite or indirect leaks fail the task. |
+| `task cppcheck` | Analyze owned translation units with Qt modeling and warning, performance, and portability checks. Findings fail the task. |
+| `task qml-lint` | Lint the launcher, editor, and region overlay. |
+| `task license-check` | Validate REUSE metadata. |
+
+`tidy`, `clazy`, `cppcheck`, and `qml-lint` default to `dev` and accept
+`PRESET=release`. For example, run `task clazy PRESET=release`.
+The static analyzers exclude generated Qt and Wayland translation units.
+Clang-tidy runs up to four translation units concurrently by default, limited
+by available CPUs. Set `TIDY_JOBS=2 task tidy` to change the native analysis
+limit.
+The session test requires
+local Unix socket access in both test suites. Run the sanitizer suite in an
+environment that lets LeakSanitizer inspect its processes.
+
+## Check delayed region capture on Hyprland
+
+The default asks the capture provider to exclude the pointer. On the tested Hyprland 0.57.2 session, the pointer appeared in both the tooltip capture and the equivalent direct grim capture without `-c`.
+
+To try a delayed capture on Hyprland with Lua configuration, replace the executable and destination with absolute paths and choose a free key combination.
+
+```sh
+hyprctl eval 'hl.bind("SUPER + SHIFT + F10", hl.dsp.exec_cmd("/path/to/holonight-screenshot --region --delay-ms 3000 --output /tmp/holonight-region.png"))'
+```
+
+Press the shortcut and open a menu within three seconds, then repeat while hovering over a control until its tooltip appears. Check that the source application keeps focus until the overlay appears. Drag around the frozen menu or tooltip and press Enter. Inspect each PNG before taking the next capture. Remove the temporary binding after the check.
+
+```sh
+hyprctl eval 'hl.unbind("SUPER + SHIFT + F10")'
+```
+
+The controller contract, coordinate convention and subsequent milestones are described in the [capture design](capture.md). The [AI-DLC workflow](aidlc/README.md) explains how to spec, implement, and verify changes.
+
+See the [user guide](USAGE.md) for capture options and configuration.
