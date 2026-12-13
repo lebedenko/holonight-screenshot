@@ -7,6 +7,8 @@ import QtQuick.Controls.impl as Impl
 ScrollView {
     id: sidebar
 
+    readonly property int panelWidth: 264
+
     required property var workflow
     required property var document
     required property var tools
@@ -27,24 +29,27 @@ ScrollView {
     readonly property var toolBinding: toolBindings.find(binding => binding.tool === tool)
 
     component Section: ColumnLayout {
+        id: section
         required property string title
+        property int dividerSpacing: 4
         Layout.fillWidth: true
-        spacing: 6
+        spacing: 7
 
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 1
-            color: Qt.alpha(sidebar.palette.mid, 0.55)
+            Layout.topMargin: section.dividerSpacing
+            color: Qt.alpha(sidebar.palette.mid, 0.45)
         }
         Label {
-            text: parent.title
+            text: section.title
             font.weight: Font.DemiBold
         }
     }
 
     component VisualChoice: Button {
         id: choice
-        readonly property color ink: checked ? palette.highlightedText : palette.buttonText
+        readonly property color ink: checked ? palette.highlight : palette.buttonText
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         checkable: true
@@ -52,10 +57,10 @@ ScrollView {
 
         background: Rectangle {
             implicitHeight: 36
-            radius: 4
-            color: choice.checked ? choice.palette.highlight
+            radius: 7
+            color: choice.checked ? Qt.tint(choice.palette.base, Qt.alpha(choice.palette.highlight, 0.13))
                 : (choice.hovered || choice.down ? choice.palette.midlight : choice.palette.button)
-            border.color: choice.visualFocus ? choice.ink : choice.palette.mid
+            border.color: choice.visualFocus || choice.checked ? choice.palette.highlight : choice.palette.mid
             border.width: choice.visualFocus ? 2 : 1
         }
     }
@@ -66,6 +71,7 @@ ScrollView {
         required property string label
         required property string controlName
         property int minimum: 1
+        property bool inlineUnit: false
         readonly property alias inputFocused: spin.activeFocus
         Layout.fillWidth: true
 
@@ -76,6 +82,7 @@ ScrollView {
         }
         SpinBox {
             id: spin
+            Layout.preferredWidth: row.inlineUnit ? 112 : implicitWidth
             objectName: row.controlName
             Accessible.name: row.label
             editable: true
@@ -83,6 +90,68 @@ ScrollView {
             to: 256
             value: sidebar.style[row.key] ?? from
             onValueModified: sidebar.document.setPropertyValue(row.key, value)
+
+            // Keep the unit separate from the locale-aware numeric input.
+            contentItem: TextField {
+                background: null
+                padding: 0
+                leftPadding: 0
+                text: spin.displayText
+                font: spin.font
+                color: spin.palette.text
+                selectionColor: spin.palette.highlight
+                selectedTextColor: spin.palette.highlightedText
+                horizontalAlignment: Qt.AlignHCenter
+                verticalAlignment: Qt.AlignVCenter
+                rightPadding: unit.visible ? unit.implicitWidth + 3 : 0
+                selectByMouse: true
+                validator: spin.validator
+                inputMethodHints: spin.inputMethodHints
+
+                Label {
+                    id: unit
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: row.inlineUnit
+                    text: qsTr("px")
+                    color: spin.palette.text
+                }
+            }
+
+            background: Rectangle {
+                implicitWidth: 116
+                implicitHeight: 32
+                radius: 7
+                color: spin.palette.base
+                border.color: spin.activeFocus ? spin.palette.highlight : spin.palette.mid
+                border.width: spin.activeFocus ? 2 : 1
+            }
+
+            up.indicator: StepIndicator {
+                x: spin.mirrored ? 1 : spin.width - width - 1
+                text: "+"
+                pressed: spin.up.pressed
+            }
+
+            down.indicator: StepIndicator {
+                x: spin.mirrored ? spin.width - width - 1 : 1
+                text: "−"
+                pressed: spin.down.pressed
+            }
+        }
+    }
+
+    component StepIndicator: Label {
+        id: step
+        required property bool pressed
+        y: 1
+        width: 25
+        height: parent.height - 2
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        background: Rectangle {
+            radius: 6
+            color: step.pressed ? step.palette.midlight : step.palette.button
         }
     }
 
@@ -115,12 +184,11 @@ ScrollView {
 
     onDocumentChanged: closePickers()
 
-    Layout.preferredWidth: 240
+    Layout.minimumWidth: panelWidth
+    Layout.preferredWidth: panelWidth
+    Layout.maximumWidth: panelWidth
     Layout.fillHeight: true
-    leftPadding: 12
-    rightPadding: 12
-    topPadding: 12
-    bottomPadding: 12
+    padding: 12
     contentWidth: availableWidth
     clip: true
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -129,29 +197,72 @@ ScrollView {
         radius: 6
     }
 
+    Connections {
+        target: sidebar.Window.window
+        function onActiveFocusItemChanged() {
+            const field = sidebar.Window.window?.activeFocusItem;
+            const flickable = sidebar.contentItem as Flickable;
+            for (let item = field; item && flickable; item = item.parent) {
+                if (item !== fields)
+                    continue;
+                const top = field.mapToItem(flickable.contentItem, 0, 0).y;
+                const bottom = top + field.height;
+                const viewportBottom = flickable.contentY + flickable.height;
+                if (top < flickable.contentY)
+                    flickable.contentY = top;
+                else if (bottom > viewportBottom)
+                    flickable.contentY = bottom - flickable.height;
+                break;
+            }
+        }
+    }
+
     ColumnLayout {
+        id: fields
         width: sidebar.availableWidth
         enabled: !sidebar.document.busy
-        spacing: 8
+        spacing: 6
 
         RowLayout {
             Layout.fillWidth: true
 
-            Impl.IconImage {
-                Layout.preferredWidth: 20
-                Layout.preferredHeight: 20
-                source: "qrc:/screenshot/icons/" + (sidebar.toolBinding?.icon ?? "select") + ".svg"
-                color: sidebar.palette.windowText
+            spacing: 9
+
+            Rectangle {
+                implicitWidth: 36
+                implicitHeight: 36
+                radius: 9
+                color: Qt.tint(sidebar.palette.window, Qt.alpha(sidebar.palette.highlight, 0.16))
+
+                Impl.IconImage {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    source: "qrc:/screenshot/icons/" + (sidebar.toolBinding?.icon ?? "select") + ".svg"
+                    color: sidebar.palette.windowText
+                }
             }
             Label {
                 Layout.fillWidth: true
+                objectName: "editor-tool-title"
                 text: sidebar.tools[sidebar.tool] ?? ""
-                font.bold: true
+                font.weight: Font.DemiBold
+                font.pointSize: 14
                 wrapMode: Text.WordWrap
             }
             Label {
                 text: sidebar.toolBinding?.shortcut ?? ""
+                visible: text.length > 0
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 4
+                bottomPadding: 4
                 color: sidebar.palette.windowText
+                background: Rectangle {
+                    radius: 5
+                    color: sidebar.palette.base
+                    border.color: sidebar.palette.mid
+                }
             }
         }
 
@@ -171,9 +282,31 @@ ScrollView {
 
         Section { title: qsTr("Appearance"); visible: sidebar.tool === 6 }
 
+        Section {
+            title: sidebar.hasStroke ? qsTr("Stroke") : qsTr("Color")
+            dividerSpacing: sidebar.hasFill ? 12 : 4
+            visible: sidebar.hasStroke || sidebar.tool === 5 || sidebar.tool === 9
+        }
+
+        EditorColorProperty {
+            propertyKey: "color"
+            label: sidebar.hasStroke ? qsTr("Stroke") : qsTr("Color")
+            value: sidebar.style.color ?? "transparent"
+            visible: sidebar.hasStroke || sidebar.hasFont
+            onColorChosen: color => sidebar.document.setPropertyValue(propertyKey, color)
+            onCustomRequested: field => {
+                colorPicker.key = propertyKey;
+                colorPicker.begin(field, value, value);
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             visible: sidebar.tool === 6
+
+            Label {
+                text: qsTr("Shape")
+            }
 
             Repeater {
                 model: [qsTr("Circle"), qsTr("Rounded square")]
@@ -183,24 +316,29 @@ ScrollView {
                     required property string modelData
                     objectName: "editor-badge-shape-" + index
                     Layout.fillHeight: true
+                    padding: 6
                     text: modelData
                     checked: Boolean(sidebar.style.square) === (index === 1)
                     onClicked: sidebar.document.setPropertyValue("square", index === 1)
 
-                    contentItem: ColumnLayout {
+                    ToolTip.text: text
+                    ToolTip.visible: hovered || visualFocus
+
+                    contentItem: Item {
                         Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: 20
-                            implicitHeight: 20
-                            radius: shape.index === 0 ? 10 : 4
-                            color: shape.ink
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: shape.text
-                            color: shape.ink
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
+                            anchors.centerIn: parent
+                            width: 22
+                            height: 22
+                            radius: shape.index === 0 ? 11 : 5
+                            color: "transparent"
+                            border.color: shape.ink
+
+                            Label {
+                                anchors.centerIn: parent
+                                text: "1"
+                                color: shape.ink
+                                font.weight: Font.DemiBold
+                            }
                         }
                     }
                 }
@@ -211,7 +349,8 @@ ScrollView {
             id: sizeControl
             controlName: "editor-badge-size"
             key: "size"
-            label: qsTr("Badge size (px)")
+            label: qsTr("Badge size")
+            inlineUnit: true
             visible: sidebar.tool === 6
         }
         Slider {
@@ -234,23 +373,6 @@ ScrollView {
             }
         }
 
-        Section {
-            title: sidebar.hasStroke ? qsTr("Stroke") : qsTr("Color")
-            visible: sidebar.hasStroke || sidebar.tool === 5 || sidebar.tool === 9
-        }
-
-        EditorColorProperty {
-            propertyKey: "color"
-            label: sidebar.hasStroke ? qsTr("Stroke") : qsTr("Color")
-            value: sidebar.style.color ?? "transparent"
-            visible: sidebar.hasStroke || sidebar.hasFont
-            onColorChosen: color => sidebar.document.setPropertyValue(propertyKey, color)
-            onCustomRequested: field => {
-                colorPicker.key = propertyKey;
-                colorPicker.begin(field, value, value);
-            }
-        }
-
         Section { title: qsTr("Typography"); visible: sidebar.hasFont }
 
         Button {
@@ -263,28 +385,56 @@ ScrollView {
             Accessible.name: qsTr("%1, %2").arg(text).arg(fontDetails.text)
             onClicked: fontPicker.begin(fontButton, sidebar.style, sidebar.tool === 6)
 
-            contentItem: ColumnLayout {
-                Label {
+            background: Rectangle {
+                implicitHeight: 44
+                radius: 7
+                color: fontButton.hovered || fontButton.down ? fontButton.palette.button : fontButton.palette.base
+                border.color: fontButton.visualFocus ? fontButton.palette.highlight : fontButton.palette.mid
+                border.width: fontButton.visualFocus ? 2 : 1
+            }
+
+            contentItem: RowLayout {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: fontButton.text
-                    color: fontButton.palette.buttonText
-                    elide: Text.ElideRight
+                    spacing: 1
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: fontButton.text
+                        color: fontButton.palette.buttonText
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        id: fontDetails
+                        Layout.fillWidth: true
+                        color: fontButton.palette.buttonText
+                        elide: Text.ElideRight
+                        text: {
+                            const weight = fontButton.fontWeight?.label ?? qsTr("Custom (%1)").arg(sidebar.style.weight ?? "");
+                            const face = sidebar.style.italic ? qsTr("%1 · Italic").arg(weight) : weight;
+                            if (sidebar.tool === 6)
+                                return face;
+                            const posture = sidebar.style.italic ? qsTr("Italic") : qsTr("Upright");
+                            return qsTr("%1 · %2 · %3 px").arg(weight).arg(posture).arg(sidebar.style.size ?? "");
+                        }
+                    }
                 }
                 Label {
-                    id: fontDetails
-                    Layout.fillWidth: true
+                    text: "▾"
                     color: fontButton.palette.buttonText
-                    wrapMode: Text.WordWrap
-                    text: {
-                        const weight = fontButton.fontWeight?.label ?? qsTr("Custom (%1)").arg(sidebar.style.weight ?? "");
-                        const posture = sidebar.style.italic ? qsTr("Italic") : qsTr("Upright");
-                        return sidebar.tool === 6 ? qsTr("%1 · %2").arg(weight).arg(posture)
-                            : qsTr("%1 · %2 · %3 px").arg(weight).arg(posture).arg(sidebar.style.size ?? "");
-                    }
                 }
             }
         }
 
+        PropertyNumber {
+            id: widthControl
+            Layout.topMargin: sidebar.hasFill ? 8 : 0
+            controlName: "editor-stroke-width"
+            key: "width"
+            label: qsTr("Width")
+            inlineUnit: true
+            visible: sidebar.hasStroke
+        }
         RowLayout {
             Layout.fillWidth: true
             visible: sidebar.hasStroke
@@ -301,23 +451,15 @@ ScrollView {
                     checked: sidebar.style.width === modelData
                     onClicked: sidebar.document.setPropertyValue("width", modelData)
 
-                    contentItem: ColumnLayout {
-                        spacing: 3
-                        Item {
-                            Layout.fillWidth: true
-                            implicitHeight: 12
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: parent.width
-                                height: stroke.modelData
-                                radius: height / 2
-                                color: stroke.ink
-                            }
-                        }
-                        Label {
-                            Layout.alignment: Qt.AlignHCenter
-                            // The section's precise input supplies the source-pixel unit.
-                            text: stroke.modelData
+                    ToolTip.text: text
+                    ToolTip.visible: hovered || visualFocus
+
+                    contentItem: Item {
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: parent.width
+                            height: stroke.modelData
+                            radius: height / 2
                             color: stroke.ink
                         }
                     }
@@ -325,13 +467,6 @@ ScrollView {
             }
         }
 
-        PropertyNumber {
-            id: widthControl
-            controlName: "editor-stroke-width"
-            key: "width"
-            label: qsTr("Width (px)")
-            visible: sidebar.hasStroke
-        }
         PropertyNumber {
             id: radiusControl
             controlName: "editor-corner-radius"
@@ -351,6 +486,13 @@ ScrollView {
             visible: sidebar.tool === 7
             model: [qsTr("Blur"), qsTr("Redact")]
             currentIndex: sidebar.style.redact ? 1 : 0
+            background: Rectangle {
+                implicitHeight: 36
+                radius: 7
+                color: obscureMode.hovered || obscureMode.down ? obscureMode.palette.button : obscureMode.palette.base
+                border.color: obscureMode.visualFocus ? obscureMode.palette.highlight : obscureMode.palette.mid
+                border.width: obscureMode.visualFocus ? 2 : 1
+            }
             onActivated: index => sidebar.document.setPropertyValue("redact", index === 1)
         }
         PropertyNumber {

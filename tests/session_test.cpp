@@ -2024,7 +2024,7 @@ text_font_size = 36
     // Settle the offscreen layout before mapping clicks after the resize.
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(fits(clear) && fits(stroke) && fits(fill));
-    QCOMPARE(sidebar->width(), 240);
+    QCOMPARE(sidebar->width(), 264);
     for (const QString& key : {QString("fill"), QString("color")}) {
       for (const QString& color : {QString("#000000"), QString("#ffffff"), QString("#ff0000"), QString("#ffff00"),
                                    QString("#00ffff"), QString("#c178f1")}) {
@@ -2281,12 +2281,48 @@ text_font_size = 36
     };
     const auto property = [&](const char* name) { return document->properties().value(name); };
 
-    document->setTool(EditorDocument::Line);
+    const auto before = [&](QQuickItem* upper, QQuickItem* lower) {
+      return center(upper).y() < center(lower).y();
+    };
+    const auto checkSwatches = [&](const QString& key, int count) {
+      auto* row = item("editor-swatches-" + key);
+      QVERIFY(row && row->isVisible());
+      int visible = 0;
+      for (auto* swatch : row->childItems()) {
+        if (!swatch->objectName().startsWith("editor-")) {
+          continue;
+        }
+        QVERIFY(swatch->isVisible());
+        QVERIFY(swatch->width() >= 32);
+        QVERIFY(swatch->x() >= 0);
+        QVERIFY(swatch->x() + swatch->width() <= row->width() + 0.5);
+        ++visible;
+      }
+      QCOMPARE(visible, count);
+      auto* sidebar = item("editor-tool-settings");
+      QVERIFY(sidebar);
+      const auto left = row->mapToItem(sidebar, QPointF{}).x();
+      QVERIFY(qAbs(left - (sidebar->width() - left - row->width())) < 0.5);
+    };
+
+    document->setTool(EditorDocument::Ellipse);
     QVERIFY(!window->grabWindow().isNull());
     auto* width = item("editor-stroke-width");
     auto* five = item("editor-stroke-preset-5");
     auto* eight = item("editor-stroke-preset-8");
     QVERIFY(width && five && eight);
+    auto* fill = item("editor-swatch-fill");
+    auto* color = item("editor-swatch-color");
+    auto* fills = item("editor-swatches-fill");
+    auto* strokes = item("editor-swatches-color");
+    QVERIFY(fill && color && fills && strokes);
+    QVERIFY(before(fill, fills));
+    QVERIFY(before(fills, color));
+    QVERIFY(before(color, strokes));
+    QVERIFY(before(strokes, width));
+    QVERIFY(before(width, five));
+    checkSwatches("fill", 7);
+    checkSwatches("color", 6);
     click(five);
     QCOMPARE(property("width").toInt(), 5);
     QCOMPARE(width->property("value").toInt(), 5);
@@ -2299,6 +2335,9 @@ text_font_size = 36
     QVERIFY(!eight->property("checked").toBool());
     enter(width, "8");
     QVERIFY(eight->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Up);
+    QCOMPARE(property("width").toInt(), 9);
+    QVERIFY(!eight->property("checked").toBool());
 
     document->setTool(EditorDocument::Number);
     QVERIFY(!window->grabWindow().isNull());
@@ -2307,6 +2346,14 @@ text_font_size = 36
     auto* circle = item("editor-badge-shape-0");
     auto* square = item("editor-badge-shape-1");
     QVERIFY(slider && size && circle && square);
+    auto* typography = item("editor-font-button");
+    QVERIFY(typography);
+    QVERIFY(before(color, strokes));
+    QVERIFY(before(strokes, circle));
+    QVERIFY(before(circle, size));
+    QVERIFY(before(size, slider));
+    QVERIFY(before(slider, typography));
+    checkSwatches("color", 6);
     click(square);
     QVERIFY(property("square").toBool());
     QVERIFY(square->property("checked").toBool());
@@ -2333,6 +2380,13 @@ text_font_size = 36
     QCOMPARE(edits.count(), 2);
     QCOMPARE(property("size").toInt(), dragged - 1);
     QCOMPARE(size->property("value").toInt(), dragged - 1);
+
+    document->setTool(EditorDocument::AnnotationBox);
+    QVERIFY(!window->grabWindow().isNull());
+    auto* title = item("editor-tool-title");
+    QVERIFY(title);
+    QCOMPARE(title->property("text").toString(), QString("Annotation Box"));
+    QCOMPARE(title->property("lineCount").toInt(), 1);
   }
 
   void editorFontDialogDraftsAndRestoresFocus_data() {
@@ -2807,7 +2861,7 @@ text_font_size = 36
     const QStringList icons{
         "select", "pen",  "rectangle", "ellipse",       "arrow",         "line",         "text", "annotation-box",
         "number", "blur", "crop",      "minus",         "plus",          "window-close", "undo", "redo",
-        "zoom",   "copy", "save",      "keyboard-help", "sidebar-right", "palette"};
+        "zoom",   "copy", "save",      "keyboard-help", "sidebar-right"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));
