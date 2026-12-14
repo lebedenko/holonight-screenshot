@@ -1,0 +1,71 @@
+name: Release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git merge-base --is-ancestor HEAD origin/main
+      - run: python3 scripts/ci/container.py integration
+      - run: shellcheck scripts/install.sh scripts/package-release.sh scripts/ci/check-release-assets.sh && shellcheck -s bash -e SC2034 packaging/arch/PKGBUILD.in
+      - run: scripts/package-release.sh HEAD build/release-input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-input
+          path: build/release-input/
+          if-no-files-found: error
+
+  arch:
+    needs: source
+    runs-on: [self-hosted, linux, x64, arch-release]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-input
+          path: build/release-input
+      - name: Build native Arch package
+        working-directory: build/release-input
+        run: |
+          makepkg --cleanbuild --force --noconfirm
+          mkdir -p ../release-assets
+          cp -- holonight-screenshot-*.tar.gz holonight-screenshot-*.pkg.tar.zst ../release-assets/
+          cd ../release-assets
+          sha256sum holonight-screenshot-* > SHA256SUMS
+      - name: Test both downloads in disposable Arch environments
+        run: bash scripts/ci/check-release-assets.sh build/release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: build/release-assets/
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: arch
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: assets
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd assets && sha256sum -c SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --draft \
+            --title "HoloNight Screenshot ${GITHUB_REF_NAME#v}" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md"

@@ -88,3 +88,20 @@ hyprctl eval 'hl.unbind("SUPER + SHIFT + F10")'
 The controller contract, coordinate convention and subsequent milestones are described in the [capture design](capture.md). The [AI-DLC workflow](aidlc/README.md) explains how to spec, implement, and verify changes.
 
 See the [user guide](USAGE.md) for capture options and configuration.
+
+## Release packaging
+
+Run `scripts/package-release.sh HEAD build/release-input` from a committed
+candidate to generate the source archive and the Arch recipe. Run `makepkg`
+as an unprivileged user in the generated recipe directory on Arch x86_64.
+
+Register a dedicated Arch x86_64 GitHub Actions runner with the `arch-release`
+label. Keep its system fully updated and provision `base-devel`, Docker, and
+the generated recipe's build and runtime dependencies before running the job.
+Give the runner user access to Docker. Use an isolated runner restricted to
+this repository and protect the release branch and tag namespace. The pinned
+container qualifies the downloads. The Arch runner builds the shipped binary
+package against its native packages.
+
+Dispatch Release on main to produce downloadable workflow artifacts. A matching
+version tag additionally creates a draft release after package verification.

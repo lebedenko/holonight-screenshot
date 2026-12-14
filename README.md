@@ -7,6 +7,8 @@ HoloNight Screenshot captures and annotates screenshots on Wayland and provides 
 *HoloNight Screenshot launcher with Region selected*
 
 ## Install
+For standalone downloads, see the [0.1.0 installation instructions](docs/releases/v0.1.0.md).
+The umbrella source workflow below is available for development.
 
 From the root of the [HoloNight umbrella checkout](https://github.com/lebedenko/holonight#installing-from-source), run:
 
