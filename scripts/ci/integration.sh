@@ -7,6 +7,10 @@ cmake --preset release -DCMAKE_INSTALL_PREFIX="$prefix"
 cmake --build --preset release
 cmake --install build/release
 
+desktop-file-validate \
+  "$prefix/share/applications/org.holonight.Screenshot.desktop" \
+  "$prefix/share/applications/org.holonight.ColorPicker.desktop"
+
 cmake --preset dev -B build/installed-consumer \
   -DSCREENSHOT_USE_INSTALLED_CAPTURE=ON -DCMAKE_PREFIX_PATH="$prefix"
 cmake --build build/installed-consumer
