@@ -2,7 +2,7 @@
 
 HoloNight Screenshot captures and annotates screenshots on Wayland and provides a command-line interface for shortcuts and scripts.
 
-![HoloNight Screenshot launcher showing Region, Window, and Screen capture options](docs/screenshots/launcher.png)
+![Decorated HoloNight Screenshot launcher showing Region, Window, and Screen capture options](docs/screenshots/launcher.png)
 
 *HoloNight Screenshot launcher with Region selected*
 
@@ -33,6 +33,8 @@ By default, Capture copies a PNG to the clipboard, submits a notification, and e
 ### Review and annotate a capture
 
 Check **Open annotation editor** before capturing to crop, mark up, blur, or redact the image. Choose **Copy** or **Save** to export the result. Closing the editor manually returns to the launcher with the same settings. See the [editor guide](docs/USAGE.md#review-and-annotate-a-capture) for controls and shortcuts.
+
+![Decorated HoloNight Screenshot annotation editor showing a Ghostty terminal on the desktop with the Ellipse tool selected](docs/screenshots/annotation-editor.png)
 
 ## Command line
 
