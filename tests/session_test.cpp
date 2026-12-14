@@ -1998,8 +1998,10 @@ text_font_size = 36
     QVERIFY(sidebar && stroke && fill && dialog);
 
     const auto swatchButton = [&](const QString& name) {
-      for (auto* grid : sidebar->findChildren<QQuickItem*>()) {
-        for (auto* button : grid->childItems()) {
+      const auto grids = sidebar->findChildren<QQuickItem*>();
+      for (auto* grid : grids) {
+        const auto buttons = grid->childItems();
+        for (auto* button : buttons) {
           if (button->objectName() == name) {
             return button;
           }
@@ -2256,8 +2258,10 @@ text_font_size = 36
       if (auto* named = window->findChild<QQuickItem*>(name)) {
         return named;
       }
-      for (auto* parent : window->findChildren<QQuickItem*>()) {
-        for (auto* child : parent->childItems()) {
+      const auto parents = window->findChildren<QQuickItem*>();
+      for (auto* parent : parents) {
+        const auto children = parent->childItems();
+        for (auto* child : children) {
           if (child->objectName() == name) {
             return child;
           }
@@ -2281,14 +2285,13 @@ text_font_size = 36
     };
     const auto property = [&](const char* name) { return document->properties().value(name); };
 
-    const auto before = [&](QQuickItem* upper, QQuickItem* lower) {
-      return center(upper).y() < center(lower).y();
-    };
+    const auto before = [&](QQuickItem* upper, QQuickItem* lower) { return center(upper).y() < center(lower).y(); };
     const auto checkSwatches = [&](const QString& key, int count) {
       auto* row = item("editor-swatches-" + key);
       QVERIFY(row && row->isVisible());
       int visible = 0;
-      for (auto* swatch : row->childItems()) {
+      const auto swatches = row->childItems();
+      for (auto* swatch : swatches) {
         if (!swatch->objectName().startsWith("editor-")) {
           continue;
         }
@@ -2859,9 +2862,9 @@ text_font_size = 36
       }
     }
     const QStringList icons{
-        "select", "pen",  "rectangle", "ellipse",       "arrow",         "line",         "text", "annotation-box",
-        "number", "blur", "crop",      "minus",         "plus",          "window-close", "undo", "redo",
-        "zoom",   "copy", "save",      "keyboard-help", "sidebar-right"};
+        "select",         "pen",    "rectangle", "ellipse", "arrow", "line",          "text",
+        "annotation-box", "number", "blur",      "crop",    "minus", "plus",          "window-close",
+        "undo",           "redo",   "zoom",      "copy",    "save",  "keyboard-help", "sidebar-right"};
     QCOMPARE(loadedIcons.size(), icons.size());
     for (const auto& name : icons) {
       QVERIFY2(loadedIcons.contains(QUrl("qrc:/screenshot/icons/" + name + ".svg")), qPrintable(name));

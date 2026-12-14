@@ -10,3 +10,16 @@
    ...
    fun:*QProcessPrivate*start*
 }
+
+# Stripped Qt 6.12.1 fallback for the same probe, scoped to the PNG helper test.
+# The capability probe returns EBADF. Valgrind 3.26.0 fixed this diagnostic.
+{
+   qt-6.12.1-stripped-forkfd-waitid-probe
+   Memcheck:Param
+   waitid(infop)
+   fun:syscall
+   obj:*/libQt6Core.so.6.12.1
+   obj:*/libQt6Core.so.6.12.1
+   fun:*screenshot*copyPng*
+   fun:*PngOutputTest*helperFailures*
+}
