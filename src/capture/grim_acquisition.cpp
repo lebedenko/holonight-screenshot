@@ -358,8 +358,10 @@ void GrimAcquisition::finished(int exitCode, QProcess::ExitStatus status) {
     layout_ = std::move(layout->identity);
     mapping_ = std::move(layout->mapping);
     canvas_ = layout->canvas;
+    // Favor encoding speed for the temporary desktop PNG sent over the pipe.
     QStringList arguments{QStringLiteral("-s"), QString::number(mapping_.captureScale, 'g', scalePrecision),
-                          QStringLiteral("-t"), QStringLiteral("png")};
+                          QStringLiteral("-t"), QStringLiteral("png"),
+                          QStringLiteral("-l"), QStringLiteral("1")};
     if (cursor_ == CursorPolicy::Include) {
       arguments.append(QStringLiteral("-c"));
     }

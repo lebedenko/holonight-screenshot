@@ -92,7 +92,7 @@ exec /bin/cat "$FIXTURE/frame.png"
     QCOMPARE(failures.size(), 0);
     QFile arguments(path("args"));
     QVERIFY(arguments.open(QIODevice::ReadOnly));
-    QCOMPARE(arguments.readAll(), includeCursor ? "-s 1.5 -t png -c -\n" : "-s 1.5 -t png -\n");
+    QCOMPARE(arguments.readAll(), includeCursor ? "-s 1.5 -t png -l 1 -c -\n" : "-s 1.5 -t png -l 1 -\n");
 
     const auto& frame = get<CaptureFrame>(frames.first().first());
     QCOMPARE(frame.colorSpace(), QColorSpace(QColorSpace::SRgb));
