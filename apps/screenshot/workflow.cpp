@@ -676,18 +676,22 @@ void Workflow::captured(const CaptureFrame& frame) {
     return;
   }
 
-  overlay_ = std::make_unique<RegionOverlay>(frame, static_cast<GrimAcquisition&>(*acquisition_),
-                                             RegionOverlay::Mode::SelectionOnly);
+  const auto mode = !launcher_ && options_.path.isEmpty() && !options_.editor ? RegionOverlay::Mode::SelectionWithEditor
+                                                                              : RegionOverlay::Mode::SelectionOnly;
+  overlay_ = std::make_unique<RegionOverlay>(frame, static_cast<GrimAcquisition&>(*acquisition_), mode);
   connect(overlay_.get(), &RegionOverlay::failed, this, &Workflow::failed, Qt::QueuedConnection);
   connect(overlay_.get(), &RegionOverlay::canceled, this, &Workflow::canceled, Qt::QueuedConnection);
   connect(
       overlay_.get(), &RegionOverlay::selected, this,
-      [this](RegionOverlay::Action, const QImage& crop) { handleResult(crop); }, Qt::QueuedConnection);
+      [this](RegionOverlay::Action action, const QImage& crop) {
+        handleResult(crop, action == RegionOverlay::Action::OpenEditor);
+      },
+      Qt::QueuedConnection);
   overlay_->open();
 }
 
-void Workflow::handleResult(const QImage& image) {
-  if (options_.editor) {
+void Workflow::handleResult(const QImage& image, bool openEditorForCapture) {
+  if (openEditorForCapture || options_.editor) {
     releaseCapture();
     document_.reset(image, config_.annotations, loadToolDefaults());
     if (loadUi()) {

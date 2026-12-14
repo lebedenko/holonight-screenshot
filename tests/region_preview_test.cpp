@@ -12,6 +12,7 @@ class FrozenOutputStub : public QQuickItem {
   void desktopRequested(bool desktop);
   void copyRequested();
   void saveRequested();
+  void editorRequested();
   void cancelRequested();
   void toolRequested(int tool);
   void colorRequested(const QColor& color);

@@ -10,6 +10,7 @@ Module {
         Signal { name: "desktopRequested"; Parameter { name: "desktop"; type: "bool" } }
         Signal { name: "copyRequested" }
         Signal { name: "saveRequested" }
+        Signal { name: "editorRequested" }
         Signal { name: "cancelRequested" }
         Signal { name: "toolRequested"; Parameter { name: "tool"; type: "int" } }
         Signal { name: "colorRequested"; Parameter { name: "color"; type: "QColor" } }

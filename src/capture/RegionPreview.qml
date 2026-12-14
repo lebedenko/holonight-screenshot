@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import Holonight.Screenshot
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Layouts
 
 FrozenOutput {
     id: preview
@@ -11,6 +12,7 @@ FrozenOutput {
     property bool targetChoice: false
     property bool portalMode: false
     property bool selectionOnly: false
+    property bool editorAvailable: false
     property bool pointPicker: false
     property bool pickerActive: false
     property point pickerPoint
@@ -40,17 +42,18 @@ FrozenOutput {
 
         focusPolicy: Qt.NoFocus
         padding: 5
+        width: preview.editorAvailable ? Math.min(implicitWidth, preview.width - 12) : implicitWidth
         background: Rectangle {
             radius: 6
             color: action.down ? "#414763" : action.hovered && action.enabled ? "#30364a" : "transparent"
         }
-        contentItem: Row {
+        contentItem: RowLayout {
             spacing: 6
             opacity: action.enabled ? 1 : 0.45
 
             Rectangle {
-                width: keyLabel.implicitWidth + 10
-                height: 20
+                implicitWidth: keyLabel.implicitWidth + 10
+                implicitHeight: 20
                 radius: 4
                 color: "#303648"
                 border.color: "#42495e"
@@ -67,7 +70,8 @@ FrozenOutput {
             }
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
                 text: action.text
                 font.pixelSize: 13
                 color: "#f2f1ff"
@@ -131,27 +135,48 @@ FrozenOutput {
         x: preview.cropAlignedX(width)
         y: belowCrop + height <= preview.height ? belowCrop
             : aboveCrop >= 0 ? aboveCrop : Math.max(0, cropBottom - height - preview.cropGap)
-        width: selectionButtons.implicitWidth + 12
+        readonly property real buttonWidth: primaryAction.implicitWidth + cancelAction.implicitWidth
+            + selectionButtons.spacing + (preview.editorAvailable ? editorAction.implicitWidth + selectionButtons.spacing : 0)
+
+        width: preview.editorAvailable ? Math.min(preview.width, buttonWidth + 12) : buttonWidth + 12
         height: selectionButtons.implicitHeight + 4
         visible: preview.selectionOnly && preview.hasCrop && preview.visibleCrop.width > 0
         radius: 8
         color: "#191e2c"
         border.color: "#42475d"
 
-        Row {
+        Flow {
             id: selectionButtons
 
             anchors.centerIn: parent
+            width: selectionActions.width - 12
             spacing: 4
 
             SelectionAction {
+                id: primaryAction
+
+                objectName: "region-primary-action"
                 keycap: qsTr("Enter")
-                text: qsTr("Capture")
+                text: preview.editorAvailable ? qsTr("Copy") : qsTr("Capture")
                 enabled: preview.actionsAvailable
                 onClicked: preview.saveRequested()
             }
 
             SelectionAction {
+                id: editorAction
+
+                objectName: "region-editor-action"
+                visible: preview.editorAvailable
+                keycap: qsTr("Shift+Enter")
+                text: qsTr("Open in editor")
+                enabled: preview.actionsAvailable
+                onClicked: preview.editorRequested()
+            }
+
+            SelectionAction {
+                id: cancelAction
+
+                objectName: "region-cancel-action"
                 keycap: qsTr("Esc")
                 text: qsTr("Cancel")
                 onClicked: preview.cancelRequested()

@@ -4,6 +4,7 @@
 
 #include <QFile>
 #include <QGuiApplication>
+#include <QQuickItem>
 #include <QQuickView>
 #include <QScreen>
 #include <QSignalSpy>
@@ -28,7 +29,138 @@ constexpr auto monitor = R"([{"id":0,"name":"test","width":8,"height":8,"x":0,"y
 class RegionOverlayTest final : public QObject {
   Q_OBJECT
 
+  static void prepareFixtures(const QTemporaryDir& fixtures) {
+    QVERIFY(fixtures.isValid());
+    QVERIFY(writeFixture(fixtures.filePath("layout.json"), monitor));
+    QVERIFY(writeFixture(fixtures.filePath("hyprctl"), "#!/bin/sh\nexec /bin/cat \"${0%/*}/layout.json\"\n"));
+    QVERIFY(writeFixture(fixtures.filePath("grim"), "#!/bin/sh\nexec /bin/cat \"${0%/*}/frame.png\"\n"));
+    QImage fixture(8, 8, QImage::Format_RGB32);
+    fixture.fill(Qt::blue);
+    QVERIFY(fixture.save(fixtures.filePath("frame.png")));
+    qputenv("PATH", QFile::encodeName(fixtures.path()));
+    qputenv("XDG_CURRENT_DESKTOP", "Hyprland");
+  }
+
  private slots:
+  void selectionActions_data() {
+    QTest::addColumn<bool>("withEditor");
+    QTest::addColumn<int>("key");
+    QTest::addColumn<Qt::KeyboardModifiers>("modifiers");
+    QTest::addColumn<QString>("button");
+    QTest::addColumn<RegionOverlay::Action>("action");
+    using Action = RegionOverlay::Action;
+    QTest::newRow("return") << true << int(Qt::Key_Return) << Qt::KeyboardModifiers{} << QString{} << Action::Copy;
+    QTest::newRow("keypad-enter") << true << int(Qt::Key_Enter) << Qt::KeyboardModifiers(Qt::KeypadModifier)
+                                  << QString{} << Action::Copy;
+    QTest::newRow("shift-return") << true << int(Qt::Key_Return) << Qt::KeyboardModifiers(Qt::ShiftModifier)
+                                  << QString{} << Action::OpenEditor;
+    QTest::newRow("shift-keypad-enter") << true << int(Qt::Key_Enter) << (Qt::ShiftModifier | Qt::KeypadModifier)
+                                        << QString{} << Action::OpenEditor;
+    QTest::newRow("click-copy") << true << 0 << Qt::KeyboardModifiers{} << QStringLiteral("region-primary-action")
+                                << Action::Copy;
+    QTest::newRow("click-editor") << true << 0 << Qt::KeyboardModifiers{} << QStringLiteral("region-editor-action")
+                                  << Action::OpenEditor;
+    QTest::newRow("single-action") << false << int(Qt::Key_Return) << Qt::KeyboardModifiers{} << QString{}
+                                   << Action::Select;
+  }
+
+  void selectionActions() {
+    QFETCH(bool, withEditor);
+    QFETCH(int, key);
+    QFETCH(Qt::KeyboardModifiers, modifiers);
+    QFETCH(QString, button);
+    QFETCH(RegionOverlay::Action, action);
+
+    QTemporaryDir fixtures;
+    prepareFixtures(fixtures);
+    if (QTest::currentTestFailed()) {
+      return;
+    }
+    GrimAcquisition acquisition;
+    QSignalSpy captured(&acquisition, &DesktopAcquisition::captured);
+    acquisition.start(CursorPolicy::Exclude);
+    QTRY_COMPARE(captured.size(), 1);
+
+    auto* screen = QGuiApplication::primaryScreen();
+    const QSize expected = screen->size();
+    QImage image(expected, QImage::Format_RGB32);
+    image.fill(Qt::blue);
+    DesktopMapping mapping{
+        {{screen->name(), QRectF(screen->geometry()), OutputTransform::Normal, 1, QRect(QPoint(), expected)}}, 1};
+    const auto mode = withEditor ? RegionOverlay::Mode::SelectionWithEditor : RegionOverlay::Mode::SelectionOnly;
+    RegionOverlay overlay(CaptureFrame(image, mapping), acquisition, mode);
+    QSignalSpy selected(&overlay, &RegionOverlay::selected);
+    overlay.openViews();
+    QVERIFY(!overlay.surfaces_.empty());
+    auto* view = overlay.surfaces_.front().view.get();
+    view->resize(expected);
+    QTRY_VERIFY(overlay.ready_);
+
+    const QPoint start(40, 50);
+    const QPoint end(160, 130);
+    QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(view, end);
+    QTest::keyClick(view, Qt::Key_Return, Qt::ShiftModifier);
+    QVERIFY(!overlay.pendingAction_);
+    QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, end);
+
+    auto* preview = view->rootObject();
+    auto* strip = preview->findChild<QQuickItem*>("region-selection-actions");
+    auto* primary = preview->findChild<QQuickItem*>("region-primary-action");
+    auto* editor = preview->findChild<QQuickItem*>("region-editor-action");
+    auto* cancel = preview->findChild<QQuickItem*>("region-cancel-action");
+    QVERIFY(strip && primary && editor && cancel);
+    QVERIFY(strip->isVisible());
+    QCOMPARE(editor->isVisible(), withEditor);
+    QCOMPARE(primary->property("text").toString(), withEditor ? QStringLiteral("Copy") : QStringLiteral("Capture"));
+
+    if (withEditor) {
+      QCOMPARE(editor->property("keycap").toString(), QStringLiteral("Shift+Enter"));
+      const qreal wideHeight = strip->height();
+      preview->setWidth(180);
+      QTRY_VERIFY(strip->height() > wideHeight);
+      QVERIFY(strip->x() >= 0 && strip->x() + strip->width() <= preview->width());
+      for (auto* item : {primary, editor, cancel}) {
+        const auto topLeft = item->mapToItem(strip, QPointF{});
+        QVERIFY(topLeft.x() >= 0 && topLeft.x() + item->width() <= strip->width());
+        QVERIFY(topLeft.y() >= 0 && topLeft.y() + item->height() <= strip->height());
+      }
+      preview->setWidth(expected.width());
+      QTRY_COMPARE(strip->height(), wideHeight);
+
+      QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, start);
+      QTest::keyClick(view, Qt::Key_Return);
+      QTest::keyClick(view, Qt::Key_Return, Qt::ShiftModifier);
+      QVERIFY(!overlay.pendingAction_);
+      QVERIFY(!primary->isEnabled());
+      QVERIFY(!editor->isEnabled());
+      QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, start);
+    } else {
+      QTest::keyClick(view, Qt::Key_Return, Qt::ShiftModifier);
+      QTest::keyClick(view, Qt::Key_Enter, Qt::ShiftModifier | Qt::KeypadModifier);
+      QVERIFY(!overlay.pendingAction_);
+    }
+
+    if (key) {
+      QTest::keyClick(view, static_cast<Qt::Key>(key), modifiers);
+    } else {
+      auto* item = preview->findChild<QQuickItem*>(button);
+      QVERIFY(item);
+      const auto center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+      QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+    }
+    QVERIFY(overlay.pendingAction_ == action);
+    QCOMPARE(selected.size(), 0);
+    QVERIFY(!primary->isEnabled());
+    QVERIFY(!editor->isEnabled());
+    QTest::keyClick(view, Qt::Key_Return);
+    QTest::keyClick(view, Qt::Key_Return, Qt::ShiftModifier);
+    QVERIFY(overlay.pendingAction_ == action);
+    QTRY_COMPARE(selected.size(), 1);
+    QCOMPARE(qvariant_cast<RegionOverlay::Action>(selected.front().at(0)), action);
+    QCOMPARE(qvariant_cast<QImage>(selected.front().at(1)), image.copy(QRect(start, QSize(120, 80))));
+  }
+
   void coverageRecovery_data() {
     QTest::addColumn<QString>("scenario");
     QTest::newRow("release-and-confirm") << QStringLiteral("recover");
@@ -39,16 +171,10 @@ class RegionOverlayTest final : public QObject {
   void coverageRecovery() {
     QFETCH(QString, scenario);
     QTemporaryDir fixtures;
-    QVERIFY(fixtures.isValid());
-    QVERIFY(writeFixture(fixtures.filePath("layout.json"), monitor));
-    QVERIFY(writeFixture(fixtures.filePath("hyprctl"), "#!/bin/sh\nexec /bin/cat \"${0%/*}/layout.json\"\n"));
-    QVERIFY(writeFixture(fixtures.filePath("grim"), "#!/bin/sh\nexec /bin/cat \"${0%/*}/frame.png\"\n"));
-    QImage fixture(8, 8, QImage::Format_RGB32);
-    fixture.fill(Qt::blue);
-    QVERIFY(fixture.save(fixtures.filePath("frame.png")));
-    qputenv("PATH", QFile::encodeName(fixtures.path()));
-    qputenv("XDG_CURRENT_DESKTOP", "Hyprland");
-
+    prepareFixtures(fixtures);
+    if (QTest::currentTestFailed()) {
+      return;
+    }
     GrimAcquisition acquisition;
     QSignalSpy captured(&acquisition, &DesktopAcquisition::captured);
     acquisition.start(CursorPolicy::Exclude);

@@ -19,14 +19,14 @@ class GrimAcquisition;
 class RegionOverlay final : public QObject {
   Q_OBJECT
  public:
-  enum class Mode { Cli, Share, PickColor, SelectArea, Desktop, Choice, SelectionOnly };
+  enum class Mode { Cli, Share, PickColor, SelectArea, Desktop, Choice, SelectionOnly, SelectionWithEditor };
   RegionOverlay(CaptureFrame frame, GrimAcquisition& acquisition, Mode mode = Mode::Cli);
   RegionOverlay(CaptureFrame frame, GrimAcquisition& acquisition, Mode mode, QString appName);
   ~RegionOverlay() override;
   void cancel();
   void open();
 
-  enum class Action { Copy, Save, Share, PickColor, Select };
+  enum class Action { Copy, Save, Share, PickColor, Select, OpenEditor };
   Q_ENUM(Action)
 
  signals:
@@ -48,6 +48,8 @@ class RegionOverlay final : public QObject {
   QColor updatePicker(QQuickItem* preview, QPointF point, QPointF localPoint);
   void undo();
   void setDesktop(bool desktop);
+  bool selectionOnly() const;
+  Action primarySelectionAction() const;
   void confirm(Action action);
   void finish(QImage crop = {}, const QString& error = {}, QColor color = {});
 

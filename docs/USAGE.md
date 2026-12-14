@@ -23,12 +23,16 @@ Closing from the toolbar or window manager asks for confirmation when there are 
 | Command | Result |
 | --- | --- |
 | `holonight-screenshot --target screen` | Capture the entire desktop and copy to the clipboard. |
-| `holonight-screenshot --target area` | Use the same region selector as the launcher, then copy to the clipboard. `--region` is an alias. |
+| `holonight-screenshot --target area` | Select an area and choose Copy or Open in editor. `--region` is an alias. |
 | `holonight-screenshot --target window` | Open the window picker, then copy to the clipboard. |
 | `holonight-screenshot --output PATH` | Save a Screen capture directly. Combine with a target to save that target directly. |
 | `holonight-screenshot --editor [--output PATH]` | Open the annotation editor. Defaults to Screen. With a path, Save writes to it when invoked. |
 | `holonight-screenshot --target active-window --output PATH` | Save the window focused when the delay expires. Active Window is CLI-only and supports clipboard output, direct save, and the editor. |
 | `holonight-screenshot --list-targets` | Print the session’s supported target names as a JSON array. |
+
+Bind `holonight-screenshot --region` to one compositor shortcut. Drag out a region, then press **Enter** or click **Copy** to copy the crop and exit. Press **Shift+Enter** or click **Open in editor** to annotate it. The clipboard stays untouched until you choose **Copy** in the editor. Choose **Save** to export to a file. **Esc** cancels region selection.
+
+If you include `--output` or `--editor`, the region selector offers **Capture** and **Cancel**. **Enter** follows the supplied flags and **Shift+Enter** has no action.
 
 Use `--delay-ms N` for a delay in milliseconds (0–2147483647) and `--include-cursor` to request the pointer. The delay starts after any launcher or window picker hides. Screen and Active Window clipboard and direct-save captures use no GUI. PNG output replaces the destination atomically. Direct CLI captures exit with status 0 on success, 1 on error, or 2 when the region selector or window picker is canceled. Help and version work outside a Wayland session.
 

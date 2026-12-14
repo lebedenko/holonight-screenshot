@@ -71,6 +71,7 @@ class FrozenOutput : public QQuickPaintedItem {
   Q_SIGNAL void desktopRequested(bool desktop);
   Q_SIGNAL void copyRequested();
   Q_SIGNAL void saveRequested();
+  Q_SIGNAL void editorRequested();
   Q_SIGNAL void cancelRequested();
   Q_SIGNAL void toolRequested(int tool);
   Q_SIGNAL void colorRequested(const QColor& color);
@@ -286,8 +287,9 @@ void RegionOverlay::showLoadedViews() {
     surface.preview = item;
     item->setFrame(*frame_, surface.output.logicalBounds);
     item->setProperty("primaryOutput", screen == QGuiApplication::primaryScreen());
-    item->setProperty("portalMode", mode_ != Mode::Cli && mode_ != Mode::SelectionOnly);
-    item->setProperty("selectionOnly", mode_ == Mode::SelectionOnly);
+    item->setProperty("portalMode", mode_ != Mode::Cli && !selectionOnly());
+    item->setProperty("selectionOnly", selectionOnly());
+    item->setProperty("editorAvailable", mode_ == Mode::SelectionWithEditor);
     item->setProperty("pointPicker", mode_ == Mode::PickColor);
     item->setProperty("desktop", desktop_);
     item->setProperty("targetChoice", mode_ == Mode::Choice);
@@ -295,10 +297,13 @@ void RegionOverlay::showLoadedViews() {
     connect(item, &FrozenOutput::desktopRequested, this, &RegionOverlay::setDesktop);
     connect(item, &FrozenOutput::cancelRequested, this, &RegionOverlay::cancel);
     connect(item, &FrozenOutput::copyRequested, this, [this] { confirm(Action::Copy); });
+    if (mode_ == Mode::SelectionWithEditor) {
+      connect(item, &FrozenOutput::editorRequested, this, [this] { confirm(Action::OpenEditor); });
+    }
     connect(item, &FrozenOutput::saveRequested, this, [this] {
-      const auto action = mode_ == Mode::SelectionOnly ? Action::Select
-                          : mode_ == Mode::Cli         ? Action::Save
-                                                       : Action::Share;
+      const auto action = selectionOnly()      ? primarySelectionAction()
+                          : mode_ == Mode::Cli ? Action::Save
+                                               : Action::Share;
       confirm(action);
     });
     connect(item, &FrozenOutput::toolRequested, this, [this](int tool) {
@@ -410,10 +415,15 @@ bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
         undo();
       } else if (mode_ == Mode::Cli && key->keyCombination() == QKeyCombination(Qt::ControlModifier, Qt::Key_C)) {
         confirm(Action::Copy);
-      } else if (mode_ == Mode::SelectionOnly && (key->key() == Qt::Key_Enter || key->key() == Qt::Key_Return)) {
-        confirm(Action::Select);
-      } else if (mode_ == Mode::Cli && (key->keyCombination() == QKeyCombination(Qt::ControlModifier, Qt::Key_S) ||
-                                        key->key() == Qt::Key_Enter || key->key() == Qt::Key_Return)) {
+      } else if ((selectionOnly() || mode_ == Mode::Cli) &&
+                 (key->key() == Qt::Key_Enter || key->key() == Qt::Key_Return)) {
+        const auto modifiers = key->modifiers() & ~Qt::KeypadModifier;
+        if (modifiers == Qt::NoModifier) {
+          confirm(selectionOnly() ? primarySelectionAction() : Action::Save);
+        } else if (modifiers == Qt::ShiftModifier && mode_ == Mode::SelectionWithEditor) {
+          confirm(Action::OpenEditor);
+        }
+      } else if (mode_ == Mode::Cli && key->keyCombination() == QKeyCombination(Qt::ControlModifier, Qt::Key_S)) {
         confirm(Action::Save);
       } else {
         return mode_ == Mode::Cli;
@@ -448,7 +458,7 @@ bool RegionOverlay::eventFilter(QObject* watched, QEvent* event) {
       }
       const auto* mouse = static_cast<QMouseEvent*>(event);
       const auto point = surface->output.logicalBounds.topLeft() + mouse->position();
-      const bool editable = mode_ == Mode::SelectionOnly;
+      const bool editable = selectionOnly();
       const auto* actions = view->rootObject()->property("actionBar").value<QQuickItem*>();
       const bool overActions =
           actions && actions->isVisible() && actions->contains(actions->mapFromScene(mouse->position()));
@@ -527,6 +537,12 @@ QColor RegionOverlay::updatePicker(QQuickItem* preview, QPointF point, QPointF l
   return color;
 }
 
+bool RegionOverlay::selectionOnly() const { return mode_ == Mode::SelectionOnly || mode_ == Mode::SelectionWithEditor; }
+
+RegionOverlay::Action RegionOverlay::primarySelectionAction() const {
+  return mode_ == Mode::SelectionWithEditor ? Action::Copy : Action::Select;
+}
+
 void RegionOverlay::confirm(Action action) {
   if (finished_ || closing_ || !ready_ || pendingAction_ ||
       (action != Action::PickColor && !desktop_ && !selection_.canConfirm(*frame_))) {
@@ -561,7 +577,7 @@ void RegionOverlay::setDesktop(bool desktop) {
 void RegionOverlay::redraw() {
   const bool hasCrop = !desktop_ && !selection_.cropRect(*frame_).isEmpty();
   const bool actionsAvailable = !pendingAction_ && (desktop_ || selection_.canConfirm(*frame_));
-  const auto liveCrop = mode_ == Mode::SelectionOnly ? selection_.liveCropRect(*frame_) : QRect{};
+  const auto liveCrop = selectionOnly() ? selection_.liveCropRect(*frame_) : QRect{};
   const Surface* badgeSurface = nullptr;
   QRectF badgeOverlap;
   qreal largestArea = 0;

@@ -133,7 +133,7 @@ class Workflow final : public QObject {
   void captureAfterHide(const QString& id = {});
   void capture(const QString& id);
   void captured(const CaptureFrame& frame);
-  void handleResult(const QImage& image);
+  void handleResult(const QImage& image, bool openEditorForCapture = false);
   void releaseCapture();
   void failed(const QString& reason);
   void canceled();
