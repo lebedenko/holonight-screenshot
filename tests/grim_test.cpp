@@ -168,6 +168,24 @@ exec /bin/cat "$FIXTURE/outputs"
     QCOMPARE(queries.readAll(), QByteArray("layout\nlayout\nlayout\nlayout\n"));
   }
 
+  void reportsRegionLayoutVerificationTimeout() {
+    CaptureSession session;
+    GrimAcquisition acquisition(session, CaptureTarget::Area);
+    QSignalSpy frames(&acquisition, &DesktopAcquisition::captured);
+    QSignalSpy verified(&acquisition, &GrimAcquisition::layoutVerified);
+    QSignalSpy failures(&acquisition, &GrimAcquisition::layoutVerificationFailed);
+    acquisition.start(CursorPolicy::Exclude);
+    QTRY_COMPARE(frames.size(), 1);
+
+    QVERIFY(writeFile(path("hyprctl"), "#!/bin/sh\nexec /bin/sleep 30\n"));
+    acquisition.verifyLayout();
+    QTRY_COMPARE(failures.size(), 1);
+    QCOMPARE(verified.size(), 0);
+    QCOMPARE(failures.first().first().toString(),
+             QStringLiteral("Could not verify the monitor layout during region selection. "
+                            "hyprctl timed out. Start a new capture once the displays are ready."));
+  }
+
   void rejectsFailedCapture_data() {
     QTest::addColumn<QString>("file");
     QTest::addColumn<QByteArray>("contents");

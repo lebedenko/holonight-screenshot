@@ -187,7 +187,15 @@ GrimAcquisition::GrimAcquisition(bool wlr) : wlr_(wlr) {
   process_.setProcessChannelMode(QProcess::SeparateChannels);
   timeout_.setSingleShot(true);
   timeout_.setTimerType(Qt::PreciseTimer);
-  connect(&timeout_, &QTimer::timeout, this, [this] { fail(QStringLiteral("%1 timed out.").arg(process_.program())); });
+  connect(&timeout_, &QTimer::timeout, this, [this] {
+    if (stage_ == Stage::Verifying && target_ == CaptureTarget::Area) {
+      fail(QStringLiteral("Could not verify the monitor layout during region selection. "
+                          "%1 timed out. Start a new capture once the displays are ready.")
+               .arg(process_.program()));
+    } else {
+      fail(QStringLiteral("%1 timed out.").arg(process_.program()));
+    }
+  });
   connect(&process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
     if (stage_ == Stage::Done && error == QProcess::FailedToStart) {
       publishFailure();

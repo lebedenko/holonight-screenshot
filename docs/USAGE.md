@@ -46,7 +46,7 @@ Screen and Region require `grim`, an output capture protocol, and the layout hel
 | --- | --- | --- |
 | Hyprland | `hyprctl` for layout and Active Window | Hyprland 0.57.2 nested at 1× and previously at 1×/2×. In the nested software-cursor test, the pointer appeared with both policies in the app and direct grim. |
 | Sway | `wlr-randr --json` for layout and `swaymsg` for Active Window | Sway 1.12 headless at 1× verified large PNG clipboard persistence after exit. Earlier headless checks covered region capture at 1×/1.5×. |
-| labwc | `wlr-randr --json` for layout. Window is available when its protocols are present. | Headless 1×/2× region selection was verified previously. Physical mixed-scale crop, mark alignment, cancellation, and layout recovery remain pending. Active Window is unavailable. |
+| labwc | `wlr-randr --json` for layout. Window is available when its protocols are present. | Headless 1×/2× region selection and physical 1.25×/1.5× crop, mark alignment, cancellation, and cable disconnect and reconnect recovery were verified. Active Window is unavailable. |
 
 See the [Wayland validation record](aidlc/2026-12-09-wayland-capture-validation.md) for the test conditions and results.
 

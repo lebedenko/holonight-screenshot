@@ -13,8 +13,8 @@ on private headless Wayland sessions with a fixed textured desktop.
 - [x] Rehearse both layouts, then collect two warmups and ten fresh-process
   samples per workflow and layout. Record timings and application peak RSS.
 - [x] Verify the cross-output crop and decoded Copy/Save equality.
-- [x] Record environment, findings, and blocked checks. Keep physical
-  mixed-scale labwc acceptance pending.
+- [x] Record environment, findings, and blocked checks. Track physical
+  mixed-scale labwc acceptance in the Wayland validation record.
 
 ## Construction
 
@@ -258,11 +258,12 @@ The merged mixed-scale sample list is in `build/profile-data/fast-grim-mixed-com
 
 </details>
 
-### Remaining acceptance
+### Physical mixed-scale labwc acceptance
 
-The physical mixed-scale labwc check from
-[Wayland capture validation](2026-12-09-wayland-capture-validation.md)
-remains pending. Packaging and hosted release work remain later milestones.
+The [Wayland capture validation](2026-12-09-wayland-capture-validation.md)
+verified cross-output crop and mark alignment, cancellation, and physical
+disconnect and reconnect recovery on native labwc at 1.25× and 1.5×.
+Packaging and hosted release work remain later milestones.
 
 ### Documentation follow-up
 
