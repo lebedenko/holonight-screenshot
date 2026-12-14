@@ -8,7 +8,7 @@ Compare cursor inclusion and exclusion on Hyprland against direct grim. Verify l
 
 ## Construction
 
-- [x] Documented target prerequisites, tested configurations, known limitations, and discovery in the [README support matrix](../../README.md#wayland-support).
+- [x] Documented target prerequisites, tested configurations, known limitations, and discovery in the [support matrix](../USAGE.md#wayland-support).
 - [x] Ran the Hyprland comparison and the isolated Wayland clipboard check.
 
 ## Verification and handoff

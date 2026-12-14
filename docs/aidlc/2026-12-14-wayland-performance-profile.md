@@ -262,5 +262,10 @@ The merged mixed-scale sample list is in `build/profile-data/fast-grim-mixed-com
 
 The physical mixed-scale labwc check from
 [Wayland capture validation](2026-12-09-wayland-capture-validation.md)
-remains pending. Documentation review follows profiling. Packaging and
-hosted release work remain later milestones.
+remains pending. Packaging and hosted release work remain later milestones.
+
+### Documentation follow-up
+
+- [x] Clarified launcher and CLI region confirmation, editor colors, and export defaults in the [quick start](../../README.md) and [user guide](../USAGE.md).
+- [x] Updated the sanitizer count and corrected links to the [Hyprland procedure](../DEVELOPMENT.md#check-delayed-region-capture-on-hyprland) and [support matrix](../USAGE.md#wayland-support).
+- [x] `task test -- -R '^(cli|editor|region-overlay)$'` passed all three entries. `task run -- --help` matched the documented flags and targets, and `task run PRESET=release -- --version` reported `holonight-screenshot 0.1.0`. `ctest --preset asan-ubsan -N` listed ten entries. Changed relative links, anchors, and `git diff --check` passed.

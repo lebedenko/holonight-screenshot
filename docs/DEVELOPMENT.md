@@ -53,7 +53,7 @@ symbols that match the host's dynamic loader.
 | `task format-check` | Check C and C++ formatting without editing files. |
 | `task tidy` | Build and analyze owned translation units in the selected preset. |
 | `task clazy` | Run the default Qt checks on owned translation units and treat warnings as errors. |
-| `task asan-ubsan` | Build separately and run all nine offscreen CTest entries with ASan and fatal UBSan. |
+| `task asan-ubsan` | Build separately and run all ten offscreen CTest entries with ASan and fatal UBSan. |
 | `task valgrind` | Run the uninstrumented dev capture, editor, region, and PNG output tests offscreen. Memcheck errors and definite or indirect leaks fail the task. |
 | `task cppcheck` | Analyze owned translation units with Qt modeling and warning, performance, and portability checks. Findings fail the task. |
 | `task qml-lint` | Lint the launcher, editor, and region overlay. |

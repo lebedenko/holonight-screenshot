@@ -6,7 +6,9 @@ See the [README](../README.md) for installation and a first capture.
 
 Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular obscuring marks. The properties panel edits the selection or the active tool’s defaults. Undo and redo cover drawing, moves, deletes, property changes, and cropping. The canvas opens at **Fit** and offers **100%** and zoom steps. Scroll when the image extends past the viewport.
 
-Choose **Obscure** (B) and drag a rectangle. **Blur** softens the covered area. **Redact** replaces the covered source pixels with opaque black, including where the area intersects a blur or another mark. Select an existing obscuring mark to change its mode. Tooltips show the keyboard shortcuts. The stroke and fill color dialog offers six presets alongside custom colors.
+Choose **Obscure** (B) and drag a rectangle. **Blur** softens the covered area. **Redact** replaces the covered source pixels with opaque black, including where the area intersects a blur or another mark. Select an existing obscuring mark to change its mode. Tooltips show the keyboard shortcuts.
+
+Color controls in the tool settings sidebar show six preset swatches. Fill also offers **No fill**. Click the current color to open the custom picker, which includes **Recent colors**.
 
 Hold Ctrl while dragging with **Rectangle** or **Ellipse** to draw a square or circle. Press or release Ctrl during the drag to update the preview. The shape you commit depends on whether Ctrl is held when you release the mouse button.
 
@@ -23,7 +25,7 @@ Closing from the toolbar or window manager asks for confirmation when there are 
 | Command | Result |
 | --- | --- |
 | `holonight-screenshot --target screen` | Capture the entire desktop and copy to the clipboard. |
-| `holonight-screenshot --target area` | Select an area and choose Copy or Open in editor. `--region` is an alias. |
+| `holonight-screenshot --target area` | Select an area, then press **Enter** to copy or **Shift+Enter** to annotate. `--region` is an alias. |
 | `holonight-screenshot --target window` | Open the window picker, then copy to the clipboard. |
 | `holonight-screenshot --output PATH` | Save a Screen capture directly. Combine with a target to save that target directly. |
 | `holonight-screenshot --editor [--output PATH]` | Open the annotation editor. Defaults to Screen. With a path, Save writes to it when invoked. |
@@ -32,7 +34,7 @@ Closing from the toolbar or window manager asks for confirmation when there are 
 
 Bind `holonight-screenshot --region` to one compositor shortcut. Drag out a region, then press **Enter** or click **Copy** to copy the crop and exit. Press **Shift+Enter** or click **Open in editor** to annotate it. The clipboard stays untouched until you choose **Copy** in the editor. Choose **Save** to export to a file. **Esc** cancels region selection.
 
-If you include `--output` or `--editor`, the region selector offers **Capture** and **Cancel**. **Enter** follows the supplied flags and **Shift+Enter** has no action.
+The launcher and CLI region captures with `--output` or `--editor` offer **Capture** and **Cancel**. **Enter** confirms and **Shift+Enter** has no action. The launcher follows its **Open annotation editor** checkbox. With `--output PATH` alone, the CLI saves directly to that path. With `--editor --output PATH`, the CLI opens the editor and writes to that path when you choose **Save**.
 
 Use `--delay-ms N` for a delay in milliseconds (0–2147483647) and `--include-cursor` to request the pointer. The delay starts after any launcher or window picker hides. Screen and Active Window clipboard and direct-save captures use no GUI. PNG output replaces the destination atomically. Direct CLI captures exit with status 0 on success, 1 on error, or 2 when the region selector or window picker is canceled. Help and version work outside a Wayland session.
 
@@ -56,7 +58,7 @@ The app reads `$XDG_CONFIG_HOME/holonight-screenshot/config.toml` at startup. An
 | --- | --- | --- |
 | `[general]` | `save_directory` | `~/Pictures`. The starting folder for the Save dialog. Accepts absolute paths and expands a leading `~/`. An unavailable folder falls back to `~/Pictures`, then the home directory. An explicit `--output` takes precedence. |
 | `[general]` | `close_on_region_cancel` | `true`. Canceling a launcher region capture exits the app. Set to `false` to return to the launcher. |
-| `[general]` | `close_after_copy` | `true`. Successful editor Copy and launcher quick capture exit. Set to `false` to keep the editor open or return to the launcher. |
+| `[general]` | `close_after_copy` | `true`. Successful editor Copy and launcher quick capture exit. Set to `false` to keep the editor open or return to the launcher. Direct CLI copies exit after completion. |
 | `[general]` | `close_after_save` | `true`. Successful editor Save exits. Set to `false` to keep the editor open. |
 | `[editor]` | `stroke_width` | `3` image pixels (1–256). Applies to Pen, Rectangle, Ellipse, Arrow, and Line. |
 | `[editor]` | `text_font_family` | The application's default font family. |

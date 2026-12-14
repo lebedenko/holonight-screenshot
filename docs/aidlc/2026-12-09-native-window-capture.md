@@ -18,7 +18,7 @@ Replace explicit Window capture in the launcher and CLI with foreign-toplevel im
 
 - [x] Bind native capture globals and route explicit Window requests through a one-shot provider using the live handle from [CaptureSession](../../src/capture/capture_session.cpp).
 - [x] Convert shared-memory pixels to an upright image-local frame. Apply the latest complete constraint batch before requesting the frame so a compositor can update the window size during negotiation.
-- [x] Extend the [Wayland fixture](../../tests/session_test.cpp) and update the [capture design](../capture.md) and [support matrix](../../README.md#wayland-support).
+- [x] Extend the [Wayland fixture](../../tests/session_test.cpp) and update the [capture design](../capture.md) and [support matrix](../USAGE.md#wayland-support).
 
 ## Verification and handoff
 

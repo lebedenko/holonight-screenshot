@@ -24,7 +24,7 @@ The launcher supports Hyprland, Sway, and labwc. Available targets depend on the
 
 Open **HoloNight Screenshot** from the desktop menu or run `holonight-screenshot` without arguments. Choose a target, set a delay or include the cursor if needed, then select **Capture**.
 
-- **Region** freezes the desktop. Drag to select an area across one or more displays, then move or resize it as needed. Press Enter to confirm or Esc to cancel.
+- **Region** freezes the desktop. Drag to select an area across one or more displays, then move or resize it as needed. Press **Enter** or click **Capture** to confirm using the launcher's **Open annotation editor** setting. Press **Esc** to cancel.
 - **Window** opens a live picker. Use the arrow keys and Enter to select a window.
 - **Screen** captures the entire desktop across all displays.
 
@@ -38,9 +38,12 @@ Check **Open annotation editor** before capturing to crop, mark up, blur, or red
 
 ```sh
 holonight-screenshot --target screen
+holonight-screenshot --region
 holonight-screenshot --target area --delay-ms 3000 --output capture.png
 holonight-screenshot --editor
 ```
+
+With `--region` alone, press **Enter** to copy the selection or **Shift+Enter** to open it in the annotation editor. In the delayed example, **Enter** saves directly to `capture.png`.
 
 <a id="list-targets"></a>
 Run `holonight-screenshot --list-targets` to see the targets available in your session. See the [CLI reference](docs/USAGE.md#command-line) for all options and exit codes.

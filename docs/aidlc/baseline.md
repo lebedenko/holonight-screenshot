@@ -4,7 +4,7 @@ These milestones were implemented before the AI-DLC workflow was introduced. The
 
 | Shipped milestone | Implementation commits | Verification references |
 | --- | --- | --- |
-| Delayed Hyprland desktop capture | `a1d3f92` | `capture`, `grim`; live menu and tooltip procedure in the [README](../../README.md) |
+| Delayed Hyprland desktop capture | `a1d3f92` | `capture`, `grim`; [live menu and tooltip procedure](../DEVELOPMENT.md#check-delayed-region-capture-on-hyprland) |
 | Frozen region selection and clipboard or PNG output | `a6211e7`, `5484af8` | `region`, `png-output`, `cli` |
 | Pen, Arrow, Rectangle, and Undo for CLI region captures | `dd408b0` | `region` |
 | Installed capture package and frozen review for portal consumers | `d85693d`, `e578f23` | `region` covers crop logic and `capture` covers sRGB pixel sampling |
