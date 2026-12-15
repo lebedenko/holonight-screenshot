@@ -7,16 +7,39 @@ HoloNight Screenshot captures and annotates screenshots on Wayland and provides 
 *HoloNight Screenshot launcher with Region selected*
 
 ## Install
-For standalone downloads, see the [0.1.0 installation instructions](docs/releases/v0.1.0.md).
-The umbrella source workflow below is available for development.
 
-From the root of the [HoloNight umbrella checkout](https://github.com/lebedenko/holonight#installing-from-source), run:
+### Arch Linux (x86_64)
+
+Download the `holonight-screenshot-<version>-1-x86_64.pkg.tar.zst` package and
+`SHA256SUMS` from the [latest release](https://github.com/lebedenko/holonight-screenshot/releases/latest).
+From the download directory, check the package checksum and install it.
+Replace `<version>` with the version from the downloaded filename.
 
 ```sh
-task install -- holonight-screenshot
+pkg='holonight-screenshot-<version>-1-x86_64.pkg.tar.zst'
+awk -v pkg="$pkg" '$2 == pkg' SHA256SUMS | sha256sum --check &&
+    sudo pacman -U "./$pkg"
 ```
 
-The umbrella builds the component from source on the host. For build dependencies and running from a component checkout, see the [developer guide](docs/DEVELOPMENT.md#build-and-run).
+### Build from source
+
+The standalone installer builds Screenshot and Color Picker from source. It
+requires Python 3.11+, CMake 3.25+, Ninja, pkg-config, C and C++23 compilers,
+Qt 6.11+, LayerShellQt 6.6+, toml++, libwayland-client, `wayland-scanner`, and
+the `wayland-protocols` XML files. See the [developer guide](docs/DEVELOPMENT.md#build-and-run)
+for the Qt modules and package notes.
+
+Download the `holonight-screenshot-<version>.tar.gz` release asset from the
+[latest release](https://github.com/lebedenko/holonight-screenshot/releases/latest).
+Extract it and run the installer from the extracted source directory without `sudo`.
+
+```sh
+./scripts/install.sh
+```
+
+Launch the apps from the desktop menu or add `~/.local/bin` to your shell's `PATH`
+to run them from the command line. Clipboard workflows require `wl-copy` from
+`wl-clipboard`.
 
 ### Wayland support
 
@@ -31,6 +54,8 @@ Open **HoloNight Screenshot** from the desktop menu or run `holonight-screenshot
 - **Screen** captures the entire desktop across all displays.
 
 By default, Capture copies a PNG to the clipboard, submits a notification, and exits. The launcher remembers your target, delay, cursor, and editor settings. Delay presets are **None**, **3 s**, **5 s**, and **10 s**. On first launch, the delay is **None** and cursor capture and the editor are unchecked.
+
+![Frozen region overlay on a sample Wayland desktop with Copy and Open in editor visible](docs/screenshots/region-overlay.png)
 
 ### Review and annotate a capture
 
@@ -72,13 +97,13 @@ The app reads `$XDG_CONFIG_HOME/holonight-screenshot/config.toml`, or `~/.config
 
 ## Uninstall
 
-From the HoloNight umbrella root, run:
+For the Arch package, run `sudo pacman -R holonight-screenshot`.
+
+For a per-user source install, run the following from the extracted source directory.
 
 ```sh
-task uninstall -- holonight-screenshot
+./scripts/install.sh --uninstall
 ```
-
-If an installed HoloNight portal depends on Screenshot, the umbrella requires you to select that dependent for removal too. See the [umbrella installation guide](https://github.com/lebedenko/holonight#installing-from-source) for scoped removal.
 
 ## Code quality
 

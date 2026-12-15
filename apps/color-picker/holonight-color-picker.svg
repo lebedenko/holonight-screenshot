@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<style id="current-color-scheme" type="text/css">
+ .ColorScheme-Text { color:#e7edf5; }
+ .ColorScheme-Background { color:#0c1118; }
+ .ColorScheme-Highlight { color:#5ea2ff; }
+ .ColorScheme-HighlightedText { color:#081018; }
+ .ColorScheme-PositiveText { color:#79d97f; }
+ .ColorScheme-NeutralText { color:#f2c46b; }
+ .ColorScheme-NegativeText { color:#ff718c; }
+ .ColorScheme-Accent { color:#5ea2ff; }
+</style>
+<title>HoloNight Color Picker — soft-flat desktop</title>
+<defs><linearGradient id="body" x1="32" y1="40" x2="216" y2="232" gradientUnits="userSpaceOnUse"><stop stop-color="#43c9e6"/><stop offset=".55" stop-color="#458fdf"/><stop offset="1" stop-color="#8870dc"/></linearGradient></defs>
+<path d="M163 62 L194 93 L147 140 Q143 144 137 145 L112 150 L99 163 Q95 167 91 163 Q89 160 93 156 L106 143 L111 119 Q112 113 116 109 Z" fill="url(#body)"/>
+<path d="M151 54 L178.544 26.544 A36 36 0 0 1 229.456 77.456 L202 105 Q197 110 192 105 L151 64 Q146 59 151 54 Z" fill="#9274df"/>
+<rect x="16" y="176" width="64" height="64" rx="12" fill="#43c9e6"/>
+</svg>

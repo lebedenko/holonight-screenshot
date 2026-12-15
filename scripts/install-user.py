@@ -14,7 +14,8 @@ import tempfile
 
 APPS = ("holonight-screenshot", "holonight-color-picker")
 DESKTOPS = ("org.holonight.Screenshot.desktop", "org.holonight.ColorPicker.desktop")
-ICON = "share/icons/hicolor/scalable/apps/holonight-screenshot.svg"
+ICON_DIR = "icons/hicolor/scalable/apps"
+ICONS = tuple(f"{ICON_DIR}/{app}.svg" for app in APPS)
 
 
 def fingerprint(path):
@@ -57,7 +58,8 @@ def payload(stage, prefix, data, bin_dir):
                  for line in lines]
         desktop.write_text("\n".join(lines) + "\n")
         files[data / "applications" / desktop.name] = desktop
-    files[data / ICON.removeprefix("share/")] = stage / ICON
+    for icon in ICONS:
+        files[data / icon] = stage / "share" / icon
     return files
 
 
@@ -87,7 +89,7 @@ def main():
         allowed = {str(prefix / "bin" / app) for app in APPS}
         allowed.update(str(bin_dir / app) for app in APPS)
         allowed.update(str(data / "applications" / name) for name in DESKTOPS)
-        allowed.add(str(data / ICON.removeprefix("share/")))
+        allowed.update(str(data / icon) for icon in ICONS)
         if old.keys() - allowed:
             parser.error("installation manifest contains unexpected paths")
         if args.uninstall:
