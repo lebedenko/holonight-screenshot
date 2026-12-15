@@ -9,8 +9,8 @@ license=('GPL-3.0-or-later')
 # Keep the installed capture archive linkable by downstream compilers.
 options=('!debug' '!lto' 'staticlibs')
 depends=('glibc' 'libgcc' 'libstdc++' 'qt6-base>=6.11' 'qt6-declarative>=6.11'
-         'qt6-svg' 'layer-shell-qt>=6.6' 'wayland' 'grim' 'wl-clipboard' 'hicolor-icon-theme')
-makedepends=('cmake' 'ninja' 'pkgconf' 'tomlplusplus' 'wayland-protocols')
+         'qt6-svg' 'layer-shell-qt>=6.6' 'wayland' 'grim' 'wl-clipboard' 'hicolor-icon-theme' 'tomlplusplus')
+makedepends=('cmake' 'ninja' 'pkgconf' 'wayland-protocols')
 optdepends=('wlr-randr: output layout on Sway and labwc'
             'xdg-desktop-portal: desktop portal broker for Color Picker')
 source=("$pkgname-$pkgver.tar.gz")

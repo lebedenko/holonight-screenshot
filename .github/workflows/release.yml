@@ -17,7 +17,7 @@ jobs:
           fetch-depth: 0
       - run: git merge-base --is-ancestor HEAD origin/main
       - run: python3 scripts/ci/container.py integration
-      - run: shellcheck scripts/install.sh scripts/package-release.sh scripts/ci/check-release-assets.sh && shellcheck -s bash -e SC2034 packaging/arch/PKGBUILD.in
+      - run: shellcheck scripts/install.sh scripts/package-release.sh scripts/ci/check-release-{assets,runtime}.sh && shellcheck -s bash -e SC2034 packaging/arch/PKGBUILD.in
       - run: scripts/package-release.sh HEAD build/release-input
       - uses: actions/upload-artifact@v4
         with:
