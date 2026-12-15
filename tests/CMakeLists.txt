@@ -69,3 +69,12 @@ if(NOT SCREENSHOT_USE_INSTALLED_CAPTURE)
   set_tests_properties(region-overlay PROPERTIES TIMEOUT 15 ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
 endif()
+
+find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+add_executable(color-picker-test color_picker_test.cpp)
+target_link_libraries(color-picker-test PRIVATE Qt6::DBus Qt6::Test)
+target_compile_definitions(color-picker-test PRIVATE COLOR_PICKER_APP="$<TARGET_FILE:holonight-color-picker>")
+add_dependencies(color-picker-test holonight-color-picker)
+add_test(NAME color-picker COMMAND "${DBUS_RUN_SESSION}"
+  "--config-file=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/dbus-session.conf" -- $<TARGET_FILE:color-picker-test>)
+set_tests_properties(color-picker PROPERTIES TIMEOUT 45)

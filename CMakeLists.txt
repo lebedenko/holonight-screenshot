@@ -19,9 +19,15 @@ else()
   find_package(PkgConfig REQUIRED)
   pkg_get_variable(wayland_protocols_dir wayland-protocols pkgdatadir)
   add_subdirectory(src/capture)
+  include(CMakePackageConfigHelpers)
+  write_basic_package_version_file(HolonightScreenshotConfigVersion.cmake
+    VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
   set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/HolonightScreenshot")
   configure_file(cmake/HolonightScreenshotConfig.cmake.in HolonightScreenshotConfig.cmake @ONLY)
-  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/HolonightScreenshotConfig.cmake" DESTINATION "${package_dir}")
+  install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/HolonightScreenshotConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/HolonightScreenshotConfigVersion.cmake"
+    DESTINATION "${package_dir}")
   install(EXPORT HolonightScreenshotTargets NAMESPACE HolonightScreenshot:: DESTINATION "${package_dir}")
 endif()
 add_subdirectory(apps/screenshot)
