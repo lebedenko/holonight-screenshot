@@ -18,7 +18,7 @@ if [[ ${1:-} == --session ]]; then
   sway --debug --config sway.conf > sway.log 2>&1 &
   sway_pid=$!
   launcher_pid=
-  # shellcheck disable=SC2329 # Invoked by the EXIT trap.
+  # shellcheck disable=SC2317,SC2329 # Invoked by the EXIT trap.
   cleanup() {
     local status=$?
     if (( status != 0 )); then
