@@ -1,6 +1,6 @@
 # Build release packages on GitHub-hosted runners
 
-Status: Implemented
+Status: Verified
 
 ## Inception
 
@@ -11,11 +11,11 @@ artifact verification.
 ### Acceptance criteria
 
 - [x] Build the existing release candidate locally using QEMU software emulation.
-- Run the unchanged full artifact verifier on a separate hosted runner before
+- [x] Run the unchanged full artifact verifier on a separate hosted runner before
   drafting tagged releases.
-- Dispatch a PR branch and confirm all three files are downloadable and the
+- [x] Dispatch a PR branch and confirm all three files are downloadable and the
   draft job is skipped.
-- Finish the existing v0.1.1 run with a disposable, single-job Arch runner and
+- [x] Finish the existing v0.1.1 run with a disposable, single-job Arch runner and
   verify its draft before publication approval.
 
 ## Construction
@@ -30,4 +30,14 @@ artifact verification.
 - The signature-verified Arch VM built commit `6deca00` using forced QEMU
   software emulation. Both asset checksums passed, and the package metadata
   confirmed version `0.1.1-1` and the `tomlplusplus` dependency.
-- Hosted branch rehearsal and verification of the existing draft are pending.
+- The hosted rehearsal at `fdbbf45` passed native packaging, dependency
+  installation, headless Sway launcher and 800 × 600 PNG capture, clean
+  package uninstall, all eight installed-consumer tests, and the source
+  installer checks. The three release files downloaded successfully, both
+  checksums matched, and the draft job was skipped.
+  [Hosted rehearsal](https://github.com/lebedenko/holonight-screenshot/actions/runs/49567353867)
+- The disposable runner finished the original release job and deregistered.
+  Both draft checksums matched, the archive identified commit `6deca00`, the
+  package declared version `0.1.1-1` and `tomlplusplus`, and the draft notes
+  matched the tagged notes. Publication awaits approval.
+  [Original release run](https://github.com/lebedenko/holonight-screenshot/actions/runs/49548742336)
