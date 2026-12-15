@@ -90,6 +90,11 @@ for package in tomlplusplus base-devel cmake ninja pkgconf gcc clang make; do
 done
 
 pacman -U --noconfirm /assets/*.pkg.tar.zst
+icon=/usr/share/icons/hicolor/scalable/apps/holonight-color-picker.svg
+capture_version=/usr/lib/cmake/HolonightScreenshot/HolonightScreenshotConfigVersion.cmake
+for path in "$icon" "$capture_version"; do
+  [[ -s $path ]] || fail "Pacman did not install $path"
+done
 missing=0
 for app in holonight-screenshot holonight-color-picker; do
   if ! deps=$(ldd "/usr/bin/$app" 2>&1) || [[ $deps == *"not found"* ]]; then
@@ -109,7 +114,8 @@ runuser -u screenshot-test -- timeout -k 5s 90s dbus-run-session -- bash "$0" --
 
 touch /usr/bin/unrelated-release-test
 pacman -R --noconfirm holonight-screenshot
-for path in /usr/bin/holonight-{screenshot,color-picker} /usr/share/applications/org.holonight.{Screenshot,ColorPicker}.desktop; do
+for path in /usr/bin/holonight-{screenshot,color-picker} /usr/share/applications/org.holonight.{Screenshot,ColorPicker}.desktop \
+    "$icon" "$capture_version"; do
   [[ ! -e $path && ! -L $path ]] || fail "Pacman left installed path: $path"
 done
 test -f /usr/bin/unrelated-release-test
