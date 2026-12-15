@@ -95,13 +95,30 @@ Run `scripts/package-release.sh HEAD build/release-input` from a committed
 candidate to generate the source archive and the Arch recipe. Run `makepkg`
 as an unprivileged user in the generated recipe directory on Arch x86_64.
 
-Register a dedicated Arch x86_64 GitHub Actions runner with the `arch-release`
-label. Keep its system fully updated and provision `base-devel`, Docker, and
-the generated recipe's build and runtime dependencies before running the job.
-Give the runner user access to Docker. Use an isolated runner restricted to
-this repository and protect the release branch and tag namespace. The pinned
-container qualifies the downloads. The Arch runner builds the shipped binary
-package against its native packages.
+GitHub-hosted Ubuntu runners build the package in a signature-verified Arch
+x86_64 cloud image. The VM uses KVM when available and QEMU software emulation
+otherwise. A separate runner verifies both downloads in clean Arch containers.
+[Arch cloud images and signing key](https://github.com/archlinux/arch-boxes#releases)
 
-Dispatch Release on main to produce downloadable workflow artifacts. A matching
-version tag additionally creates a draft release after package verification.
+To rehearse a release on a pushed PR branch, dispatch the workflow and watch
+the resulting run.
+
+```sh
+gh workflow run release.yml --ref <branch>
+gh run list --workflow release.yml --branch <branch>
+gh run watch <run-id> --exit-status
+gh run download <run-id> --name release-assets --dir build/rehearsal-assets
+(cd build/rehearsal-assets && sha256sum -c SHA256SUMS)
+```
+
+Branch dispatches skip draft creation. A matching version tag whose commit is
+reachable from `main` creates a draft after package verification. Look for
+guest boot and SSH diagnostics in the `arch-vm-boot` artifact, the `makepkg`
+output in **Build native Arch package**, and acceptance failures in
+**Test both downloads in disposable Arch environments**.
+
+To run the same VM packaging step locally, install QEMU x86_64, qemu-img,
+xorriso, curl, GnuPG and the OpenSSH client. Generate the inputs first, then
+run `scripts/ci/build-arch-release.sh build/release-input build/release-vm`
+with a new output directory. Set `ARCH_VM_FORCE_TCG=1` to exercise software
+emulation. The serial console is saved to `build/release-vm/arch-vm-boot.log`.

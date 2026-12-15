@@ -9,15 +9,18 @@ permissions:
 
 jobs:
   source:
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: git merge-base --is-ancestor HEAD origin/main
+      - if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor HEAD origin/main
       - run: python3 scripts/ci/container.py integration
-      - run: shellcheck scripts/install.sh scripts/package-release.sh scripts/ci/check-release-{assets,runtime}.sh && shellcheck -s bash -e SC2034 packaging/arch/PKGBUILD.in
+      - run: |
+          shellcheck scripts/install.sh scripts/package-release.sh scripts/ci/{build-arch-release,check-release-assets,check-release-runtime}.sh
+          shellcheck -s bash -e SC2034 packaging/arch/PKGBUILD.in
       - run: scripts/package-release.sh HEAD build/release-input
       - uses: actions/upload-artifact@v4
         with:
@@ -27,32 +30,54 @@ jobs:
 
   arch:
     needs: source
-    runs-on: [self-hosted, linux, x64, arch-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: release-input
           path: build/release-input
-      - name: Build native Arch package
-        working-directory: build/release-input
+      - name: Install VM tooling
         run: |
-          makepkg --cleanbuild --force --noconfirm
-          mkdir -p ../release-assets
-          cp -- holonight-screenshot-*.tar.gz holonight-screenshot-*.pkg.tar.zst ../release-assets/
-          cd ../release-assets
-          sha256sum holonight-screenshot-* > SHA256SUMS
-      - name: Test both downloads in disposable Arch environments
-        run: bash scripts/ci/check-release-assets.sh build/release-assets
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends acl qemu-system-x86 qemu-utils xorriso
+          if [[ -c /dev/kvm ]]; then
+            sudo setfacl -m "u:$USER:rw" /dev/kvm || echo "Could not grant KVM access"
+          fi
+      - name: Build native Arch package
+        run: scripts/ci/build-arch-release.sh build/release-input build/release-assets
+      - name: Upload VM boot log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch-vm-boot
+          path: build/release-assets/arch-vm-boot.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: release-assets
-          path: build/release-assets/
+          path: |
+            build/release-assets/holonight-screenshot-*.tar.gz
+            build/release-assets/holonight-screenshot-*.pkg.tar.zst
+            build/release-assets/SHA256SUMS
           if-no-files-found: error
+
+  verify:
+    needs: arch
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: build/release-assets
+      - name: Test both downloads in disposable Arch environments
+        run: bash scripts/ci/check-release-assets.sh build/release-assets
 
   draft:
     if: github.ref_type == 'tag'
-    needs: arch
+    needs: verify
     runs-on: ubuntu-24.04
     permissions:
       contents: write
