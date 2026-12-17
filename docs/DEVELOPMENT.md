@@ -54,6 +54,7 @@ symbols that match the host's dynamic loader.
 | `task tidy` | Build and analyze owned translation units in the selected preset. |
 | `task clazy` | Run the default Qt checks on owned translation units and treat warnings as errors. |
 | `task asan-ubsan` | Build separately and run all ten offscreen CTest entries with ASan and fatal UBSan. |
+| `task test:tsan` | Build separately and run the full offscreen CTest suite with ThreadSanitizer. |
 | `task valgrind` | Run the uninstrumented dev capture, editor, region, and PNG output tests offscreen. Memcheck errors and definite or indirect leaks fail the task. |
 | `task cppcheck` | Analyze owned translation units with Qt modeling and warning, performance, and portability checks. Findings fail the task. |
 | `task qml-lint` | Lint the launcher, editor, and region overlay. |
@@ -68,6 +69,17 @@ limit.
 The session test requires
 local Unix socket access in both test suites. Run the sanitizer suite in an
 environment that lets LeakSanitizer inspect its processes.
+
+`task test:tsan` requires Python 3, a C and C++ compiler with ThreadSanitizer
+support, and its matching runtime on a host that permits the sanitizer’s
+virtual address space layout and local Unix sockets for Wayland and D-Bus.
+To select Clang on the first configure, run
+`CC=clang CXX=clang++ task test:tsan`. To rerun a single test, use
+`task test:tsan -- -R '^session$'`. The runner sets `TSAN_OPTIONS` to
+collect per-process logs without suppressions and lets tests continue where
+the runtime permits. It prints the logs after CTest exits, preserves a
+nonzero CTest exit status, and exits with status 1 if CTest succeeds and
+ThreadSanitizer produced a log.
 
 ## Check delayed region capture on Hyprland
 

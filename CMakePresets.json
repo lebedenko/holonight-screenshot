@@ -22,6 +22,16 @@
       }
     },
     {
+      "name": "tsan",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/tsan",
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread"
+      }
+    },
+    {
       "name": "release",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/release",
@@ -40,6 +50,10 @@
     {
       "name": "asan-ubsan",
       "configurePreset": "asan-ubsan"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan"
     },
     {
       "name": "release",
@@ -64,6 +78,11 @@
       "name": "asan-ubsan",
       "inherits": "dev",
       "configurePreset": "asan-ubsan"
+    },
+    {
+      "name": "tsan",
+      "inherits": "dev",
+      "configurePreset": "tsan"
     }
   ]
 }
