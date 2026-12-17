@@ -2,3 +2,4 @@
 /.task/
 /.cache/
 /.serena/
+__pycache__/
