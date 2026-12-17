@@ -32,7 +32,11 @@ class RegionOverlayTest final : public QObject {
   static void prepareFixtures(const QTemporaryDir& fixtures) {
     QVERIFY(fixtures.isValid());
     QVERIFY(writeFixture(fixtures.filePath("layout.json"), monitor));
-    QVERIFY(writeFixture(fixtures.filePath("hyprctl"), "#!/bin/sh\nexec /bin/cat \"${0%/*}/layout.json\"\n"));
+    constexpr auto hyprctl =
+        "#!/bin/sh\n"
+        "while [ -f \"${0%/*}/hold-layout\" ]; do /bin/sleep 0.01; done\n"
+        "exec /bin/cat \"${0%/*}/layout.json\"\n";
+    QVERIFY(writeFixture(fixtures.filePath("hyprctl"), hyprctl));
     QVERIFY(writeFixture(fixtures.filePath("grim"), "#!/bin/sh\nexec /bin/cat \"${0%/*}/frame.png\"\n"));
     QImage fixture(8, 8, QImage::Format_RGB32);
     fixture.fill(Qt::blue);
@@ -141,6 +145,13 @@ class RegionOverlayTest final : public QObject {
       QVERIFY(!overlay.pendingAction_);
     }
 
+    // QTest processes events between key presses and releases. Keep the view alive
+    // through duplicate input by holding only the confirmation query.
+    overlay.layoutTimer_.stop();
+    QTRY_VERIFY(overlay.layoutCheck_ == RegionOverlay::LayoutCheck::Idle);
+    const auto hold = fixtures.filePath("hold-layout");
+    QVERIFY(writeFixture(hold, {}));
+    QSignalSpy verified(&acquisition, &GrimAcquisition::layoutVerified);
     if (key) {
       QTest::keyClick(view, static_cast<Qt::Key>(key), modifiers);
     } else {
@@ -156,7 +167,12 @@ class RegionOverlayTest final : public QObject {
     QTest::keyClick(view, Qt::Key_Return);
     QTest::keyClick(view, Qt::Key_Return, Qt::ShiftModifier);
     QVERIFY(overlay.pendingAction_ == action);
+    QCOMPARE(overlay.layoutCheck_, RegionOverlay::LayoutCheck::Confirming);
+    QCOMPARE(verified.size(), 0);
+    QCOMPARE(selected.size(), 0);
+    QVERIFY(QFile::remove(hold));
     QTRY_COMPARE(selected.size(), 1);
+    QCOMPARE(verified.size(), 1);
     QCOMPARE(qvariant_cast<RegionOverlay::Action>(selected.front().at(0)), action);
     QCOMPARE(qvariant_cast<QImage>(selected.front().at(1)), image.copy(QRect(start, QSize(120, 80))));
   }
