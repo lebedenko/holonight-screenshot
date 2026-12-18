@@ -16,9 +16,17 @@ With **Text**, click for a two-line box or drag to set its size. Type on the can
 
 In **Crop** mode, draw, move, or resize the crop and press Enter or **Apply** to commit. Press Esc or **Cancel** to discard the pending crop. **Show guides** toggles a thirds grid.
 
-**Copy** (Ctrl+C) and **Save** (Ctrl+S) export the same full-resolution image with committed marks, crop, and capture color profile. Successful exports submit a desktop notification and close the app by default. A failed export reports the error and leaves the capture and annotations open. Copy uses `wl-copy` from the `wl-clipboard` package. **Save…** opens a PNG dialog when the CLI has supplied no destination. Canceling the Save dialog leaves the editor open with its edits intact. Canceling the dialog or capture preserves any existing destination.
+### Export and close
 
-Closing from the toolbar or window manager asks for confirmation when there are unexported changes or an edit in progress. **Keep editing** or Esc preserves the work and restores focus. **Discard changes** returns to the launcher for launcher captures and exits for CLI captures. Undoing or redoing back to the initial capture or most recently exported state allows immediate close, provided no edit is in progress.
+**Copy** (Ctrl+C) and **Save** (Ctrl+S) take a full-resolution snapshot when the export starts. It includes the committed marks, crop, and capture color profile. You can keep editing, undo, and redo while the PNG exports in the background. Those changes do not affect the snapshot. Both export buttons and their shortcuts are disabled until the export finishes.
+
+Copy uses `wl-copy` from the `wl-clipboard` package. **Save…** opens a PNG dialog when the CLI has supplied no destination. Canceling the Save dialog leaves the editor open with its edits intact. Canceling the dialog or capture preserves any existing destination.
+
+A successful export sends a desktop notification. The app closes automatically only if the corresponding preference is enabled, the exported snapshot is still current, and no edit or modal dialog is active. Both preferences are enabled by default.
+
+Closing from the toolbar or window manager asks for confirmation when there are unexported changes or an edit in progress. Before the first successful export, the initial capture counts as clean. After that, undoing or redoing to the most recently copied or saved snapshot restores its clean status.
+
+If you close during export, the editor waits for it to finish. On success, the usual discard confirmation applies to newer changes or an edit in progress. **Keep editing** or Esc preserves the work and restores focus. **Discard changes** returns to the launcher for launcher captures and exits for CLI captures. A failed export reports the error, cancels any pending close, and leaves the capture and edits open.
 
 ## Command line
 
@@ -58,8 +66,8 @@ The app reads `$XDG_CONFIG_HOME/holonight-screenshot/config.toml` at startup. An
 | --- | --- | --- |
 | `[general]` | `save_directory` | `~/Pictures`. The starting folder for the Save dialog. Accepts absolute paths and expands a leading `~/`. An unavailable folder falls back to `~/Pictures`, then the home directory. An explicit `--output` takes precedence. |
 | `[general]` | `close_on_region_cancel` | `true`. Canceling a launcher region capture exits the app. Set to `false` to return to the launcher. |
-| `[general]` | `close_after_copy` | `true`. Successful editor Copy and launcher quick capture exit. Set to `false` to keep the editor open or return to the launcher. Direct CLI copies exit after completion. |
-| `[general]` | `close_after_save` | `true`. Successful editor Save exits. Set to `false` to keep the editor open. |
+| `[general]` | `close_after_copy` | `true`. After a successful editor Copy, exit if the [automatic close conditions](#export-and-close) are met. Successful launcher quick captures exit. Set to `false` to keep the editor open or return to the launcher. Direct CLI copies exit after completion. |
+| `[general]` | `close_after_save` | `true`. After a successful editor Save, exit if the [automatic close conditions](#export-and-close) are met. Set to `false` to keep the editor open. |
 | `[editor]` | `stroke_width` | `3` image pixels (1–256). Applies to Pen, Rectangle, Ellipse, Arrow, and Line. |
 | `[editor]` | `text_font_family` | The application's default font family. |
 | `[editor]` | `text_font_weight` | `400` (normal). Accepts Qt font weights 1–1000. |

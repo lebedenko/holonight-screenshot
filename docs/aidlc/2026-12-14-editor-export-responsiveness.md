@@ -20,6 +20,9 @@ region output, CLI output, configuration and packaging remain unchanged.
   atomic file replacement, clipboard ownership after exit, and error reporting.
 - [x] Confirm close and repeated shortcut behavior while an export is active.
 - [x] Repeat the single-output and mixed-scale performance workload.
+- [x] Document export and close behavior in the [user guide](../USAGE.md).
+- [x] Remove disposable profiling outputs and inactive runtimes while preserving
+  benchmark logs, scripts, instrumented sources and ordinary builds.
 
 ## Construction
 
@@ -117,3 +120,19 @@ while the snapshot is live, allowing an extra 31.6 or 63.3 MiB 32-bit raster.
 Copy also buffers compressed output, so its peak can occur later. The
 mixed run without a second edit stayed within 1 MiB of the baseline median
 for both operations. Retain synchronous snapshot rendering for now.
+
+### Documentation and profiling cleanup
+
+Checked the guide against Workflow, Editor.qml, EditorDocument and the
+configuration defaults. Both close preferences still default to `true`.
+All local Markdown links and anchors in the two changed files resolved,
+and `git diff --check` passed. The earlier 11/11 ordinary test result applies
+because this follow-up changed only documentation and local profiling artifacts.
+
+Removed 14 benchmark PNGs, six executables, both profiling `out/` trees,
+`build/export/runtime.SHQ7IA` and ten private `/tmp/hn-runtime.*` directories.
+Checked ownership, contents, symlinks, host processes and sockets before
+removal. All three leftover sockets refused connections. No targets were
+skipped. The removed entries accounted for 729.4 MiB of allocated space.
+Checksums matched before and after cleanup for the benchmark logs, harness
+scripts, fixture source and both instrumented workflow copies.
