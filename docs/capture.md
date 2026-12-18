@@ -81,6 +81,8 @@ The editor renders the committed snapshot on the GUI thread. Workflow transfers 
 
 Success marks the submitted history ID clean, so undoing back to that state makes it clean again. Newer edits stay dirty. Close requests during export coalesce into one normal close after success, waiting for modal editor dialogs before checking for discarded changes. Failure clears the request and leaves the previous clean state intact. Canceling path selection starts no job.
 
+Each Save dialog checks the absolute `last_save_directory` in `editor.ini`, then `general.save_directory`, then `~/Pictures`, falling back to home. Unavailable folders are skipped without clearing state. Only successful interactive saves update the directory, before automatic exit. A state write failure logs a warning and leaves the export successful.
+
 The shared PNG encoder streams saves to QSaveFile for atomic replacement. The dialog uses QFileDialog so the platform theme can use the FileChooser portal. Clipboard output sends PNG data to `wl-copy --type image/png`, whose background helper serves paste requests after application exit. CLI success exits 0, capture or clipboard failure exits 1, and picker or region cancellation exits 2.
 
 ## Acceptance and subsequent milestones

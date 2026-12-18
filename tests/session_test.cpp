@@ -1713,23 +1713,55 @@ text_font_size = 36
     }
   }
 
+  void saveDirectoryFallback() {
+    QCOMPARE(saveDialogDirectory(helpers.path()), helpers.path());
+    const auto defaultDirectory = saveDialogDirectory({});
+    QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+    QTemporaryDir inaccessible;
+    QVERIFY(inaccessible.isValid());
+    QVERIFY(QFile::setPermissions(inaccessible.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+    for (const auto& path : {QString("."), helpers.filePath("missing"), inaccessible.path()}) {
+      state.setValue("last_save_directory", path);
+      state.sync();
+      QCOMPARE(saveDialogDirectory(helpers.path()), helpers.path());
+      QCOMPARE(saveDialogDirectory({}), defaultDirectory);
+      QCOMPARE(state.value("last_save_directory").toString(), path);
+    }
+  }
+
   void editorOutputLifecycle_data() {
     QTest::addColumn<bool>("save");
     QTest::addColumn<bool>("close");
     QTest::addColumn<QString>("outcome");
-    QTest::newRow("copy closes") << false << true << QString("ok");
-    QTest::newRow("copy stays") << false << false << QString("ok");
-    QTest::newRow("copy fails") << false << true << QString("error");
-    QTest::newRow("save closes") << true << true << QString("ok");
-    QTest::newRow("save stays") << true << false << QString("ok");
-    QTest::newRow("save fails") << true << true << QString("error");
-    QTest::newRow("save dialog canceled") << true << true << QString("cancel");
+    QTest::addColumn<bool>("interactive");
+    QTest::newRow("copy closes") << false << true << QString("ok") << false;
+    QTest::newRow("copy stays") << false << false << QString("ok") << false;
+    QTest::newRow("copy fails") << false << true << QString("error") << false;
+    QTest::newRow("save closes") << true << true << QString("ok") << false;
+    QTest::newRow("save stays") << true << false << QString("ok") << false;
+    QTest::newRow("save fails") << true << true << QString("error") << false;
+    QTest::newRow("save dialog canceled") << true << true << QString("cancel") << true;
+    QTest::newRow("dialog save") << true << true << QString("ok") << true;
+    QTest::newRow("dialog save fails") << true << true << QString("error") << true;
+    QTest::newRow("state write fails") << true << true << QString("state error") << true;
   }
 
   void editorOutputLifecycle() {
     QFETCH(bool, save);
     QFETCH(bool, close);
     QFETCH(QString, outcome);
+    QFETCH(bool, interactive);
+    const bool stateError = outcome == "state error";
+    const bool success = outcome == "ok" || stateError;
+    QTemporaryDir previous;
+    QVERIFY(previous.isValid());
+    if (stateError) {
+      QVERIFY(QDir().mkpath(statePath("editor.ini")));
+    } else {
+      QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+      state.setValue("last_save_directory", previous.path());
+      state.sync();
+    }
     Registry registry;
     registry.advertise(screenProtocol);
     registry.advertise(layoutProtocol);
@@ -1739,11 +1771,10 @@ text_font_size = 36
     const auto config = QString("[general]\nsave_directory = '%1'\nclose_after_copy = %2\nclose_after_save = %2")
                             .arg(helpers.path(), close ? "true" : "false");
     QVERIFY(writeConfig(config.toUtf8()));
-    const auto destination = outcome == "cancel"          ? QString()
-                             : save && outcome == "error" ? helpers.path()
-                                                          : helpers.filePath("explicit.png");
+    const auto destination =
+        save && outcome == "error" ? helpers.filePath("missing/save.png") : helpers.filePath("saved.png");
     QVERIFY(registry.connectInProcess());
-    Workflow workflow({.path = destination, .target = CaptureTarget::Screen, .editor = true});
+    Workflow workflow({.path = interactive ? QString() : destination, .target = CaptureTarget::Screen, .editor = true});
     workflow.start();
     QTRY_COMPARE(workflow.page(), QString("editor"));
     auto* document = qobject_cast<EditorDocument*>(workflow.document());
@@ -1751,7 +1782,7 @@ text_font_size = 36
     document->begin({0, 0}, 1);
     document->finish({0, 0});
     const auto rendered = document->render();
-    const bool shouldClose = close && outcome == "ok";
+    const bool shouldClose = close && success;
     bool dialogDirectoryMatches = false;
     const auto exitWithoutClosing = [] { QCoreApplication::exit(42); };
     connect(&workflow, &Workflow::exportingChanged, &workflow, [&] {
@@ -1759,16 +1790,25 @@ text_font_size = 36
         QTimer::singleShot(0, &workflow, exitWithoutClosing);
       }
     });
+    if (stateError) {
+      QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Could not save last screenshot directory to .*"));
+    }
     QTimer watchdog;
     watchdog.setSingleShot(true);
     connect(&watchdog, &QTimer::timeout, this, exitWithoutClosing);
     watchdog.start(2000);
     QTimer::singleShot(0, &workflow, [&] {
-      if (outcome == "cancel") {
+      if (interactive) {
         QTimer::singleShot(0, &workflow, [&] {
           if (auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
-            dialogDirectoryMatches = dialog->directory().absolutePath() == helpers.path();
-            dialog->reject();
+            dialogDirectoryMatches =
+                dialog->directory().absolutePath() == (stateError ? helpers.path() : previous.path());
+            if (outcome == "cancel") {
+              dialog->reject();
+            } else {
+              dialog->selectFile(destination);
+              static_cast<QDialog*>(dialog)->done(QDialog::Accepted);
+            }
           }
         });
       }
@@ -1779,22 +1819,28 @@ text_font_size = 36
     });
     QCOMPARE(QCoreApplication::exec(), shouldClose ? 0 : 42);
     QVERIFY(!workflow.exporting());
-    QCOMPARE(document->dirty(), outcome != "ok");
+    QCOMPARE(document->dirty(), !success);
     document->undo();
-    QCOMPARE(document->dirty(), outcome == "ok");
+    QCOMPARE(document->dirty(), success);
     document->redo();
     if (!shouldClose) {
       QCOMPARE(workflow.page(), QString("editor"));
       QCOMPARE(document->render(), rendered);
       QVERIFY(document->canUndo());
     }
-    if (save && outcome == "ok") {
+    if (save && success) {
       const QImage saved(destination);
       QCOMPARE(saved.size(), rendered.size());
       QCOMPARE(saved.pixelColor(0, 0), rendered.pixelColor(0, 0));
     }
-    if (outcome == "cancel") {
+    if (interactive) {
       QVERIFY(dialogDirectoryMatches);
+    }
+    if (!stateError) {
+      const auto expected = interactive && success ? helpers.path() : previous.path();
+      const QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+      QCOMPARE(state.value("last_save_directory").toString(), expected);
+      QCOMPARE(saveDialogDirectory(previous.path()), expected);
     }
   }
 

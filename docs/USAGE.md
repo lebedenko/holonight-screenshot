@@ -64,7 +64,7 @@ The app reads `$XDG_CONFIG_HOME/holonight-screenshot/config.toml` at startup. An
 
 | Section | Key | Default and behavior |
 | --- | --- | --- |
-| `[general]` | `save_directory` | `~/Pictures`. The starting folder for the Save dialog. Accepts absolute paths and expands a leading `~/`. An unavailable folder falls back to `~/Pictures`, then the home directory. An explicit `--output` takes precedence. |
+| `[general]` | `save_directory` | `~/Pictures`. The starting folder for the first Save and the fallback when the last save folder is unavailable. Accepts absolute paths and expands a leading `~/`. An unavailable folder falls back to `~/Pictures`, then the home directory. An explicit `--output` takes precedence. |
 | `[general]` | `close_on_region_cancel` | `true`. Canceling a launcher region capture exits the app. Set to `false` to return to the launcher. |
 | `[general]` | `close_after_copy` | `true`. After a successful editor Copy, exit if the [automatic close conditions](#export-and-close) are met. Successful launcher quick captures exit. Set to `false` to keep the editor open or return to the launcher. Direct CLI copies exit after completion. |
 | `[general]` | `close_after_save` | `true`. After a successful editor Save, exit if the [automatic close conditions](#export-and-close) are met. Set to `false` to keep the editor open. |
@@ -97,5 +97,7 @@ The editor remembers these settings:
 Font settings are stored under the `tools/text`, `tools/annotationbox`, and `tools/number` groups in `editor.ini`. Each group accepts `family`, `weight` (1–1000), and `italic` (`true` or `false`). The `size` key stores the font size for Text and Annotation Box and the badge diameter for Number. Unavailable font families remain saved and are resolved by Qt at render time.
 
 The tool settings sidebar starts expanded. Use the sidebar icon between **Save** and **Close** to change its visibility. The button is checked when the sidebar is visible and its tooltip reads **Hide tool settings** or **Show tool settings**. Hiding it gives the canvas more room while preserving the current tool, selection, and properties.
+
+After a successful Save through the dialog, the editor remembers the folder in `editor.ini` as `last_save_directory` across captures and restarts. Canceling, failed saves, copying and explicit `--output` paths leave it unchanged.
 
 The editor restores sidebar visibility, normal size, and maximized state from `editor.ini`. Without a valid saved size, it requests 1600 × 900 logical pixels. The app fits the requested size to the available screen space where the 760 × 520 minimum allows. The compositor places the window. Both `editor.ini` and `launcher.ini` live under `$XDG_STATE_HOME/holonight-screenshot/` or `~/.local/state/holonight-screenshot/` when the variable is unset, empty or relative.

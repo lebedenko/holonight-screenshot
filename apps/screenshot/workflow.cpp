@@ -881,6 +881,14 @@ void Workflow::finishExport() {
   const bool copy = export_->path.isEmpty();
   const auto error = export_->error;
   if (error.isEmpty()) {
+    if (!copy && !fixedSavePath()) {
+      QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+      state.setValue("last_save_directory", QFileInfo(export_->path).absolutePath());
+      state.sync();
+      if (state.status() != QSettings::NoError) {
+        qWarning() << "Could not save last screenshot directory to" << state.fileName();
+      }
+    }
     document_.markClean(export_->stateId);
   }
   export_.reset();

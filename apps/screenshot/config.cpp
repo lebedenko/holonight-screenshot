@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSettings>
 
 #include <toml++/toml.hpp>
 
@@ -38,10 +39,12 @@ QString configPath() { return appPath("XDG_CONFIG_HOME", "/.config", "config.tom
 QString statePath(const QString& fileName) { return appPath("XDG_STATE_HOME", "/.local/state", fileName); }
 
 QString saveDialogDirectory(const QString& configured) {
+  const QSettings state(statePath("editor.ini"), QSettings::IniFormat);
+  const auto remembered = state.value("last_save_directory").toString();
   const auto pictures = QDir::home().filePath("Pictures");
-  for (const auto& path : {configured, pictures}) {
+  for (const auto& path : {remembered, configured, pictures}) {
     const QFileInfo folder(path);
-    if (folder.isDir() && folder.isReadable() && folder.isWritable() && folder.isExecutable()) {
+    if (folder.isAbsolute() && folder.isDir() && folder.isReadable() && folder.isWritable() && folder.isExecutable()) {
       return path;
     }
   }
