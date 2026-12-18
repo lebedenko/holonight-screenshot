@@ -21,6 +21,7 @@ namespace screenshot {
 
 class CaptureController;
 class RegionOverlay;
+class EditorExport;
 
 struct Options {
   QString path;
@@ -62,6 +63,7 @@ class Workflow final : public QObject {
   Q_PROPERTY(QAbstractItemModel* windows READ windows CONSTANT)
   Q_PROPERTY(QString selectedWindow READ selectedWindow NOTIFY selectionChanged)
   Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+  Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
   Q_PROPERTY(bool fixedSavePath READ fixedSavePath CONSTANT)
   Q_PROPERTY(bool openEditor READ openEditor WRITE setOpenEditor NOTIFY preferencesChanged)
   Q_PROPERTY(bool colorPickPending READ colorPickPending NOTIFY colorPickPendingChanged)
@@ -99,6 +101,8 @@ class Workflow final : public QObject {
   bool toolSettingsVisible() const { return toolSettingsVisible_; }
   void setToolSettingsVisible(bool visible);
   Q_INVOKABLE void showEditorWindow(QWindow* window);
+  bool exporting() const { return export_ != nullptr; }
+  Q_INVOKABLE void setEditorDialogOpen(bool open);
   Q_INVOKABLE void copy();
   Q_INVOKABLE void save();
   bool colorPickPending() const { return !colorPickPath_.isEmpty(); }
@@ -106,6 +110,7 @@ class Workflow final : public QObject {
   Q_INVOKABLE void cancelColorPick();
 
  signals:
+  void exportingChanged();
   void pageChanged();
   void modesChanged();
   void preferencesChanged();
@@ -137,6 +142,8 @@ class Workflow final : public QObject {
   void releaseCapture();
   void failed(const QString& reason);
   void canceled();
+  void startExport(const QString& path);
+  void finishExport();
   void setPage(const QString& page);
   void setMessage(const QString& message);
 
@@ -145,6 +152,9 @@ class Workflow final : public QObject {
   bool launcher_;
   bool ready_ = false;
   bool busy_ = false;
+  std::unique_ptr<EditorExport> export_;
+  bool closePending_ = false;
+  bool editorDialogOpen_ = false;
   bool choosingPath_ = false;
   bool toolSettingsVisible_ = true;
   QString savedTarget_;

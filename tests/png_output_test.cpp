@@ -43,7 +43,12 @@ class PngOutputTest final : public QObject {
         installHelper("[ \"$*\" = '--type image/png' ] || exit 1\n"
                       "exec /usr/bin/cat > \"$SCREENSHOT_TEST_CLIPBOARD\"\n"));
 
+    QFile original(destination);
+    QVERIFY(original.open(QIODevice::ReadWrite));
+    QCOMPARE(original.write("old"), 3);
+    QVERIFY(original.seek(0));
     QCOMPARE(savePng(destination, expected), QString());
+    QCOMPARE(original.readAll(), QByteArray("old"));
     QCOMPARE(copyPng(expected), QString());
     for (const auto& path : {destination, clipboard}) {
       const QImage decoded(path);

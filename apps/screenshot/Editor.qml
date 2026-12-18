@@ -14,7 +14,9 @@ FocusScope {
     readonly property color panelColor: Qt.tint(palette.window, Qt.alpha(palette.buttonText, 0.045))
     readonly property bool textFocused: canvas.textInputFocused || propertiesPanel.textInputFocused
 
-    readonly property bool dialogOpen: closeConfirmation.visible || keyboardHelp.visible || propertiesPanel.dialogOpen
+    readonly property bool dialogOpen: closeConfirmation.visible || modalEditorOpen
+    readonly property bool modalEditorOpen: keyboardHelp.visible || propertiesPanel.dialogOpen
+    onModalEditorOpenChanged: workflow.setEditorDialogOpen(modalEditorOpen)
     readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
         && !zoom.popup.visible && !propertiesPanel.controlPopupOpen && !editor.dialogOpen
 
@@ -102,13 +104,13 @@ FocusScope {
     Shortcut {
         id: copyShortcut
         sequences: [StandardKey.Copy]
-        enabled: !editor.dialogOpen && !editor.document.busy && !editor.textFocused
+        enabled: !editor.workflow.exporting && !editor.dialogOpen && !editor.document.busy && !editor.textFocused
         onActivated: editor.workflow.copy()
     }
     Shortcut {
         id: saveShortcut
         sequences: [StandardKey.Save]
-        enabled: !editor.dialogOpen && !editor.document.busy
+        enabled: !editor.workflow.exporting && !editor.dialogOpen && !editor.document.busy
         onActivated: editor.workflow.save()
     }
     Shortcut {
@@ -565,7 +567,7 @@ FocusScope {
                 text: qsTr("Copy")
                 display: AbstractButton.TextBesideIcon
                 icon.source: "qrc:/screenshot/icons/copy.svg"
-                enabled: !editor.document.busy
+                enabled: !editor.workflow.exporting && !editor.document.busy
                 onClicked: editor.workflow.copy()
             }
             Button {
@@ -575,7 +577,7 @@ FocusScope {
                 text: editor.workflow.fixedSavePath ? qsTr("Save") : qsTr("Save…")
                 display: AbstractButton.TextBesideIcon
                 icon.source: "qrc:/screenshot/icons/save.svg"
-                enabled: !editor.document.busy
+                enabled: !editor.workflow.exporting && !editor.document.busy
                 onClicked: editor.workflow.save()
             }
             IconButton {

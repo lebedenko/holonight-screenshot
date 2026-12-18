@@ -1578,6 +1578,141 @@ text_font_size = 36
     QVERIFY(!toggle->property("checked").toBool());
   }
 
+  void editorExportInFlight_data() {
+    QTest::addColumn<QString>("scenario");
+    for (const auto* name :
+         {"unchanged", "undo", "edit", "branch", "draft", "text", "crop", "modal", "failure", "destroy"}) {
+      QTest::newRow(name) << QString(name);
+    }
+  }
+
+  void editorExportInFlight() {
+    QFETCH(QString, scenario);
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QTemporaryDir gate;
+    QVERIFY(gate.isValid());
+    const auto script = "cd '" + gate.path().toUtf8() +
+                        "' || exit 1\n"
+                        "/usr/bin/cat > snapshot.png\n"
+                        "echo ready >> calls\n"
+                        "while [ ! -f release ]; do /usr/bin/sleep 0.01; done\n"
+                        "echo finished > done\n";
+    QVERIFY(writeHelper(QDir(helpers.path()), "wl-copy", script + (scenario == "failure" ? "exit 1" : "exit 0")));
+    QVERIFY(registry.connectInProcess());
+    const auto destination = gate.filePath("duplicate.png");
+    auto workflow =
+        std::make_unique<Workflow>(Options{.path = destination, .target = CaptureTarget::Screen, .editor = true});
+    workflow->start();
+    QTRY_COMPARE(workflow->page(), QString("editor"));
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* document = qobject_cast<EditorDocument*>(workflow->document());
+    auto* copy = window->findChild<QQuickItem*>("editor-copy");
+    auto* save = window->findChild<QQuickItem*>("editor-save");
+    QVERIFY(copy && save && document);
+    QImage fixture(160, 100, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    fixture.setColorSpace(QColorSpace::DisplayP3);
+    document->reset(fixture);
+    document->setTool(EditorDocument::Pen);
+    document->begin({10, 10}, 1);
+    document->finish({30, 30});
+    const auto snapshot = document->render();
+    QSignalSpy confirmation(workflow.get(), &Workflow::editorCloseConfirmationRequested);
+    QSignalSpy transitions(workflow.get(), &Workflow::exportingChanged);
+    workflow->copy();
+    QTRY_VERIFY(QFileInfo::exists(gate.filePath("calls")));
+    QVERIFY(workflow->exporting());
+    QVERIFY(!document->busy());
+    for (auto* button : {copy, save}) {
+      QVERIFY(!button->isEnabled());
+      QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+    }
+    QTest::keySequence(window, QKeySequence(QKeySequence::Copy));
+    QTest::keySequence(window, QKeySequence(QKeySequence::Save));
+    workflow->copy();
+    workflow->save();
+    if (scenario == "edit" || scenario == "undo" || scenario == "modal") {
+      document->begin({60, 60}, 1);
+      document->finish({80, 80});
+      QVERIFY(document->render() != snapshot);
+      if (scenario == "undo") {
+        document->undo();
+      }
+    } else if (scenario == "branch") {
+      document->undo();
+      document->redo();
+      document->undo();
+      document->begin({60, 60}, 1);
+      document->finish({80, 80});
+      QVERIFY(!document->canRedo());
+    } else if (scenario == "crop") {
+      document->startCrop();
+      QVERIFY(document->cropping());
+    } else if (scenario == "text") {
+      document->setTool(EditorDocument::Text);
+      document->begin({60, 60}, 1);
+      document->finish({60, 60});
+      QVERIFY(document->editingText());
+    } else if (scenario == "draft") {
+      document->begin({60, 60}, 1);
+      QVERIFY(document->busy());
+    }
+    auto* help = window->findChild<QObject*>("editor-keyboard-help");
+    if (scenario == "modal") {
+      QVERIFY(help && QMetaObject::invokeMethod(help, "open"));
+      QTRY_VERIFY(help->property("visible").toBool());
+    }
+    if (scenario != "undo" && scenario != "branch" && scenario != "crop" && scenario != "text") {
+      workflow->closeWindow();
+      workflow->closeWindow();
+    }
+    QCOMPARE(confirmation.count(), 0);
+    QCOMPARE(transitions.count(), 1);
+    QFile release(gate.filePath("release"));
+    QVERIFY(release.open(QIODevice::WriteOnly));
+    if (scenario == "destroy") {
+      workflow.reset();
+      QVERIFY(QFileInfo::exists(gate.filePath("done")));
+      return;
+    }
+    connect(workflow.get(), &Workflow::exportingChanged, this,
+            [&] { QTimer::singleShot(0, workflow.get(), [] { QCoreApplication::exit(42); }); });
+    const bool exits = scenario == "unchanged" || scenario == "undo";
+    QCOMPARE(QCoreApplication::exec(), exits ? 0 : 42);
+    QCOMPARE(transitions.count(), 2);
+    QVERIFY(!workflow->exporting());
+    QVERIFY(!QFileInfo::exists(destination));
+    QFile calls(gate.filePath("calls"));
+    QVERIFY(calls.open(QIODevice::ReadOnly));
+    QCOMPARE(calls.readAll(), QByteArray("ready\n"));
+    const QImage decoded(gate.filePath("snapshot.png"));
+    QCOMPARE(decoded.convertToFormat(snapshot.format()), snapshot);
+    QCOMPARE(decoded.colorSpace(), snapshot.colorSpace());
+    if (scenario == "modal") {
+      QCOMPARE(confirmation.count(), 0);
+      QVERIFY(QMetaObject::invokeMethod(help, "close"));
+      QTRY_COMPARE(confirmation.count(), 1);
+    }
+    QCOMPARE(confirmation.count(), int(scenario == "edit" || scenario == "draft" || scenario == "modal"));
+    if (scenario == "branch") {
+      QVERIFY(document->dirty());
+      document->undo();
+      QVERIFY(document->dirty());
+    }
+    if (scenario == "edit" || scenario == "failure") {
+      QVERIFY(document->dirty());
+      document->undo();
+      QVERIFY(!document->dirty());
+      document->redo();
+      QVERIFY(document->dirty());
+    }
+  }
+
   void editorOutputLifecycle_data() {
     QTest::addColumn<bool>("save");
     QTest::addColumn<bool>("close");
@@ -1619,6 +1754,11 @@ text_font_size = 36
     const bool shouldClose = close && outcome == "ok";
     bool dialogDirectoryMatches = false;
     const auto exitWithoutClosing = [] { QCoreApplication::exit(42); };
+    connect(&workflow, &Workflow::exportingChanged, &workflow, [&] {
+      if (!workflow.exporting()) {
+        QTimer::singleShot(0, &workflow, exitWithoutClosing);
+      }
+    });
     QTimer watchdog;
     watchdog.setSingleShot(true);
     connect(&watchdog, &QTimer::timeout, this, exitWithoutClosing);
@@ -1633,9 +1773,12 @@ text_font_size = 36
         });
       }
       save ? workflow.save() : workflow.copy();
-      QTimer::singleShot(0, &workflow, exitWithoutClosing);
+      if (!workflow.exporting()) {
+        QTimer::singleShot(0, &workflow, exitWithoutClosing);
+      }
     });
     QCOMPARE(QCoreApplication::exec(), shouldClose ? 0 : 42);
+    QVERIFY(!workflow.exporting());
     QCOMPARE(document->dirty(), outcome != "ok");
     document->undo();
     QCOMPARE(document->dirty(), outcome == "ok");
@@ -1843,6 +1986,7 @@ text_font_size = 36
     QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
     QCOMPARE(document->render(), preview);
     workflow.save();
+    QTRY_VERIFY(!workflow.exporting());
     const QImage saved(destination);
     QCOMPARE(saved.convertToFormat(preview.format()), document->render(true));
 
@@ -2797,8 +2941,10 @@ text_font_size = 36
     QTRY_VERIFY(!popup->property("visible").toBool());
 
     QTest::keySequence(window, QKeySequence(QKeySequence::Copy));
+    QTRY_VERIFY(!workflow.exporting());
     QTRY_VERIFY(QFileInfo::exists(copied));
     QTest::keySequence(window, QKeySequence(QKeySequence::Save));
+    QTRY_VERIFY(!workflow.exporting());
     QTRY_VERIFY(QFileInfo::exists(destination));
   }
 
@@ -3163,8 +3309,10 @@ text_font_size = 36
     document->finish(origin + QPointF(19.2, 19.2));
     const auto expected = document->render();
     click(copyButton);
+    QTRY_VERIFY(!workflow.exporting());
     QVERIFY(!QFileInfo::exists(destination));
     click(saveButton);
+    QTRY_VERIFY(!workflow.exporting());
     const QImage saved(destination);
     const QImage clipboard(copied);
     QCOMPARE(saved.size(), QSize(140, 80));
@@ -3262,7 +3410,9 @@ text_font_size = 36
     QCOMPARE(document->render(), committed);
 
     workflow.copy();
+    QTRY_VERIFY(!workflow.exporting());
     workflow.save();
+    QTRY_VERIFY(!workflow.exporting());
     QTRY_VERIFY(QFileInfo::exists(copied));
     QTRY_VERIFY(QFileInfo::exists(destination));
     const QImage saved(destination);

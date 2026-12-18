@@ -28,6 +28,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QThread>
 #include <QTimer>
 #include <QUuid>
 #include <QWindow>
@@ -382,6 +383,21 @@ void WindowPickerModel::reconcile(const QList<CaptureWindow>& windows) {
   }
 }
 
+class EditorExport final : public QThread {
+ public:
+  EditorExport(QString path, QImage snapshot, quint64 stateId)
+      : path(std::move(path)), snapshot(std::move(snapshot)), stateId(stateId) {}
+
+  // Only Copy has an empty path. A canceled Save never starts a worker.
+  const QString path;
+  const QImage snapshot;
+  const quint64 stateId;
+  QString error;
+
+ private:
+  void run() override { error = path.isEmpty() ? copyPng(snapshot) : savePng(path, snapshot); }
+};
+
 Workflow::Workflow(Options options)
     : options_(std::move(options)), config_(loadConfig()), launcher_(!options_.target && !options_.list) {
   const QSettings state(statePath("editor.ini"), QSettings::IniFormat);
@@ -389,7 +405,12 @@ Workflow::Workflow(Options options)
   connect(&document_, &EditorDocument::toolDefaultChanged, this, saveToolDefault);
 }
 
-Workflow::~Workflow() { cancelColorPick(); }
+Workflow::~Workflow() {
+  if (export_) {
+    export_->wait();
+  }
+  cancelColorPick();
+}
 
 bool Workflow::loadUi() {
   if (engine_) {
@@ -758,6 +779,10 @@ void Workflow::closeWindow() {
     if (choosingPath_) {
       return;
     }
+    if (exporting() || editorDialogOpen_) {
+      closePending_ = true;
+      return;
+    }
     if (document_.dirty() || document_.busy()) {
       emit editorCloseConfirmationRequested();
     } else {
@@ -769,7 +794,7 @@ void Workflow::closeWindow() {
 }
 
 void Workflow::discardEditorChanges() {
-  if (page_ != "editor" || choosingPath_) {
+  if (page_ != "editor" || exporting() || choosingPath_) {
     return;
   }
   if (launcher_) {
@@ -831,17 +856,48 @@ void Workflow::showEditorWindow(QWindow* window) {
   });
 }
 
+void Workflow::setEditorDialogOpen(bool open) {
+  editorDialogOpen_ = open;
+  if (!open && !exporting() && std::exchange(closePending_, false)) {
+    QMetaObject::invokeMethod(this, &Workflow::closeWindow, Qt::QueuedConnection);
+  }
+}
+
 void Workflow::copy() {
-  if (page_ != "editor" || document_.busy() || choosingPath_) {
+  if (page_ == "editor" && !document_.busy() && !choosingPath_ && !exporting() && !editorDialogOpen_) {
+    startExport({});
+  }
+}
+
+void Workflow::startExport(const QString& path) {
+  export_ = std::make_unique<EditorExport>(path, document_.render(), document_.stateId());
+  connect(export_.get(), &QThread::finished, this, &Workflow::finishExport, Qt::QueuedConnection);
+  export_->start();
+  emit exportingChanged();
+}
+
+void Workflow::finishExport() {
+  export_->wait();
+  const bool copy = export_->path.isEmpty();
+  const auto error = export_->error;
+  if (error.isEmpty()) {
+    document_.markClean(export_->stateId);
+  }
+  export_.reset();
+  const bool close = std::exchange(closePending_, false);
+  emit exportingChanged();
+
+  const auto success = copy ? tr("Copied to clipboard.") : tr("Screenshot saved.");
+  const auto failure = copy ? tr("Could not copy screenshot") : tr("Could not save screenshot");
+  notifyOutput(this, error.isEmpty() ? success : failure, error);
+  if (!error.isEmpty()) {
     return;
   }
-  const auto error = copyPng(document_.render());
-  notifyOutput(this, error.isEmpty() ? tr("Copied to clipboard.") : tr("Could not copy screenshot"), error);
-  if (error.isEmpty()) {
-    document_.markClean();
-    if (config_.closeAfterCopy) {
-      QCoreApplication::exit(0);
-    }
+  if (close) {
+    closeWindow();
+  } else if (!document_.dirty() && !document_.busy() && !editorDialogOpen_ &&
+             (copy ? config_.closeAfterCopy : config_.closeAfterSave)) {
+    QCoreApplication::exit(0);
   }
 }
 
@@ -946,20 +1002,13 @@ void Workflow::colorPickResponse(uint response, const QVariantMap& results, cons
 }
 
 void Workflow::save() {
-  if (page_ != "editor" || document_.busy() || choosingPath_) {
+  if (page_ != "editor" || document_.busy() || choosingPath_ || exporting() || editorDialogOpen_) {
     return;
   }
   const QScopedValueRollback choosing(choosingPath_, true);
   const auto path = options_.path.isEmpty() ? choosePngPath(saveDialogDirectory(config_.saveDirectory)) : options_.path;
   if (!path.isEmpty()) {
-    const auto error = savePng(path, document_.render());
-    notifyOutput(this, error.isEmpty() ? tr("Screenshot saved.") : tr("Could not save screenshot"), error);
-    if (error.isEmpty()) {
-      document_.markClean();
-      if (config_.closeAfterSave) {
-        QCoreApplication::exit(0);
-      }
-    }
+    startExport(path);
   }
 }
 

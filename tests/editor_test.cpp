@@ -18,6 +18,25 @@ class EditorTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  void exportedStateSurvivesHistoryChanges() {
+    EditorDocument document;
+    document.reset(QImage(100, 100, QImage::Format_RGB32));
+    draw(document, EditorDocument::Pen, {10, 10}, {20, 20});
+    const auto exported = document.stateId();
+    draw(document, EditorDocument::Pen, {30, 30}, {40, 40});
+    document.markClean(exported);
+    QVERIFY(document.dirty());
+    document.undo();
+    QVERIFY(!document.dirty());
+    document.redo();
+    QVERIFY(document.dirty());
+    document.undo();
+    document.undo();
+    draw(document, EditorDocument::Pen, {50, 50}, {60, 60});
+    QVERIFY(document.dirty());
+    QVERIFY(!document.canRedo());
+  }
+
   void cleanBaselineFollowsHistory() {
     EditorDocument document;
     document.reset(QImage(100, 100, QImage::Format_RGB32));
@@ -36,7 +55,7 @@ class EditorTest final : public QObject {
     QVERIFY(!document.dirty());
     document.redo();
     QVERIFY(document.dirty());
-    document.markClean();
+    document.markClean(document.stateId());
     QVERIFY(!document.dirty());
     document.undo();
     QVERIFY(document.dirty());

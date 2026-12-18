@@ -48,7 +48,8 @@ class EditorDocument final : public QObject {
   void reset(QImage image, const AnnotationDefaults& annotations = {}, const ToolDefaults& saved = {});
   QImage render(bool canvas = false) const;
   bool dirty() const { return state_.id != cleanStateId_; }
-  void markClean() { cleanStateId_ = state_.id; }
+  quint64 stateId() const { return state_.id; }
+  void markClean(quint64 id) { cleanStateId_ = id; }
   int revision() const { return revision_; }
   int tool() const { return tool_; }
   int propertyTool() const;
