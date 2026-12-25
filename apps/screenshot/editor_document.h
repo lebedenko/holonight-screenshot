@@ -32,6 +32,7 @@ class EditorDocument final : public QObject {
   Q_PROPERTY(bool editingText READ editingText NOTIFY changed)
   Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY changed)
   Q_PROPERTY(QVariantList selectionEndpoints READ selectionEndpoints NOTIFY changed)
+  Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY changed)
   Q_PROPERTY(QRectF selection READ selection NOTIFY changed)
   Q_PROPERTY(bool cropping READ cropping NOTIFY changed)
   Q_PROPERTY(bool drawingShape READ drawingShape NOTIFY changed)
@@ -57,6 +58,7 @@ class EditorDocument final : public QObject {
   QRect crop() const { return state_.crop; }
   QRect view() const { return cropping() ? original_.rect() : crop(); }
   QRectF pendingCrop() const { return pendingCrop_.value_or(QRectF()); }
+  bool hasSelection() const { return selected_ >= 0; }
   QRectF selection() const;
   QRectF selectionBox() const;
   QVariantList selectionEndpoints() const;
@@ -83,7 +85,7 @@ class EditorDocument final : public QObject {
   Q_INVOKABLE void finish(QPointF point, bool constrainShape = false);
   Q_INVOKABLE void cancelGesture();
   Q_INVOKABLE void editSelectedText();
-  Q_INVOKABLE bool editCalloutAt(QPointF point);
+  Q_INVOKABLE bool editTextAt(QPointF point);
   Q_INVOKABLE void updateCalloutText(const QString& text);
   Q_INVOKABLE void commitText(const QString& text);
   Q_INVOKABLE void cancelText();

@@ -4,7 +4,7 @@ See the [README](../README.md) for installation and a first capture.
 
 ## Review and annotate a capture
 
-Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular obscuring marks. The properties panel edits the selection or the active tool’s defaults. Undo and redo cover drawing, moves, deletes, property changes, and cropping.
+Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular obscuring marks. The properties panel shows **Selected mark** when changes affect one annotation. **Tool defaults** changes are remembered for future marks. Undo and redo cover drawing, moves, deletes, property changes, and cropping.
 
 The canvas opens at **Fit**. Use **Ctrl+Wheel** to zoom around the pointer. Over a margin, zoom follows the nearest image edge. The toolbar, percentage list and **Ctrl++** or **Ctrl+-** keep the center in view until you reach an edge. **Ctrl+0** fits and centers the whole image.
 
@@ -18,15 +18,17 @@ Color controls in the tool settings sidebar show six preset swatches. Fill also 
 
 Hold Ctrl while dragging with **Rectangle** or **Ellipse** to draw a square or circle. Press or release Ctrl during the drag to update the preview. The shape you commit depends on whether Ctrl is held when you release the mouse button.
 
-With **Text**, click for a two-line box or drag to set its size. Type on the canvas, then choose **Apply** or press Ctrl+Enter. Esc cancels the draft. To change existing text, select its box and choose **Edit text**.
+With **Text**, click for a two-line box or drag to set its size. Press Enter for a new line. With **Annotation Box**, drag from the tip to the label position. Enter applies the label. Shift+Enter inserts a line break in either tool.
+
+To edit existing text, choose **Select** and double-click inside the text box or the Annotation Box label. You can also select the mark and choose **Edit text** in the properties panel. Press Ctrl+Enter to apply the draft or Esc to discard it.
 
 In **Crop** mode, draw, move, or resize the crop and press Enter or **Apply** to commit. Press Esc or **Cancel** to discard the pending crop. **Show guides** toggles a thirds grid.
 
 ### Export and close
 
-**Copy** (Ctrl+C) and **Save** (Ctrl+S) take a full-resolution snapshot when the export starts. It includes the committed marks, crop, and capture color profile. You can keep editing, undo, and redo while the PNG exports in the background. Those changes do not affect the snapshot. Both export buttons and their shortcuts are disabled until the export finishes.
+**Copy** (Ctrl+C) and **Save** (Ctrl+S) take a full-resolution snapshot when the export starts. It includes the committed marks, crop, and capture color profile. You can keep editing, undo, and redo while the PNG exports in the background. Those changes do not affect the snapshot. The active button reads **Copying…** or **Saving…** while the export runs. Both buttons and their shortcuts are disabled until it finishes.
 
-Copy uses `wl-copy` from the `wl-clipboard` package. **Save…** opens a PNG dialog when the CLI has supplied no destination. Canceling the Save dialog leaves the editor open with its edits intact. Canceling the dialog or capture preserves any existing destination.
+Copy uses `wl-copy` from the `wl-clipboard` package. **Save…** opens a PNG dialog when the CLI has supplied no destination. **Save** writes directly to a supplied destination. Canceling the Save dialog leaves the editor open with its edits intact. Canceling the dialog or capture preserves any existing destination.
 
 A successful export sends a desktop notification. The app closes automatically only if the corresponding preference is enabled, the exported snapshot is still current, and no edit or modal dialog is active. Both preferences are enabled by default.
 

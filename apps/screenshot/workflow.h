@@ -64,6 +64,7 @@ class Workflow final : public QObject {
   Q_PROPERTY(QString selectedWindow READ selectedWindow NOTIFY selectionChanged)
   Q_PROPERTY(QString message READ message NOTIFY messageChanged)
   Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
+  Q_PROPERTY(bool saving READ saving NOTIFY exportingChanged)
   Q_PROPERTY(bool fixedSavePath READ fixedSavePath CONSTANT)
   Q_PROPERTY(bool openEditor READ openEditor WRITE setOpenEditor NOTIFY preferencesChanged)
   Q_PROPERTY(bool colorPickPending READ colorPickPending NOTIFY colorPickPendingChanged)
@@ -102,6 +103,7 @@ class Workflow final : public QObject {
   void setToolSettingsVisible(bool visible);
   Q_INVOKABLE void showEditorWindow(QWindow* window);
   bool exporting() const { return export_ != nullptr; }
+  bool saving() const;
   Q_INVOKABLE void setEditorDialogOpen(bool open);
   Q_INVOKABLE void copy();
   Q_INVOKABLE void save();

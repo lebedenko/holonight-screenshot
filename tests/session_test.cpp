@@ -6,6 +6,7 @@
 #include "grim_acquisition.h"
 #include "workflow.h"
 
+#include <QAccessible>
 #include <QApplication>
 #include <QColorSpace>
 #include <QDir>
@@ -1521,6 +1522,122 @@ text_font_size = 36
     QTRY_COMPARE(workflow.page(), QString("launcher"));
   }
 
+  void editorTextActions_data() {
+    QTest::addColumn<bool>("callout");
+    QTest::addColumn<bool>("zoomed");
+    QTest::newRow("text-fit") << false << false;
+    QTest::newRow("text-200") << false << true;
+    QTest::newRow("box-fit") << true << false;
+    QTest::newRow("box-200") << true << true;
+  }
+
+  void editorTextActions() {
+    QFETCH(bool, callout);
+    QFETCH(bool, zoomed);
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    auto* input = window->findChild<QQuickItem*>("annotation-text-input");
+    auto* context = window->findChild<QQuickItem*>("editor-inspector-context");
+    auto* edit = window->findChild<QQuickItem*>("editor-edit-text");
+    auto* sidebar = window->findChild<QQuickItem*>("editor-tool-settings");
+    QVERIFY(document && canvas && zoom && input && context && edit && sidebar);
+    window->resize(zoomed ? QSize(760, 520) : QSize(1400, 820));
+    QTRY_COMPARE(window->contentItem()->width(), window->width());
+    QImage fixture(260, 240, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    document->reset(fixture);
+    const auto label = [&] { return context->property("text").toString(); };
+    const QString hint("Select a mark on the canvas to edit its properties.");
+    QCOMPARE(label(), hint);
+    QVERIFY(!edit->isVisible());
+    const auto originalPalette = QGuiApplication::palette();
+    const auto restorePalette = qScopeGuard([&] { QGuiApplication::setPalette(originalPalette); });
+    for (const auto background : {Qt::black, Qt::white}) {
+      QPalette palette(background);
+      palette.setColor(QPalette::PlaceholderText, background == Qt::black ? Qt::lightGray : Qt::darkGray);
+      QGuiApplication::setPalette(palette);
+      QTRY_COMPARE(context->property("color").value<QColor>(), palette.color(QPalette::PlaceholderText));
+      QVERIFY(!window->grabWindow().isNull());
+      QVERIFY(context->property("lineCount").toInt() > 1);
+      QVERIFY(context->height() >= context->property("contentHeight").toReal());
+    }
+    document->startCrop();
+    QVERIFY(!context->isVisible());
+    document->begin({20, 25}, 0);
+    document->finish({200, 195});
+    document->applyCrop();
+    QVERIFY(context->isVisible());
+    if (zoomed) {
+      QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 7)));
+      QTRY_COMPARE(canvas->width(), 360.0);
+    }
+    document->setTool(callout ? EditorDocument::AnnotationBox : EditorDocument::Text);
+    QCOMPARE(label(), QString("Tool defaults"));
+    const QPointF center(110, 100);
+    document->begin(callout ? QPointF(130, 175) : QPointF(50, 60), 1);
+    document->finish(callout ? center : QPointF(170, 140));
+    QCOMPARE(label(), QString("Tool defaults"));
+    document->commitText("abc");
+    const auto committed = document->render();
+    document->setTool(EditorDocument::Select);
+    QCOMPARE(label(), hint);
+    window->grabWindow();
+    QCOMPARE(sidebar->width(), 264);
+    const auto scene =
+        canvas->mapToScene((center - document->crop().topLeft()) * (canvas->width() / document->crop().width()))
+            .toPoint();
+    QTest::mouseDClick(window, Qt::LeftButton, {}, scene);
+    QTRY_VERIFY(input->hasActiveFocus());
+    QCOMPARE(input->property("text").toString(), QString("abc"));
+    QCOMPARE(input->property("cursorPosition").toInt(), 3);
+    QCOMPARE(label(), QString("Selected mark"));
+    QVERIFY(!edit->isVisible());
+    QTest::keyClick(window, Qt::Key_D);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(edit->isVisible());
+    QCOMPARE(document->render(), committed);
+    workflow.setToolSettingsVisible(false);
+    QVERIFY(!context->isVisible());
+    workflow.setToolSettingsVisible(true);
+    QCOMPARE(label(), QString("Selected mark"));
+    window->grabWindow();
+    edit->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(sidebar->boundingRect().contains(edit->mapRectToItem(sidebar, edit->boundingRect())));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(input->hasActiveFocus());
+    QCOMPARE(input->property("text").toString(), QString("abc"));
+    QCOMPARE(input->property("cursorPosition").toInt(), 3);
+    QTest::keyClick(window, Qt::Key_D);
+    QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+    QTRY_VERIFY(!document->editingText());
+    const auto edited = document->render();
+    QVERIFY(edited != committed);
+    document->undo();
+    QCOMPARE(label(), hint);
+    QCOMPARE(document->render(), committed);
+    document->redo();
+    QCOMPARE(label(), hint);
+    QCOMPARE(document->render(), edited);
+    document->begin(center, 1);
+    document->finish(center);
+    QCOMPARE(label(), QString("Selected mark"));
+    document->deleteSelection();
+    QCOMPARE(label(), hint);
+    QVERIFY(!edit->isVisible());
+  }
+
   void editorSidebarToggle() {
     Registry registry;
     registry.advertise(screenProtocol);
@@ -1655,6 +1772,11 @@ text_font_size = 36
     const auto snapshot = document->render();
     QSignalSpy confirmation(workflow.get(), &Workflow::editorCloseConfirmationRequested);
     QSignalSpy transitions(workflow.get(), &Workflow::exportingChanged);
+    window->resize(scenario == "edit" ? QSize(760, 520) : QSize(1400, 820));
+    QTRY_COMPARE(window->contentItem()->width(), window->width());
+    window->grabWindow();
+    const auto copyRect = copy->mapRectToScene(copy->boundingRect());
+    const auto saveRect = save->mapRectToScene(save->boundingRect());
     workflow->copy();
     QTRY_VERIFY(QFileInfo::exists(gate.filePath("calls")));
     QVERIFY(workflow->exporting());
@@ -1671,6 +1793,13 @@ text_font_size = 36
       QCOMPARE(viewport->property("contentX").toReal(), x + 15);
       QCOMPARE(document->render(), snapshot);
     }
+    QVERIFY(!workflow->saving());
+    window->grabWindow();
+    QCOMPARE(copy->property("text").toString(), QString("Copying…"));
+    QCOMPARE(save->property("text").toString(), QString("Save"));
+    QCOMPARE(copy->mapRectToScene(copy->boundingRect()), copyRect);
+    QCOMPARE(save->mapRectToScene(save->boundingRect()), saveRect);
+    QVERIFY(copy->width() >= copy->implicitWidth());
     QVERIFY(!document->busy());
     for (auto* button : {copy, save}) {
       QVERIFY(!button->isEnabled());
@@ -1826,10 +1955,30 @@ text_font_size = 36
     document->begin({0, 0}, 1);
     document->finish({0, 0});
     const auto rendered = document->render();
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* copyButton = window->findChild<QQuickItem*>("editor-copy");
+    auto* saveButton = window->findChild<QQuickItem*>("editor-save");
+    QVERIFY(copyButton && saveButton);
+    window->grabWindow();
+    const auto checkButton = [](QQuickItem* button, const QString& label) {
+      QCOMPARE(button->property("text").toString(), label);
+      auto* accessible = QAccessible::queryAccessibleInterface(button);
+      QVERIFY(accessible);
+      QCOMPARE(accessible->text(QAccessible::Name), label);
+      QVERIFY(button->width() >= button->implicitWidth());
+    };
+    const auto idleSave = interactive ? QString("Save…") : QString("Save");
+    checkButton(copyButton, "Copy");
+    checkButton(saveButton, idleSave);
+    QSignalSpy transitions(&workflow, &Workflow::exportingChanged);
     const bool shouldClose = close && success;
     bool dialogDirectoryMatches = false;
     const auto exitWithoutClosing = [] { QCoreApplication::exit(42); };
     connect(&workflow, &Workflow::exportingChanged, &workflow, [&] {
+      QCOMPARE(workflow.saving(), workflow.exporting() && save);
+      checkButton(copyButton, workflow.exporting() && !save ? "Copying…" : "Copy");
+      checkButton(saveButton, workflow.saving() ? QString("Saving…") : idleSave);
       if (!workflow.exporting()) {
         QTimer::singleShot(0, &workflow, exitWithoutClosing);
       }
@@ -1845,6 +1994,8 @@ text_font_size = 36
       if (interactive) {
         QTimer::singleShot(0, &workflow, [&] {
           if (auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
+            QVERIFY(!workflow.exporting());
+            checkButton(saveButton, idleSave);
             dialogDirectoryMatches =
                 dialog->directory().absolutePath() == (stateError ? helpers.path() : previous.path());
             if (outcome == "cancel") {
@@ -1863,6 +2014,7 @@ text_font_size = 36
     });
     QCOMPARE(QCoreApplication::exec(), shouldClose ? 0 : 42);
     QVERIFY(!workflow.exporting());
+    QCOMPARE(transitions.count(), outcome == "cancel" ? 0 : 2);
     QCOMPARE(document->dirty(), !success);
     document->undo();
     QCOMPARE(document->dirty(), success);

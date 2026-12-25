@@ -170,6 +170,59 @@ class EditorTest final : public QObject {
     QCOMPARE(document.crop(), original.rect());
   }
 
+  void editTextHitTestingAndHistory() {
+    EditorDocument document;
+    QImage image(400, 300, QImage::Format_RGB32);
+    image.fill(Qt::black);
+    document.reset(image);
+    const QPointF center(120, 90);
+    QVERIFY(!document.editTextAt(center));
+    for (const auto& text : {"under", "over"}) {
+      draw(document, EditorDocument::Text, {40, 40}, {220, 140});
+      QVERIFY(!document.editTextAt(center));
+      document.commitText(text);
+    }
+    QVERIFY(!document.editTextAt(center));
+    document.setTool(EditorDocument::Select);
+    document.begin(center, 1);
+    document.finish(center);
+    const auto box = document.selection();
+    const auto original = document.stateId();
+    QVERIFY(!document.editTextAt({221, 90}));
+    document.beginTextResize(box.bottomRight(), Qt::BottomEdge | Qt::RightEdge);
+    QVERIFY(!document.editTextAt(box.bottomRight()));
+    QVERIFY(document.busy());
+    document.cancelGesture();
+    QVERIFY(document.editTextAt(center));
+    QVERIFY(document.hasSelection());
+    QVERIFY(document.selection().isEmpty());
+    QCOMPARE(document.draftText(), QString("over"));
+    QVERIFY(!document.editTextAt(center));
+    document.cancelText();
+    QVERIFY(document.editTextAt(center));
+    document.commitText("over");
+    QCOMPARE(document.stateId(), original);
+    document.begin(center, 1);
+    QVERIFY(document.editTextAt(center));
+    document.commitText("changed");
+    QCOMPARE(document.selection(), box);
+    const auto edited = document.stateId();
+    QVERIFY(edited != original);
+    document.undo();
+    QCOMPARE(document.stateId(), original);
+    document.redo();
+    QCOMPARE(document.stateId(), edited);
+
+    draw(document, EditorDocument::Line, {40, 90}, {220, 90});
+    document.setTool(EditorDocument::Select);
+    document.begin(center, 1);
+    document.finish(center);
+    QCOMPARE(document.propertyTool(), EditorDocument::Line);
+    QVERIFY(!document.editTextAt(center));
+    document.startCrop();
+    QVERIFY(!document.editTextAt(center));
+  }
+
   void calloutMovementAndHistory() {
     QImage original(420, 380, QImage::Format_ARGB32_Premultiplied);
     original.fill(Qt::black);
@@ -202,6 +255,8 @@ class EditorTest final : public QObject {
     document.begin(bend, 0);
     document.finish(bend);
     QCOMPARE(document.propertyTool(), EditorDocument::AnnotationBox);
+    QVERIFY(!document.editTextAt(bend));
+    QVERIFY(!document.editTextAt(target));
     QCOMPARE(document.selection().center(), above);
     QCOMPARE(document.selectionEndpoints(), QVariantList{target});
     document.begin({150, 170}, 0);
@@ -221,7 +276,7 @@ class EditorTest final : public QObject {
     QCOMPARE(document.selection().center(), movedCenter);
     const auto retargeted = document.render();
 
-    QVERIFY(document.editCalloutAt(movedCenter));
+    QVERIFY(document.editTextAt(movedCenter));
     document.updateCalloutText("Renamed");
     QCOMPARE(document.render(), retargeted);
     document.commitText("Renamed");

@@ -252,7 +252,7 @@ Rectangle {
                         lastPanPoint = mapToItem(viewport, mouse.x, mouse.y);
                 }
                 onDoubleClicked: mouse => {
-                    mouse.accepted = canvas.document.editCalloutAt(imagePoint(mouse.x, mouse.y));
+                    mouse.accepted = canvas.document.editTextAt(imagePoint(mouse.x, mouse.y));
                 }
                 onPositionChanged: mouse => {
                     if (panning) {

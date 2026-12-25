@@ -879,12 +879,13 @@ void EditorDocument::editSelectedText() {
   }
 }
 
-bool EditorDocument::editCalloutAt(QPointF point) {
-  if (tool_ != Select || cropping() || editingText() || selected_ < 0) {
+bool EditorDocument::editTextAt(QPointF point) {
+  if (tool_ != Select || cropping() || editingText() || !hasSelection() ||
+      (gesture_ && (gesture_->originalTextBox || gesture_->resizingAnnotation))) {
     return false;
   }
   const auto& mark = state_.marks[selected_];
-  if (mark.tool != AnnotationBox || !mark.bounds().contains(point)) {
+  if ((mark.tool != Text && mark.tool != AnnotationBox) || !mark.bounds().contains(point)) {
     return false;
   }
   cancelGesture();

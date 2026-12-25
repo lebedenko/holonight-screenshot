@@ -266,6 +266,17 @@ ScrollView {
             }
         }
 
+        Label {
+            objectName: "editor-inspector-context"
+            Layout.fillWidth: true
+            visible: !sidebar.document.cropping
+            text: sidebar.document.hasSelection ? qsTr("Selected mark")
+                : sidebar.tool === 0 ? qsTr("Select a mark on the canvas to edit its properties.")
+                : qsTr("Tool defaults")
+            wrapMode: Text.WordWrap
+            color: sidebar.palette.placeholderText
+        }
+
         Section { title: qsTr("Fill"); visible: sidebar.hasFill }
 
         EditorColorProperty {
@@ -506,8 +517,9 @@ ScrollView {
         RowLayout {
             visible: sidebar.hasSelection
             Button {
+                objectName: "editor-edit-text"
                 text: qsTr("Edit text")
-                visible: sidebar.tool === 5
+                visible: sidebar.tool === 5 || sidebar.tool === 9
                 onClicked: sidebar.document.editSelectedText()
             }
             Button {

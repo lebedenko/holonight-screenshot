@@ -869,6 +869,8 @@ void Workflow::copy() {
   }
 }
 
+bool Workflow::saving() const { return export_ && !export_->path.isEmpty(); }
+
 void Workflow::startExport(const QString& path) {
   export_ = std::make_unique<EditorExport>(path, document_.render(), document_.stateId());
   connect(export_.get(), &QThread::finished, this, &Workflow::finishExport, Qt::QueuedConnection);

@@ -10,7 +10,7 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 |---|---|---|---|---|
 | M1 | Test reliability and isolation | Critical | Small | [Complete](aidlc/2026-12-25-session-test-isolation.md) |
 | M2 | Capture usability and feedback | High | Medium | [Complete](aidlc/2026-12-25-capture-usability.md) |
-| M3 | Annotation editor usability | High | Medium | Next |
+| M3 | Annotation editor usability | High | Medium | [Complete](aidlc/2026-12-25-annotation-editor-usability.md) |
 | M4 | Canvas navigation | Medium | Medium | [Complete](aidlc/2026-12-25-canvas-navigation.md) |
 | M5 | Theme compliance | High | Medium–Large | Next |
 | M6 | Accessibility and interaction polish | Medium | Small–Medium | Planned |

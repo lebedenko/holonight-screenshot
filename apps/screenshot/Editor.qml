@@ -34,6 +34,27 @@ FocusScope {
         icon.height: 20
     }
 
+    component ExportButton: Button {
+        id: actionButton
+
+        required property string idleLabel
+        required property string progressLabel
+        required property bool inProgress
+
+        FontMetrics {
+            id: metrics
+            font: actionButton.font
+        }
+        Layout.minimumWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+            leftPadding + icon.width + spacing + Math.ceil(Math.max(metrics.advanceWidth(idleLabel),
+                metrics.advanceWidth(progressLabel))) + rightPadding)
+        text: inProgress ? progressLabel : idleLabel
+        Accessible.name: text
+        display: AbstractButton.TextBesideIcon
+        enabled: !editor.workflow.exporting && !editor.document.busy
+        ToolTip.visible: hovered
+    }
+
     component ZoomButton: IconButton {
         id: button
 
@@ -566,24 +587,22 @@ FocusScope {
 
             Item { Layout.fillWidth: true }
 
-            Button {
+            ExportButton {
                 objectName: "editor-copy"
                 ToolTip.text: qsTr("%1 (%2)").arg(text).arg(copyShortcut.nativeText)
-                ToolTip.visible: hovered
-                text: qsTr("Copy")
-                display: AbstractButton.TextBesideIcon
+                idleLabel: qsTr("Copy")
+                progressLabel: qsTr("Copying…")
+                inProgress: editor.workflow.exporting && !editor.workflow.saving
                 icon.source: "qrc:/screenshot/icons/copy.svg"
-                enabled: !editor.workflow.exporting && !editor.document.busy
                 onClicked: editor.workflow.copy()
             }
-            Button {
+            ExportButton {
                 objectName: "editor-save"
                 ToolTip.text: qsTr("%1 (%2)").arg(text).arg(saveShortcut.nativeText)
-                ToolTip.visible: hovered
-                text: editor.workflow.fixedSavePath ? qsTr("Save") : qsTr("Save…")
-                display: AbstractButton.TextBesideIcon
+                idleLabel: editor.workflow.fixedSavePath ? qsTr("Save") : qsTr("Save…")
+                progressLabel: qsTr("Saving…")
+                inProgress: editor.workflow.saving
                 icon.source: "qrc:/screenshot/icons/save.svg"
-                enabled: !editor.workflow.exporting && !editor.document.busy
                 onClicked: editor.workflow.save()
             }
             IconButton {
