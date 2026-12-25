@@ -319,6 +319,12 @@ QByteArray grimScript(bool toplevel) {
 constexpr auto layout =
     R"(echo '[{"name":"test","enabled":true,"position":{"x":0,"y":0},"transform":"normal","scale":1,"modes":[{"width":1,"height":1,"refresh":60,"current":true}]}]')";
 
+void sendWheel(QQuickWindow* window, QPoint pos, QPoint angle, QPoint pixel = {},
+               Qt::KeyboardModifiers modifiers = Qt::ControlModifier, Qt::ScrollPhase phase = Qt::NoScrollPhase) {
+  QWheelEvent event(pos, window->mapToGlobal(pos), pixel, angle, Qt::NoButton, modifiers, phase, false);
+  QCoreApplication::sendEvent(window, &event);
+}
+
 class SessionTest final : public QObject {
   Q_OBJECT
  private slots:
@@ -1639,7 +1645,7 @@ text_font_size = 36
     auto* copy = window->findChild<QQuickItem*>("editor-copy");
     auto* save = window->findChild<QQuickItem*>("editor-save");
     QVERIFY(copy && save && document);
-    QImage fixture(160, 100, QImage::Format_RGB32);
+    QImage fixture(scenario == "edit" ? QSize(1200, 900) : QSize(160, 100), QImage::Format_RGB32);
     fixture.fill(Qt::black);
     fixture.setColorSpace(QColorSpace::DisplayP3);
     document->reset(fixture);
@@ -1652,6 +1658,19 @@ text_font_size = 36
     workflow->copy();
     QTRY_VERIFY(QFileInfo::exists(gate.filePath("calls")));
     QVERIFY(workflow->exporting());
+    if (scenario == "edit") {
+      auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
+      QVERIFY(viewport);
+      const auto pos = viewport->mapToScene(viewport->boundingRect().center()).toPoint();
+      sendWheel(window, pos, {0, 480});
+      const auto x = viewport->property("contentX").toReal();
+      QVERIFY(x > 0);
+      QTest::mousePress(window, Qt::MiddleButton, {}, pos);
+      QTest::mouseMove(window, pos - QPoint(15, 0));
+      QTest::mouseRelease(window, Qt::MiddleButton, {}, pos - QPoint(15, 0));
+      QCOMPARE(viewport->property("contentX").toReal(), x + 15);
+      QCOMPARE(document->render(), snapshot);
+    }
     QVERIFY(!document->busy());
     for (auto* button : {copy, save}) {
       QVERIFY(!button->isEnabled());
@@ -2070,6 +2089,281 @@ text_font_size = 36
     QCOMPARE(document->render(), jitter);
   }
 
+  void canvasNavigation_data() {
+    QTest::addColumn<QSize>("size");
+    QTest::newRow("portrait") << QSize(760, 520);
+    QTest::newRow("landscape") << QSize(1400, 820);
+  }
+
+  void canvasNavigation() {
+    QFETCH(QSize, size);
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<screenshot::EditorDocument*>(workflow.document());
+    QVERIFY(document);
+
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    auto* canvas = window->findChild<QQuickItem*>("editor-canvas");
+    auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
+    auto* zoom = window->findChild<QQuickItem*>("editor-zoom");
+    QVERIFY(canvas && viewport && zoom);
+    QTRY_VERIFY(viewport->width() > 200 && viewport->height() > 200);
+
+    const auto offset = [&] {
+      return QPointF(viewport->property("contentX").toReal(), viewport->property("contentY").toReal());
+    };
+
+    window->resize(size);
+    QTRY_COMPARE(window->size(), size);
+    QTRY_COMPARE(window->contentItem()->width(), size.width());
+    window->grabWindow();
+    const auto center = viewport->boundingRect().center();
+    const auto scene = [&](QPointF p) { return viewport->mapToScene(p).toPoint(); };
+    const auto index = [&] { return zoom->property("currentIndex").toInt(); };
+    const auto choose = [&](int i) { QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, i))); };
+    const auto scale = [&] { return canvas->width() / document->view().width(); };
+    const auto source = [&](QPointF p) {
+      return document->view().topLeft() + canvas->mapFromItem(viewport, p) / scale();
+    };
+    const auto anchored = [&](QPointF p, QPointF before) {
+      QVERIFY(QLineF(source(p), before).length() * scale() <= 1);
+    };
+    const auto pan = [&](QPointF p, QPoint distance) {
+      QTest::mousePress(window, Qt::MiddleButton, {}, scene(p));
+      QTest::mouseMove(window, scene(p) + distance);
+      QTest::mouseRelease(window, Qt::MiddleButton, {}, scene(p) + distance);
+    };
+    const auto wheel = [&](int angle, QPoint pixel = {}, Qt::KeyboardModifiers mods = Qt::ControlModifier) {
+      sendWheel(window, scene(center), {0, angle}, pixel, mods);
+    };
+    QImage fixture(size.width() < 1000 ? QSize(900, 1500) : QSize(1800, 1100), QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    fixture.setPixelColor(fixture.rect().center(), Qt::yellow);
+    document->reset(fixture);
+    document->startCrop();
+    document->begin({40, 30}, 1);
+    document->finish({fixture.width() - 40.0, fixture.height() - 30.0});
+    document->applyCrop();
+    QCOMPARE(document->crop().topLeft(), QPoint(40, 30));
+    const auto fit = scale();
+    wheel(120);
+    QVERIFY(scale() > fit);
+    choose(0);
+    wheel(-120);
+    QVERIFY(scale() < fit);
+    choose(5);
+    pan(center, {-30, -20});
+    for (const auto point : {center, QPointF(4, 4), center * 2 - QPointF(5, 5), center * 0.6}) {
+      const auto before = source(point);
+      sendWheel(window, scene(point), {0, 120});
+      QCOMPARE(index(), 6);
+      anchored(point, before);
+      sendWheel(window, scene(point), {0, -120});
+      anchored(point, before);
+    }
+    const auto focus = source(center);
+    const auto click = [&](const char* name) {
+      auto* button = window->findChild<QQuickItem*>(name);
+      QVERIFY(button);
+      QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+    };
+    click("editor-zoom-in");
+    QCOMPARE(index(), 6);
+    anchored(center, focus);
+    click("editor-zoom-out");
+    QCOMPARE(index(), 5);
+    anchored(center, focus);
+    choose(7);
+    anchored(center, focus);
+    for (int i = 0; i < 5; ++i) {
+      QTest::keyClick(window, Qt::Key_Plus, Qt::ControlModifier);
+      QCOMPARE(index(), 8);
+      anchored(center, focus);
+      QTest::keyClick(window, Qt::Key_Minus, Qt::ControlModifier);
+    }
+    anchored(center, focus);
+    const auto beforeHorizontal = offset();
+    sendWheel(window, scene(center), {120, 0});
+    QCOMPARE(index(), 7);
+    QCOMPARE(offset(), beforeHorizontal);
+    wheel(60, {0, 40});
+    wheel(-60);
+    QCOMPARE(index(), 7);
+    wheel(-60);
+    QCOMPARE(index(), 6);
+    wheel(0, {0, 20});
+    QCOMPARE(index(), 6);
+    wheel(0, {0, 20});
+    QCOMPARE(index(), 7);
+    sendWheel(window, scene(center), {0, 60}, {}, Qt::ControlModifier, Qt::ScrollEnd);
+    wheel(60);
+    QCOMPARE(index(), 7);
+    QTest::keyClick(window, Qt::Key_Control);
+    wheel(60);
+    QCOMPARE(index(), 7);
+    wheel(-60);
+    wheel(240);
+    QCOMPARE(index(), 9);
+    const auto maximum = offset();
+    wheel(120);
+    sendWheel(window, scene(center), {120, 0});
+    QCOMPARE(offset(), maximum);
+    QCOMPARE(index(), 9);
+    wheel(60);
+    wheel(-120, {}, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(offset(), maximum + QPointF(40, 0));
+    wheel(60);
+    QCOMPARE(index(), 9);
+    wheel(-120, {}, Qt::NoModifier);
+    QCOMPARE(offset(), maximum + QPointF(40, 40));
+    wheel(-120, {}, Qt::ShiftModifier);
+    QCOMPARE(offset(), maximum + QPointF(80, 40));
+    wheel(-1200);
+    QCOMPARE(index(), 1);
+    wheel(-120);
+    QCOMPARE(index(), 1);
+    QCOMPARE(offset(), QPointF());
+    QTest::keyClick(window, Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(index(), 0);
+    QCOMPARE(offset(), QPointF());
+    choose(5);
+    const auto original = document->render();
+    for (int tool = EditorDocument::Select; tool < EditorDocument::ToolCount; ++tool) {
+      document->setTool(tool);
+      const auto before = offset();
+      pan(center, {-4, -6});
+      QCOMPARE(offset(), before + QPointF(4, 6));
+      QCOMPARE(document->tool(), tool);
+      QVERIFY(!document->busy());
+      QVERIFY(document->dirty() && document->canUndo() && !document->canRedo());
+    }
+    QCOMPARE(document->render(), original);
+    document->setTool(EditorDocument::Rectangle);
+    const auto start = scene(center - QPointF(40, 40));
+    const auto end = scene(center + QPointF(40, 40));
+    const auto blocked = [&] {
+      const auto before = offset();
+      wheel(120);
+      pan(center, {-10, -10});
+      QCOMPARE(index(), 5);
+      QCOMPARE(offset(), before);
+    };
+    auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
+    QVERIFY(width);
+    auto* field = width->property("contentItem").value<QQuickItem*>();
+    QVERIFY(field);
+    field->forceActiveFocus();
+    QTRY_VERIFY(field->hasActiveFocus());
+    blocked();
+    zoom->forceActiveFocus();
+    auto* help = window->findChild<QObject*>("editor-keyboard-help");
+    QVERIFY(help && QMetaObject::invokeMethod(help, "open"));
+    QTRY_VERIFY(help->property("opened").toBool());
+    blocked();
+    QVERIFY(QMetaObject::invokeMethod(help, "close"));
+    QTRY_VERIFY(!help->property("visible").toBool());
+    auto* popup = zoom->property("popup").value<QObject*>();
+    QVERIFY(popup && QMetaObject::invokeMethod(popup, "open"));
+    QTRY_VERIFY(popup->property("visible").toBool());
+    wheel(120);
+    QCOMPARE(index(), 5);
+    QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    document->startCrop();
+    blocked();
+    document->cancelCrop();
+    document->setTool(EditorDocument::Text);
+    QTest::mouseClick(window, Qt::LeftButton, {}, start);
+    QVERIFY(document->editingText());
+    blocked();
+    document->cancelText();
+    document->setTool(EditorDocument::Rectangle);
+    QTest::mousePress(window, Qt::MiddleButton, {}, start);
+    auto* grabber = window->mouseGrabberItem();
+    QVERIFY(grabber);
+    QTest::keyClick(window, Qt::Key_Plus, Qt::ControlModifier);
+    wheel(120);
+    QCOMPARE(index(), 5);
+    QTest::mouseClick(window, Qt::LeftButton, {}, start);
+    QVERIFY(!document->busy());
+    QCOMPARE(document->render(), original);
+    grabber->ungrabMouse();
+    const auto interrupted = offset();
+    QTest::mouseMove(window, end);
+    QTest::mouseRelease(window, Qt::MiddleButton, {}, end);
+    QCOMPARE(offset(), interrupted);
+    QTest::mousePress(window, Qt::LeftButton, {}, start);
+    QTest::mouseMove(window, end);
+    QVERIFY(document->busy());
+    wheel(120);
+    QCOMPARE(index(), 5);
+    QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+    document->setTool(EditorDocument::Select);
+    QTest::mouseClick(window, Qt::LeftButton, {}, scene(center));
+    const auto selection = document->selectionBox();
+    QVERIFY(!selection.isEmpty());
+    const auto marked = document->render();
+    for (const auto point : {center, center - QPointF(40, 40)}) {
+      const auto before = offset();
+      pan(point, {-10, -10});
+      QCOMPARE(offset(), before + QPointF(10, 10));
+      pan(point - QPointF(10, 10), {10, 10});
+      QCOMPARE(document->selectionBox(), selection);
+      QCOMPARE(document->render(), marked);
+      QTest::mousePress(window, Qt::LeftButton, {}, scene(point));
+      QVERIFY(document->busy());
+      wheel(120);
+      QTest::mouseClick(window, Qt::MiddleButton, {}, scene(point));
+      QVERIFY(document->busy());
+      QCOMPARE(offset(), before);
+      QCOMPARE(index(), 5);
+      QTest::mouseRelease(window, Qt::LeftButton, {}, scene(point));
+    }
+    document->undo();
+    QCOMPARE(document->render(), original);
+    QVERIFY(document->canRedo());
+    for (int i = 0; i < 8; ++i) pan(center, {150, 200});
+    QCOMPARE(offset(), QPointF());
+    for (int i = 0; i < 8; ++i) pan(center, {-150, -200});
+    QCOMPARE(offset(), QPointF(canvas->width() - viewport->width(), canvas->height() - viewport->height()));
+
+    QImage wide(qRound(viewport->width()) * 2, qRound(viewport->height() * 0.8), QImage::Format_RGB32);
+    wide.fill(Qt::black);
+    document->reset(wide);
+    choose(0);
+    QCOMPARE(scale(), 0.5);
+    wheel(-120);
+    QCOMPARE(scale(), 0.25);
+    choose(0);
+    wheel(120);
+    QCOMPARE(scale(), 0.75);
+    choose(5);
+    pan({center.x(), 3}, {-25, -25});
+    QCOMPARE(offset(), QPointF(center.x() + 25, 0));
+    sendWheel(window, scene({center.x(), 3}), {0, 120});
+    QCOMPARE(index(), 6);
+    QCOMPARE(offset().y(), 0);
+    QVERIFY(!document->dirty() && !document->canUndo());
+    for (const int w : {1, qCeil(viewport->width()) * 9}) {
+      QImage strip(w, 1, QImage::Format_RGB32);
+      strip.fill(Qt::black);
+      document->reset(strip);
+      choose(0);
+      wheel(w == 1 ? 120 : -120);
+      QCOMPARE(index(), 0);
+      wheel(w == 1 ? -120 : 120);
+      QCOMPARE(index(), w == 1 ? 9 : 1);
+    }
+  }
+
   void selectPansZoomedEditor() {
     Registry registry;
     registry.advertise(screenProtocol);
@@ -2108,6 +2402,9 @@ text_font_size = 36
     document->reset(fixture);
     QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 5)));
     QCOMPARE(canvas->width(), fixture.width());
+    QCOMPARE(offset(), QPointF(200, 150));
+    drag({170, 170}, {220, 170});
+    QCOMPARE(offset(), QPointF());
     drag({170, 170}, {-60, -80});
     QCOMPARE(offset(), QPointF(60, 80));
     drag({110, 90}, {20, 10});
@@ -2132,7 +2429,7 @@ text_font_size = 36
     zoom->forceActiveFocus();
     key(Qt::Key_Down);
     QCOMPARE(zoom->property("currentIndex").toInt(), 6);
-    QCOMPARE(offset(), QPointF(40, 70));
+    QCOMPARE(offset(), QPointF(40, 70) * 1.5 + viewport->boundingRect().center() * 0.5);
     QVERIFY(QMetaObject::invokeMethod(zoom, "activated", Q_ARG(int, 5)));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, viewport->mapToScene({170, 170}).toPoint());
 
@@ -2958,6 +3255,18 @@ text_font_size = 36
     auto* scroll = dialog->findChild<QQuickItem*>("editor-keyboard-help-scroll");
     QVERIFY(scroll);
     QVERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+    QStringList labels;
+    const auto collect = [&](auto&& self, QQuickItem* item) -> void {
+      labels.append(item->property("text").toString());
+      for (auto* child : item->childItems()) self(self, child);
+    };
+    collect(collect, scroll);
+    for (auto label : {"Zoom at pointer", "Ctrl+Wheel", "Pan with any tool", "Middle-button drag"})
+      QVERIFY(labels.contains(label));
+    auto* list = scroll->property("contentItem").value<QQuickItem*>();
+    QVERIFY(list);
+    sendWheel(window, scroll->mapToScene(scroll->boundingRect().center()).toPoint(), {0, -120}, {}, Qt::NoModifier);
+    QTRY_VERIFY(list->property("contentY").toReal() > 0);
     auto* close = dialog->findChild<QQuickItem*>("editor-keyboard-help-close");
     QVERIFY(close);
     click(close);

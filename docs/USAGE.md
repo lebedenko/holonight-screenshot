@@ -4,7 +4,13 @@ See the [README](../README.md) for installation and a first capture.
 
 ## Review and annotate a capture
 
-Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular obscuring marks. The properties panel edits the selection or the active tool’s defaults. Undo and redo cover drawing, moves, deletes, property changes, and cropping. The canvas opens at **Fit** and offers **100%** and zoom steps. Scroll when the image extends past the viewport.
+Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular obscuring marks. The properties panel edits the selection or the active tool’s defaults. Undo and redo cover drawing, moves, deletes, property changes, and cropping.
+
+The canvas opens at **Fit**. Use **Ctrl+Wheel** to zoom around the pointer. Over a margin, zoom follows the nearest image edge. The toolbar, percentage list and **Ctrl++** or **Ctrl+-** keep the center in view until you reach an edge. **Ctrl+0** fits and centers the whole image.
+
+Drag with the middle mouse button to pan with any tool, even over a selected mark or resize handle. Scroll normally or use **Shift+Wheel** to pan horizontally. Shift takes priority over Ctrl. In **Select**, you can also drag empty image space or use the arrow keys or **H/J/K/L**.
+
+Finish drawing, moving, resizing, editing text or cropping before using Ctrl+Wheel or middle drag. Close any popup or dialog and leave editable settings fields first. You can navigate while a copy or save runs.
 
 Choose **Obscure** (B) and drag a rectangle. **Blur** softens the covered area. **Redact** replaces the covered source pixels with opaque black, including where the area intersects a blur or another mark. Select an existing obscuring mark to change its mode. Tooltips show the keyboard shortcuts.
 

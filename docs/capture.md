@@ -59,6 +59,8 @@ The app-local editor document stores the original capture, an ordered list of ma
 | Shortcut | Editor action |
 |---|---|
 | `?` | Open Keyboard shortcuts |
+| Ctrl+Wheel | Zoom at the pointer |
+| Middle-button drag | Pan with any idle tool |
 | `Ctrl++`, `Ctrl+-` | Step through the toolbar zoom levels |
 | `Ctrl+0` | Restore Fit |
 | `S`, `P`, `R`, `E` | Select, Pen, Rectangle, Ellipse |
@@ -68,6 +70,12 @@ The app-local editor document stores the original capture, an ordered list of ma
 | Arrow keys or `H`, `J`, `K`, `L` | Pan with Select active |
 
 Open Keyboard shortcuts with the question-mark button immediately right of Show guides or by typing `?`, with Shift on layouts that require it. The scrollable dialog pauses editor shortcuts until Close or Escape restores focus to the previous control.
+
+Canvas zoom uses the existing 12.5%–400% levels. From Fit, each direction selects the nearest strictly higher or lower level. Ctrl+Wheel uses 120 angle units per step or 40 logical pixels when vertical angle data is absent. Reversing direction, changing modifiers or ending the gesture clears partial steps. Shift+Wheel takes precedence and pans horizontally.
+
+The canvas maps the pointer (or viewport center for controls and shortcuts) through scroll offsets, centered raster position, scale and crop origin. It clamps margins to the nearest source point and synchronously restores that point after scaling. Each axis scrolls only within its own bounds. Fitting axes remain centered at zero offset. Fit resets both axes.
+
+Ctrl+Wheel and middle drag share the shortcut restrictions below. Middle drag uses viewport deltas even above handles and margins, blocks concurrent drawing and zoom, and ends on release or grab loss. Navigation changes only the view and remains available during asynchronous export without changing the submitted snapshot.
 
 Tool, zoom, and help shortcuts are inactive during an edit or gesture, while an editable field has focus, or while an editor popup is open. Zoom in accepts both a dedicated Plus key and Plus typed with Shift.
 

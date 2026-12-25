@@ -17,7 +17,8 @@ FocusScope {
     readonly property bool dialogOpen: closeConfirmation.visible || modalEditorOpen
     readonly property bool modalEditorOpen: keyboardHelp.visible || propertiesPanel.dialogOpen
     onModalEditorOpenChanged: workflow.setEditorDialogOpen(modalEditorOpen)
-    readonly property bool toolAndZoomShortcutsEnabled: !document.busy && !textFocused
+    readonly property bool toolAndZoomShortcutsEnabled: !canvas.middlePanning && navigationEnabled
+    readonly property bool navigationEnabled: !document.busy && !textFocused
         && !zoom.popup.visible && !propertiesPanel.controlPopupOpen && !editor.dialogOpen
 
     function openKeyboardHelp() {
@@ -68,9 +69,11 @@ FocusScope {
     focus: true
     Component.onCompleted: forceActiveFocus()
 
+    Keys.onReleased: event => canvas.checkWheelModifier(event.key)
     Keys.priority: Keys.AfterItem
     Keys.onPressed: event => {
-        if (editor.document.tool !== 0 || editor.document.busy || editor.textFocused
+        canvas.checkWheelModifier(event.key);
+        if (canvas.middlePanning || editor.document.tool !== 0 || editor.document.busy || editor.textFocused
                 || zoom.popup.visible || editor.dialogOpen || (event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier)
             return;
 
@@ -129,19 +132,19 @@ FocusScope {
         id: zoomInShortcut
         sequences: ["Ctrl++", "Ctrl+Shift++"]
         enabled: editor.toolAndZoomShortcutsEnabled && canvas.zoomInIndex > 0
-        onActivated: canvas.zoomIndex = canvas.zoomInIndex
+        onActivated: canvas.zoomTo(canvas.zoomInIndex)
     }
     Shortcut {
         id: zoomOutShortcut
         sequence: "Ctrl+-"
         enabled: editor.toolAndZoomShortcutsEnabled && canvas.zoomOutIndex > 0
-        onActivated: canvas.zoomIndex = canvas.zoomOutIndex
+        onActivated: canvas.zoomTo(canvas.zoomOutIndex)
     }
     Shortcut {
         id: fitShortcut
         sequence: "Ctrl+0"
         enabled: editor.toolAndZoomShortcutsEnabled
-        onActivated: canvas.zoomIndex = 0
+        onActivated: canvas.zoomTo(0)
     }
     Shortcut {
         sequence: "Delete"
@@ -457,6 +460,8 @@ FocusScope {
                         [qsTr("Zoom in"), zoomInShortcut.nativeText],
                         [qsTr("Zoom out"), zoomOutShortcut.nativeText],
                         [qsTr("Fit"), fitShortcut.nativeText],
+                        [qsTr("Zoom at pointer"), qsTr("Ctrl+Wheel"), true],
+                        [qsTr("Pan with any tool"), qsTr("Middle-button drag"), true],
                         [qsTr("Pan in Select mode"), qsTr("Arrow keys or H, J, K, L"), true]
                     ]
                 }
@@ -499,12 +504,13 @@ FocusScope {
             ComboBox {
                 id: zoom
                 objectName: "editor-zoom"
+                enabled: !canvas.middlePanning
                 Accessible.name: qsTr("Zoom")
                 ToolTip.text: qsTr("Fit (%1)").arg(fitShortcut.nativeText)
                 ToolTip.visible: hovered
                 model: [qsTr("Fit")].concat(canvas.zoomLevels.map(level => qsTr("%1%").arg(level * 100)))
                 currentIndex: canvas.zoomIndex
-                onActivated: index => canvas.zoomIndex = index
+                onActivated: index => canvas.zoomTo(index)
             }
             Item {
                 id: zoomButtons
@@ -527,7 +533,7 @@ FocusScope {
                         ToolTip.visible: hovered
                         enabled: canvas.zoomOutIndex > 0
                         onClicked: if (enabled)
-                            canvas.zoomIndex = canvas.zoomOutIndex
+                            canvas.zoomTo(canvas.zoomOutIndex)
                     }
                     ZoomButton {
                         objectName: "editor-zoom-in"
@@ -539,7 +545,7 @@ FocusScope {
                         ToolTip.visible: hovered
                         enabled: canvas.zoomInIndex > 0
                         onClicked: if (enabled)
-                            canvas.zoomIndex = canvas.zoomInIndex
+                            canvas.zoomTo(canvas.zoomInIndex)
                     }
                 }
 
@@ -621,6 +627,7 @@ FocusScope {
                 id: canvas
                 document: editor.document
                 showGuides: guides.checked
+                navigationEnabled: editor.navigationEnabled
                 onEditorFocusRequested: canvas.forceActiveFocus()
             }
 

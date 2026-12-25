@@ -7,6 +7,9 @@ Rectangle {
     id: canvas
 
     required property var document
+    required property bool navigationEnabled
+    onNavigationEnabledChanged: canvasWheel.remainder = 0
+    readonly property bool middlePanning: middleDrag.pressed
     required property bool showGuides
     readonly property bool textInputFocused: draftInput.activeFocus
     signal editorFocusRequested()
@@ -37,6 +40,25 @@ Rectangle {
     readonly property real scaleFactor: zoomIndex === 0 ? Math.max(0.001, fitScale) : zoomLevels[zoomIndex - 1]
     readonly property int zoomInIndex: zoomLevels.findIndex(level => level > scaleFactor) + 1
     readonly property int zoomOutIndex: zoomLevels.filter(level => level < scaleFactor).length
+
+    function zoomTo(index: int, anchor = Qt.point(viewport.width / 2, viewport.height / 2)) {
+        if (middlePanning || index === zoomIndex)
+            return;
+
+        const view = document.view;
+        const sourceX = view.x + Math.max(0, Math.min(view.width,
+            (viewport.contentX + anchor.x - raster.x) / scaleFactor));
+        const sourceY = view.y + Math.max(0, Math.min(view.height,
+            (viewport.contentY + anchor.y - raster.y) / scaleFactor));
+        zoomIndex = index;
+        panBy((sourceX - view.x) * scaleFactor - anchor.x - viewport.contentX,
+            (sourceY - view.y) * scaleFactor - anchor.y - viewport.contentY);
+    }
+
+    function checkWheelModifier(key: int) {
+        if (key === Qt.Key_Control || key === Qt.Key_Shift || key === Qt.Key_Alt || key === Qt.Key_Meta)
+            canvasWheel.remainder = 0;
+    }
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -323,14 +345,71 @@ Rectangle {
                 }
             }
         }
+    }
 
-        WheelHandler {
-            onWheel: event => {
-                const delta = event.pixelDelta.x || event.pixelDelta.y
-                    ? event.pixelDelta : Qt.point(event.angleDelta.x / 3, event.angleDelta.y / 3);
-                const horizontal = (event.modifiers & Qt.ShiftModifier) !== 0;
-                canvas.panBy(-(horizontal ? delta.y : delta.x), horizontal ? 0 : -delta.y);
+    MouseArea {
+        id: middleDrag
+        anchors.fill: parent
+        acceptedButtons: Qt.MiddleButton
+        enabled: canvas.navigationEnabled && !pointerArea.pressed
+        preventStealing: true
+        cursorShape: pressed ? Qt.ClosedHandCursor : undefined
+        property point lastPoint
+
+        onPressed: mouse => {
+            lastPoint = Qt.point(mouse.x, mouse.y);
+            canvasWheel.remainder = 0;
+        }
+        onPositionChanged: mouse => {
+            if (pressed) {
+                canvas.panBy(lastPoint.x - mouse.x, lastPoint.y - mouse.y);
+                lastPoint = Qt.point(mouse.x, mouse.y);
             }
+        }
+    }
+
+    WheelHandler {
+        id: canvasWheel
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        property real remainder: 0
+        property int modifiers: 0
+        onActiveChanged: {
+            if (!active)
+                remainder = 0;
+        }
+        onWheel: event => {
+            const horizontal = (event.modifiers & Qt.ShiftModifier) !== 0;
+            if (modifiers !== event.modifiers || event.phase === Qt.ScrollBegin)
+                remainder = 0;
+            modifiers = event.modifiers;
+            if (canvas.middlePanning)
+                return;
+            if (!horizontal && (event.modifiers & Qt.ControlModifier)) {
+                event.accepted = true;
+                if (!canvas.navigationEnabled || pointerArea.pressed) {
+                    remainder = 0;
+                    return;
+                }
+                const delta = event.angleDelta.y || event.pixelDelta.y * 3;
+                if (remainder * delta < 0)
+                    remainder = 0;
+                remainder += delta;
+                while (Math.abs(remainder) >= 120) {
+                    const index = remainder > 0 ? canvas.zoomInIndex : canvas.zoomOutIndex;
+                    remainder -= Math.sign(remainder) * 120;
+                    if (!index) {
+                        remainder = 0;
+                        break;
+                    }
+                    canvas.zoomTo(index, Qt.point(event.x, event.y));
+                }
+                if (event.phase === Qt.ScrollEnd)
+                    remainder = 0;
+                return;
+            }
+            const delta = event.pixelDelta.x || event.pixelDelta.y
+                ? event.pixelDelta : Qt.point(event.angleDelta.x / 3, event.angleDelta.y / 3);
+            canvas.panBy(-(horizontal ? delta.y : delta.x), horizontal ? 0 : -delta.y);
         }
     }
 }
