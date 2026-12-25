@@ -19,6 +19,7 @@ FrozenOutput {
     property color pickerColor
     property list<color> pickerPixels
     property bool primaryOutput: false
+    property bool dragging: false
     property bool hasCrop: false
     property bool actionsAvailable: false
     property bool undoAvailable: false
@@ -76,6 +77,29 @@ FrozenOutput {
                 font.pixelSize: 13
                 color: "#f2f1ff"
             }
+        }
+    }
+
+    Controls.Label {
+        id: selectionHint
+
+        objectName: "region-selection-hint"
+        enabled: false
+        visible: !preview.portalMode && !preview.desktop && !preview.pointPicker && !preview.dragging && !preview.hasCrop
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 16
+        width: Math.min(implicitWidth, Math.max(0, preview.width - 24))
+        leftPadding: 12
+        rightPadding: 12
+        padding: 8
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        textFormat: Text.StyledText
+        text: qsTr("<b>Screen frozen.</b> Drag to select an area. Esc to cancel.")
+        color: palette.active.toolTipText
+        background: Rectangle {
+            radius: 6
+            color: selectionHint.palette.active.toolTipBase
         }
     }
 

@@ -33,6 +33,27 @@ ApplicationWindow {
     minimumHeight: launcher.implicitHeight + 32
     onClosing: root.workflow.closeWindow()
 
+    function showDiagnostic(): void {
+        if (!visible || diagnostic === "" || details.visible)
+            return;
+        // Popup restores the previously focused control on Escape.
+        if (capture.enabled)
+            capture.forceActiveFocus(Qt.TabFocusReason);
+        details.open();
+    }
+
+    onDiagnosticChanged: if (diagnostic !== "")
+        Qt.callLater(showDiagnostic)
+    onVisibleChanged: if (visible && diagnostic !== "")
+        Qt.callLater(showDiagnostic)
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.visible && !details.visible
+        autoRepeat: false
+        onActivated: root.close()
+    }
+
     component SegmentedBar: Rectangle {
         Layout.fillWidth: true
         color: root.palette.button
@@ -281,9 +302,11 @@ ApplicationWindow {
             Layout.fillWidth: true
 
             LauncherButton {
+                id: capture
                 objectName: "capture"
                 Layout.fillWidth: true
-                text: qsTr("Capture")
+                text: root.workflow.delayMs === 0 ? qsTr("Capture") : qsTr("Capture (%1 s)").arg(root.workflow.delayMs / 1000)
+                Accessible.name: text
                 primary: true
                 icon.source: "qrc:/screenshot/icons/capture.svg"
                 enabled: root.workflow.target !== ""

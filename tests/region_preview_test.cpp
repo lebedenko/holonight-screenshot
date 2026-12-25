@@ -25,6 +25,35 @@ class RegionPreviewTest final : public QObject {
  private slots:
   void initTestCase() { qmlRegisterType<FrozenOutputStub>("Holonight.Screenshot", 1, 0, "FrozenOutput"); }
 
+  void selectionHint() {
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/screenshot/RegionPreview.qml"));
+    std::unique_ptr<QObject> preview(component.createWithInitialProperties({{"width", 640}, {"height", 480}}));
+    QVERIFY2(preview, qPrintable(component.errorString()));
+    auto* hint = preview->findChild<QQuickItem*>("region-selection-hint");
+    QVERIFY(hint && hint->isVisible());
+    QVERIFY(!hint->isEnabled());
+    QVERIFY(!hint->activeFocusOnTab());
+    const auto height = hint->height();
+    preview->setProperty("width", 180);
+    QTRY_VERIFY(hint->height() > height);
+    QVERIFY(hint->width() <= 180);
+    QVERIFY(qAbs(hint->x() + hint->width() / 2 - 90) <= 0.5);
+    for (const auto* mode : {"portalMode", "desktop", "pointPicker"}) {
+      QVERIFY(preview->setProperty(mode, true));
+      QVERIFY(!hint->isVisible());
+      QVERIFY(preview->setProperty(mode, false));
+      QVERIFY(hint->isVisible());
+    }
+    auto* palette = hint->property("palette").value<QObject*>();
+    auto* background = hint->property("background").value<QQuickItem*>();
+    QVERIFY(palette && background);
+    QVERIFY(palette->setProperty("toolTipBase", QColor(Qt::black)));
+    QVERIFY(palette->setProperty("toolTipText", QColor(Qt::white)));
+    QCOMPARE(background->property("color").value<QColor>(), QColor(Qt::black));
+    QCOMPARE(hint->property("color").value<QColor>(), QColor(Qt::white));
+  }
+
   void colorCardFollowsPointerAndFormatsSample() {
     QQmlEngine engine;
     QQmlComponent component(&engine, QUrl("qrc:/screenshot/RegionPreview.qml"));

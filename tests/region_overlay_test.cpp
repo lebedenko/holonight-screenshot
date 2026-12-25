@@ -100,6 +100,14 @@ class RegionOverlayTest final : public QObject {
     view->resize(expected);
     QTRY_VERIFY(overlay.ready_);
 
+    auto* hint = view->rootObject()->findChild<QQuickItem*>("region-selection-hint");
+    QVERIFY(hint && hint->isVisible());
+    const auto center = hint->mapToScene(hint->boundingRect().center()).toPoint();
+    QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, center);
+    QVERIFY(!hint->isVisible());
+    QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, center);
+    QVERIFY(hint->isVisible());
+
     const QPoint start(40, 50);
     const QPoint end(160, 130);
     QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, start);
@@ -107,6 +115,16 @@ class RegionOverlayTest final : public QObject {
     QTest::keyClick(view, Qt::Key_Return, Qt::ShiftModifier);
     QVERIFY(!overlay.pendingAction_);
     QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, end);
+
+    QVERIFY(!hint->isVisible());
+    for (const auto& point : {QPoint(100, 90), start}) {
+      QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, point);
+      QTest::mouseMove(view, point + QPoint(5, 5));
+      QVERIFY(!hint->isVisible());
+      QTest::mouseMove(view, point);
+      QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, point);
+      QVERIFY(!hint->isVisible());
+    }
 
     auto* preview = view->rootObject();
     auto* strip = preview->findChild<QQuickItem*>("region-selection-actions");

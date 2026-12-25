@@ -49,11 +49,13 @@ The launcher supports Hyprland, Sway, and labwc. Available targets depend on the
 
 Open **HoloNight Screenshot** from the desktop menu or run `holonight-screenshot` without arguments. Choose a target, set a delay or include the cursor if needed, then select **Capture**.
 
-- **Region** freezes the desktop. Drag to select an area across one or more displays, then move or resize it as needed. Press **Enter** or click **Capture** to confirm using the launcher's **Open annotation editor** setting. Press **Esc** to cancel.
+- **Region** freezes the desktop. Each display shows a hint until you start dragging. Drag to select an area across one or more displays, then move or resize it as needed. Press **Enter** or click **Capture** to confirm using the launcher's **Open annotation editor** setting. Press **Esc** to cancel.
 - **Window** opens a live picker. Use the arrow keys and Enter to select a window.
 - **Screen** captures the entire desktop across all displays.
 
 By default, Capture copies a PNG to the clipboard, submits a notification, and exits. The launcher remembers your target, delay, cursor, and editor settings. Delay presets are **None**, **3 s**, **5 s**, and **10 s**. On first launch, the delay is **None** and cursor capture and the editor are unchecked.
+
+The Capture button shows the selected delay, for example **Capture (3 s)**. Press **Esc** to close the launcher. If capture fails, details open automatically. Press **Esc** to dismiss them, then **Enter** to retry or **Esc** again to close. The warning button reopens the details.
 
 ![Frozen region overlay on a sample Wayland desktop with Copy and Open in editor visible](docs/screenshots/region-overlay.png)
 

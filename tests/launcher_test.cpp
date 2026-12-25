@@ -52,7 +52,16 @@ class FakeWorkflow final : public QObject {
     setPage("launcher");
   }
 
-  Q_INVOKABLE void closeWindow() { QMetaObject::invokeMethod(this, &FakeWorkflow::cancelPicker, Qt::QueuedConnection); }
+  Q_INVOKABLE void closeWindow() {
+    if (page == "picker") {
+      QMetaObject::invokeMethod(this, &FakeWorkflow::cancelPicker, Qt::QueuedConnection);
+    } else {
+      ++launcherCloses;
+      setPage({});
+    }
+  }
+
+  int launcherCloses = 0;
 
   QVariantList modes() const {
     QVariantList result;
@@ -253,14 +262,20 @@ class LauncherTest final : public QObject {
 
   void keyboardCapture_data() {
     QTest::addColumn<int>("key");
-    QTest::newRow("Return") << int(Qt::Key_Return);
-    QTest::newRow("keypad Enter") << int(Qt::Key_Enter);
+    QTest::addColumn<int>("delay");
+    QTest::addColumn<QString>("label");
+    QTest::newRow("none") << int(Qt::Key_Return) << 0 << QString("Capture");
+    QTest::newRow("three") << int(Qt::Key_Enter) << 3000 << QString("Capture (3 s)");
+    QTest::newRow("five") << int(Qt::Key_Return) << 5000 << QString("Capture (5 s)");
+    QTest::newRow("ten") << int(Qt::Key_Enter) << 10000 << QString("Capture (10 s)");
   }
 
   void keyboardCapture() {
     QFETCH(int, key);
     FakeWorkflow workflow;
-    workflow.delayMs = 10000;
+    QFETCH(int, delay);
+    QFETCH(QString, label);
+    workflow.delayMs = delay;
     workflow.includeCursor = true;
     QQmlEngine engine;
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/screenshot/Launcher.qml")));
@@ -276,11 +291,15 @@ class LauncherTest final : public QObject {
 
     workflow.publish({"window"}, "window");
     QTRY_VERIFY(capture->hasActiveFocus());
+    QCOMPARE(capture->property("text").toString(), label);
+    auto* accessible = QAccessible::queryAccessibleInterface(capture);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->text(QAccessible::Name), label);
     QKeyEvent repeat(QEvent::KeyPress, key, Qt::NoModifier, {}, true);
     QCoreApplication::sendEvent(window, &repeat);
     QCOMPARE(workflow.delay, -1);
     QTest::keyClick(window, static_cast<Qt::Key>(key));
-    QCOMPARE(workflow.delay, 10000);
+    QCOMPARE(workflow.delay, delay);
     QVERIFY(workflow.cursor);
   }
 
@@ -412,6 +431,12 @@ class LauncherTest final : public QObject {
     QVERIFY(workflow.openEditor);
   }
 
+  void diagnosticPopover_data() {
+    QTest::addColumn<bool>("minimum");
+    QTest::newRow("minimum") << true;
+    QTest::newRow("default") << false;
+  }
+
   void diagnosticPopover() {
     FakeWorkflow workflow;
     workflow.publish({"screen"}, "screen");
@@ -422,7 +447,10 @@ class LauncherTest final : public QObject {
     QVERIFY2(launcher, qPrintable(component.errorString()));
     auto* window = qobject_cast<QQuickWindow*>(launcher.get());
     QVERIFY(window);
-    window->setWidth(window->minimumWidth());
+    QFETCH(bool, minimum);
+    if (minimum) {
+      window->setWidth(window->minimumWidth());
+    }
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto* capture = findItem(window->contentItem(), "capture");
     auto* cursor = findItem(window->contentItem(), "include-cursor");
@@ -430,7 +458,7 @@ class LauncherTest final : public QObject {
     auto* popup = launcher->findChild<QObject*>("capture-details-popup");
     QVERIFY(capture && cursor && button && popup);
     QVERIFY(!button->isVisible());
-    QCOMPARE(window->width(), window->minimumWidth());
+    QCOMPARE(window->width(), minimum ? window->minimumWidth() : 460);
     if (launcher->property("warningPalette").value<QObject*>() == nullptr) {
       auto* palette = launcher->property("palette").value<QObject*>();
       QVERIFY(palette);
@@ -457,7 +485,15 @@ class LauncherTest final : public QObject {
 
     for (const auto& message : {QString("Capture failed"), QString("Capture failed\n") + QString(160, 'W') +
                                                                QString("A second line of details.\n").repeated(20)}) {
+      cursor->forceActiveFocus(Qt::TabFocusReason);
       workflow.setMessage(message);
+      QTRY_VERIFY(opened());
+      checkGeometry();
+      QTest::keyClick(window, Qt::Key_Escape);
+      QTRY_VERIFY(!opened() && capture->hasActiveFocus());
+      QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, {}, true);
+      QCoreApplication::sendEvent(window, &repeat);
+      QVERIFY(window->isVisible());
       QTRY_VERIFY(button->isVisible());
       auto* accessible = QAccessible::queryAccessibleInterface(button);
       QVERIFY(accessible);
@@ -492,9 +528,11 @@ class LauncherTest final : public QObject {
       checkGeometry();
     }
 
+    workflow.setMessage("Stale");
+    workflow.setMessage({});
+    QCoreApplication::processEvents();
+    QVERIFY(!popup->property("visible").toBool());
     workflow.setMessage("Capture failed");
-    button->forceActiveFocus(Qt::TabFocusReason);
-    QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(opened());
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(1, window->height() - 1));
     QTRY_VERIFY(!opened());
@@ -503,6 +541,24 @@ class LauncherTest final : public QObject {
     QTRY_VERIFY(opened());
     workflow.setPage({});
     QTRY_VERIFY(!opened() && !window->isVisible());
+    workflow.setMessage("Hidden failure");
+    workflow.setPage("launcher");
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QTRY_VERIFY(opened());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(capture->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!window->isVisible());
+    workflow.setMessage("Hidden failure");
+    workflow.setPage("launcher");
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QTRY_VERIFY(opened());
+    checkGeometry();
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(capture->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!window->isVisible());
+    QCOMPARE(workflow.launcherCloses, 1);
   }
 
   void interactionAndLivePalette() {

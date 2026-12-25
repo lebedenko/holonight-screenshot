@@ -597,6 +597,7 @@ void RegionOverlay::redraw() {
     auto* item = static_cast<FrozenOutput*>(surface.preview.get());
     item->setSelection(desktop_ ? RegionSelection{} : selection_);
     item->setProperty("desktop", desktop_);
+    item->setProperty("dragging", selection_.dragging());
     item->setProperty("hasCrop", hasCrop);
     item->setProperty("actionsAvailable", actionsAvailable);
     item->setProperty("undoAvailable", actionsAvailable && selection_.canUndo());
