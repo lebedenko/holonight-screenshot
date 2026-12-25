@@ -1111,18 +1111,43 @@ class SessionTest final : public QObject {
   void configPathsAndValidation() {
     QCOMPARE(configPath(), helpers.filePath("config/holonight-screenshot/config.toml"));
     QCOMPARE(statePath("editor.ini"), helpers.filePath("state/holonight-screenshot/editor.ini"));
-    for (const auto& value : {QByteArray(), QByteArray(""), QByteArray("relative")}) {
-      if (value.isNull()) {
-        qunsetenv("XDG_CONFIG_HOME");
-        qunsetenv("XDG_STATE_HOME");
+    QTemporaryDir home;
+    QVERIFY(home.isValid());
+    const auto originalHome = qgetenv("HOME");
+    const auto restoreHome = qScopeGuard([originalHome] {
+      if (originalHome.isNull()) {
+        qunsetenv("HOME");
       } else {
-        qputenv("XDG_CONFIG_HOME", value);
-        qputenv("XDG_STATE_HOME", value);
+        qputenv("HOME", originalHome);
       }
-      QCOMPARE(configPath(), QDir::home().filePath(".config/holonight-screenshot/config.toml"));
-      QCOMPARE(statePath("editor.ini"), QDir::home().filePath(".local/state/holonight-screenshot/editor.ini"));
+    });
+    QVERIFY(qputenv("HOME", home.path().toUtf8()));
+
+    const auto fallbackState = home.filePath(".local/state/holonight-screenshot/editor.ini");
+    QSettings state(fallbackState, QSettings::IniFormat);
+    state.setValue("last_save_directory", home.path());
+    state.sync();
+    QCOMPARE(state.status(), QSettings::NoError);
+
+    {
+      const auto restoreXdg = qScopeGuard([&] {
+        qputenv("XDG_CONFIG_HOME", helpers.filePath("config").toUtf8());
+        qputenv("XDG_STATE_HOME", helpers.filePath("state").toUtf8());
+      });
+      for (const auto& value : {QByteArray(), QByteArray(""), QByteArray("relative")}) {
+        if (value.isNull()) {
+          qunsetenv("XDG_CONFIG_HOME");
+          qunsetenv("XDG_STATE_HOME");
+        } else {
+          qputenv("XDG_CONFIG_HOME", value);
+          qputenv("XDG_STATE_HOME", value);
+        }
+        QCOMPARE(configPath(), home.filePath(".config/holonight-screenshot/config.toml"));
+        QCOMPARE(statePath("editor.ini"), fallbackState);
+      }
     }
-    qputenv("XDG_CONFIG_HOME", helpers.filePath("config").toUtf8());
+    QCOMPARE(configPath(), helpers.filePath("config/holonight-screenshot/config.toml"));
+    QCOMPARE(statePath("editor.ini"), helpers.filePath("state/holonight-screenshot/editor.ini"));
     const auto defaults = loadConfig();
     QVERIFY(defaults.closeOnRegionCancel && defaults.closeAfterCopy && defaults.closeAfterSave);
     QCOMPARE(defaults.annotations.strokeWidth, 3);
