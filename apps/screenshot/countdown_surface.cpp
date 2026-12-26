@@ -28,21 +28,25 @@ void paint(QImage& image, int width, int seconds, QObject* appearance) {
   QPainter p(&image);
   p.setRenderHint(QPainter::Antialiasing);
   p.scale(double(image.width()) / width, double(image.height()) / height);
-  QColor background(18, 23, 31), ink(Qt::white);
+  QColor background(18, 23, 31), ink(Qt::white), accent(0x5e, 0xa2, 0xff);
   if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
     const auto palette = QGuiApplication::palette();
     background = palette.window().color();
     ink = palette.windowText().color();
+    accent = palette.accent().color();
     if (appearance) {
       const auto elevated = appearance->property("countdownBackground").value<QColor>();
       const auto text = appearance->property("countdownText").value<QColor>();
+      const auto outline = appearance->property("countdownAccent").value<QColor>();
       if (elevated.isValid()) background = elevated;
       if (text.isValid()) ink = text;
+      if (outline.isValid()) accent = outline;
     }
   }
-  p.setPen(Qt::NoPen);
+  // Inset the centered stroke to preserve the badge's outer radius and bounds.
+  p.setPen(QPen(accent, 2));
   p.setBrush(background);
-  p.drawRoundedRect(QRectF(0, 0, width, height), 12, 12);
+  p.drawRoundedRect(QRectF(1, 1, width - 2, height - 2), 11, 11);
   const auto number = QString::number(seconds);
   p.translate((width - 44 - advance * number.size()) / 2., 10);
   p.setBrush(Qt::NoBrush);

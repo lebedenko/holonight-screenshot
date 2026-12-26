@@ -769,6 +769,7 @@ class LauncherTest final : public QObject {
     auto* captureBackground = capture->property("background").value<QQuickItem*>();
     QVERIFY(captureBackground);
     QTRY_COMPARE(captureBackground->property("color").value<QColor>(), QColor(0xf4eb23));
+    QCOMPARE(window->property("countdownAccent").value<QColor>(), QColor(0xf4eb23));
     QCOMPARE(capture->property("foreground").value<QColor>(), QColor(Qt::black));
     auto* palette = capture->property("palette").value<QObject*>();
     QVERIFY(palette);
@@ -780,6 +781,7 @@ class LauncherTest final : public QObject {
     changedPalette.setColor(QPalette::Accent, QColor(0x173475));
     QGuiApplication::setPalette(changedPalette);
     QTRY_COMPARE(selected->property("color").value<QColor>(), QColor(0x173475));
+    QCOMPARE(window->property("countdownAccent").value<QColor>(), QColor(0x173475));
     QCOMPARE(captureBackground->property("color").value<QColor>(), QColor(Qt::transparent));
     QVERIFY(checked(find("target-screen")));
     QVERIFY(checked(fiveSeconds));

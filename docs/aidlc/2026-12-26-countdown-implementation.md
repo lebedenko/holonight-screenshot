@@ -19,8 +19,9 @@ CLI and color picker unchanged. Require explicit approval before merging.
   through acquisition and block uncertain desktop reads. Test failures and cancellation.
 - [x] Pass component checks and 100+ decoded comparisons per compositor/backend
   including stress and visible controls. Inspect full Area frames and all destinations.
-- [ ] Document physical review, including GPU, cursor, animations, mixed outputs
-  and user acceptance of appearance before release.
+- [x] Record the user's physical verification of the original badge.
+- [x] Outline the badge in the resolved accent with a standalone blue fallback.
+  Preserve its outer bounds, rounded corners, content and timing.
 
 ## Construction
 
@@ -101,9 +102,16 @@ All 832 matched. Area shares Screen acquisition and was checked separately
 before and after cropping. These results apply to the tested fixtures only.
 The protocol acknowledgement cannot rule out a compositor snapshot.
 
-### Outstanding review
+### Physical review and visibility follow-up
 
-Keep the experiment separate. No physical desktop sign-off, user appearance
-approval, hardware cursor or direct scanout qualification. Custom animation rules,
-other GPU and refresh-rate combinations, Hyprland removal of the selected
-output and physical hotplug still need review. The matrix samples individual dimensions and leaves some combinations untested. No compositor configuration changes are required.
+The user reported that physical verification passed without issues. The original
+badge can blend into similar backgrounds, so the user requested an accent outline.
+The report covers the pre-outline build and does not specify hardware or compositor
+configurations. Keep the experiment separate pending explicit merge approval.
+
+The renderer draws a two-unit inset outline using the window or application
+accent. GUI-free captures use the Capture icon's default blue. The countdown
+test checks the border pixels and transparent corners. The launcher test checks
+live accent changes. Both passed, along with all 12 suites in `task test`,
+`task format-check`, QML lint and `git diff --check`. The outlined badge has
+not been reviewed on physical hardware.

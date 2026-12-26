@@ -16,6 +16,7 @@ ApplicationWindow {
     readonly property color countdownBackground: warningPalette?.roles && palette.window === warningPalette.roles.background
         ? warningPalette.roles.surfaceElevated : palette.window
     readonly property color countdownText: palette.windowText
+    readonly property color countdownAccent: palette.accent
 
     Component.onCompleted: {
         // Keep the optional import isolated from the launcher, and retain the live binding.

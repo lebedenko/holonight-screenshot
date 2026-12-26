@@ -69,6 +69,13 @@ struct Server {
                 const auto badge = image.copy();
                 wl_shm_buffer_end_access(shm);
                 QCOMPARE(qAlpha(badge.pixel(0, 0)), 0);
+                const QColor accent(0x5e, 0xa2, 0xff);
+                QCOMPARE(badge.pixelColor(s.width / 2, 0), accent);
+                QCOMPARE(badge.pixelColor(s.width / 2, 51), accent);
+                QCOMPARE(badge.pixelColor(0, 26), accent);
+                QCOMPARE(badge.pixelColor(s.width - 1, 26), accent);
+                QCOMPARE(badge.pixelColor(1, 26), accent);
+                QCOMPARE(badge.pixelColor(2, 26), badge.pixelColor(10, 26));
                 QVERIFY(badge.pixelColor(10, 26).lightness() < 50);
                 QVERIFY(std::any_of(dataFor(badge), dataFor(badge) + badge.width() * badge.height(),
                                     [](QRgb pixel) { return qGray(pixel) > 230; }));
