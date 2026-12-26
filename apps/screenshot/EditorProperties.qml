@@ -49,19 +49,18 @@ ScrollView {
 
     component VisualChoice: Button {
         id: choice
-        readonly property color ink: checked ? palette.highlight : palette.buttonText
+        readonly property color ink: choiceSurface.foreground
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         checkable: true
         autoExclusive: true
 
-        background: Rectangle {
+        background: InteractionSurface {
+            id: choiceSurface
+            control: choice
+            selected: choice.checked
             implicitHeight: 36
             radius: 7
-            color: choice.checked ? Qt.tint(choice.palette.base, Qt.alpha(choice.palette.highlight, 0.13))
-                : (choice.hovered || choice.down ? choice.palette.midlight : choice.palette.button)
-            border.color: choice.visualFocus || choice.checked ? choice.palette.highlight : choice.palette.mid
-            border.width: choice.visualFocus ? 2 : 1
         }
     }
 
@@ -93,6 +92,17 @@ ScrollView {
 
             // Keep the unit separate from the locale-aware numeric input.
             contentItem: TextField {
+                id: input
+                // Fusion reserves space for both arrows on one side. Keep its
+                // text geometry but let the SpinBox handle both step targets.
+                containmentMask: QtObject {
+                    function contains(point: point): bool {
+                        if (point.x < 0 || point.x >= input.width || point.y < 0 || point.y >= input.height)
+                            return false;
+                        const x = input.x + point.x;
+                        return x >= spin.down.indicator.width + 1 && x < spin.width - spin.up.indicator.width - 1;
+                    }
+                }
                 background: null
                 padding: 0
                 leftPadding: 0
@@ -117,25 +127,29 @@ ScrollView {
                 }
             }
 
-            background: Rectangle {
+            background: InteractionSurface {
+                control: spin
+                focusOverlay: true
+                baseFill: true
+                pressed: false
+                hovered: spin.hovered && !spin.up.hovered && !spin.down.hovered
                 implicitWidth: 116
                 implicitHeight: 32
                 radius: 7
-                color: spin.palette.base
-                border.color: spin.activeFocus ? spin.palette.highlight : spin.palette.mid
-                border.width: spin.activeFocus ? 2 : 1
             }
 
             up.indicator: StepIndicator {
                 x: spin.mirrored ? 1 : spin.width - width - 1
                 text: "+"
                 pressed: spin.up.pressed
+                stepHovered: spin.up.hovered
             }
 
             down.indicator: StepIndicator {
                 x: spin.mirrored ? spin.width - width - 1 : 1
                 text: "−"
                 pressed: spin.down.pressed
+                stepHovered: spin.down.hovered
             }
         }
     }
@@ -143,14 +157,20 @@ ScrollView {
     component StepIndicator: Label {
         id: step
         required property bool pressed
+        required property bool stepHovered
+        color: stepSurface.foreground
         y: 1
         width: 25
         height: parent.height - 2
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        background: Rectangle {
+        background: InteractionSurface {
+            id: stepSurface
+            control: step
             radius: 6
-            color: step.pressed ? step.palette.midlight : step.palette.button
+            outlined: false
+            pressed: step.pressed
+            hovered: step.stepHovered
         }
     }
 
@@ -397,12 +417,12 @@ ScrollView {
                 : qsTr("%1, %2, %3 source pixels").arg(text).arg(fontDetails.face).arg(sidebar.style.size ?? "")
             onClicked: fontPicker.begin(fontButton, sidebar.style, sidebar.tool === 6)
 
-            background: Rectangle {
+            background: InteractionSurface {
+                id: fontButtonSurface
+                control: fontButton
+                baseFill: true
                 implicitHeight: 44
                 radius: 7
-                color: fontButton.hovered || fontButton.down ? fontButton.palette.button : fontButton.palette.base
-                border.color: fontButton.visualFocus ? fontButton.palette.highlight : fontButton.palette.mid
-                border.width: fontButton.visualFocus ? 2 : 1
             }
 
             contentItem: RowLayout {
@@ -413,13 +433,13 @@ ScrollView {
                     Label {
                         Layout.fillWidth: true
                         text: fontButton.text
-                        color: fontButton.palette.buttonText
+                        color: fontButtonSurface.foreground
                         elide: Text.ElideRight
                     }
                     Label {
                         id: fontDetails
                         Layout.fillWidth: true
-                        color: fontButton.palette.buttonText
+                        color: fontButtonSurface.foreground
                         elide: Text.ElideRight
                         readonly property string weight: fontButton.fontWeight?.label ?? qsTr("Custom (%1)").arg(sidebar.style.weight ?? "")
                         readonly property string face: sidebar.tool === 6 && !sidebar.style.italic ? weight
@@ -429,7 +449,7 @@ ScrollView {
                 }
                 Label {
                     text: "▾"
-                    color: fontButton.palette.buttonText
+                    color: fontButtonSurface.foreground
                 }
             }
         }
@@ -496,12 +516,12 @@ ScrollView {
             visible: sidebar.tool === 7
             model: [qsTr("Blur"), qsTr("Redact")]
             currentIndex: sidebar.style.redact ? 1 : 0
-            background: Rectangle {
+            background: InteractionSurface {
+                control: obscureMode
+                keyboardFocus: obscureMode.visualFocus && !obscureMode.popup.visible
+                baseFill: true
                 implicitHeight: 36
                 radius: 7
-                color: obscureMode.hovered || obscureMode.down ? obscureMode.palette.button : obscureMode.palette.base
-                border.color: obscureMode.visualFocus ? obscureMode.palette.highlight : obscureMode.palette.mid
-                border.width: obscureMode.visualFocus ? 2 : 1
             }
             onActivated: index => sidebar.document.setPropertyValue("redact", index === 1)
         }

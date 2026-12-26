@@ -62,11 +62,10 @@ ApplicationWindow {
     }
 
     component LauncherButton: T.Button {
-        id: control
+        id: button
 
         property bool primary: false
-        readonly property bool accented: enabled && (checked || primary)
-        readonly property color foreground: accented ? palette.highlightedText : palette.buttonText
+        readonly property color foreground: surface.foreground
         property color iconColor: foreground
 
         focusPolicy: Qt.StrongFocus
@@ -74,20 +73,11 @@ ApplicationWindow {
         implicitHeight: primary ? 44 : 36
         implicitWidth: contentItem.implicitWidth + 16
 
-        background: Rectangle {
-            radius: 8
-            color: {
-                if (control.accented)
-                    return control.down ? Qt.tint(control.palette.highlight, Qt.alpha(control.palette.highlightedText, 0.18))
-                                        : control.hovered ? Qt.tint(control.palette.highlight, Qt.alpha(control.palette.highlightedText, 0.09))
-                                                          : control.palette.highlight;
-                if (control.enabled && (control.down || control.hovered))
-                    return Qt.tint(control.palette.button, Qt.alpha(control.palette.buttonText, control.down ? 0.16 : 0.08));
-                return control.primary ? control.palette.button : "transparent";
-            }
-            border.width: control.visualFocus ? 2 : control.primary && !control.enabled ? 1 : 0
-            border.color: control.visualFocus ? (control.accented ? control.palette.highlightedText : control.palette.highlight)
-                                              : control.palette.mid
+        background: InteractionSurface {
+            id: surface
+            control: button
+            selected: button.checked || button.primary
+            flat: !button.primary
         }
 
         contentItem: Item {
@@ -103,17 +93,17 @@ ApplicationWindow {
                     width: 20
                     height: 20
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: control.icon.source.toString() !== ""
-                    source: control.icon.source
-                    color: control.iconColor
+                    visible: button.icon.source.toString() !== ""
+                    source: button.icon.source
+                    color: button.iconColor
                 }
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: control.text
+                    text: button.text
                     textFormat: Text.PlainText
-                    color: control.foreground
-                    font: control.font
+                    color: button.foreground
+                    font: button.font
                 }
             }
         }

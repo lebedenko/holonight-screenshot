@@ -1,6 +1,7 @@
 <RCC>
   <qresource prefix="/screenshot">
     <file>Launcher.qml</file>
+    <file>InteractionSurface.qml</file>
     <file>Editor.qml</file>
     <file>EditorProperties.qml</file>
     <file>EditorColorDialog.qml</file>

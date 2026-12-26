@@ -2,7 +2,7 @@
 
 ## Overview
 
-Improve reliability, capture usability, annotation workflows and visual consistency through seven independently deliverable milestones. Preserve existing capture semantics, annotation colors, saved preferences and standalone compatibility.
+Improve reliability, capture usability, annotation workflows and visual consistency through eight independently deliverable milestones. Preserve existing capture semantics, annotation colors, saved preferences and standalone compatibility.
 
 ## Roadmap
 
@@ -15,6 +15,7 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M5 | Theme compliance | High | Medium–Large | [Complete](aidlc/2026-12-26-theme-compliance.md) |
 | M6 | Accessibility and interaction polish | Medium | Small–Medium | [Complete](aidlc/2026-12-26-accessibility-interaction-polish.md) |
 | M7 | Window picker search and selection | High | Medium | [Complete](aidlc/2026-12-26-window-picker-search-selection.md) |
+| M8 | Launcher and editor interaction states | High | Medium–Large | [Implemented](aidlc/2026-12-26-launcher-editor-interaction-states.md) |
 
 ### M1 — Test reliability and isolation
 
@@ -83,9 +84,16 @@ Restore a deterministic test baseline before introducing UI changes.
 
 **Exit criterion:** Users can find and capture a window by keyboard or pointer from the launcher or CLI. Hidden or closed windows cannot be confirmed.
 
+### M8 — Launcher and editor interaction states
+
+- Share accent, hover, press, disabled and keyboard focus treatments across custom controls.
+- Preserve capture and editor workflows, geometry, annotation colors and standalone Qt support.
+
+**Exit criterion:** Committed choices remain readable through hover and press at 4.5:1 text contrast. Keyboard focus remains distinct and live appearance changes preserve interaction state.
+
 ## Follow-up backlog
 
-These items remain separate from the seven committed milestones until their value or technical feasibility is established.
+These items remain separate from the eight committed milestones until their value or technical feasibility is established.
 
 | Follow-up | Priority | Decision |
 |---|---|---|
@@ -96,7 +104,6 @@ These items remain separate from the seven committed milestones until their valu
 | Minimum-height tool rail | Low | Measure actual target sizes and usability before redesigning. |
 | Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
 | Checkerboard rendering optimization | Low | Require profiling evidence before implementation. |
-| Launcher and editor interaction states | High | Resolve hover, press, disabled and keyboard focus roles in the launcher, editor toolbar, tool rail and inspector. Verify selected text at 4.5:1. |
 | Editor color indicators | Medium | Check the color dialog marker, preset outlines and canvas handles over light, dark and saturated content. Preserve sample and annotation colors. |
 | Inspector border consistency | Low | Align separators, field borders and focus indications across the inspector and property popovers. |
 

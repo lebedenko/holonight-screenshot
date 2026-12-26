@@ -14,6 +14,7 @@ Dialog {
     property Item opener
     property real scrollOffset
     property bool restoreFocus: false
+    property int focusReason: Qt.OtherFocusReason
     property bool closing: false
     signal applyDraft()
 
@@ -47,22 +48,24 @@ Dialog {
     y: Math.max(viewportMargin, Math.min(fitsBelow ? below : fieldPosition.y,
         (parent?.height ?? 536) - height - viewportMargin))
 
-    function showFor(field: Item) {
+    function showFor(field: var) {
+        focusReason = field.visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason;
         opener = field;
         restoreFocus = false;
         open();
     }
 
-    function apply() {
+    function apply(keyboard = true) {
         if (!visible || closing || comboOpen || !validDraft)
             return;
-        dismiss(true);
+        dismiss(true, keyboard);
         applyDraft();
     }
 
-    function dismiss(returnFocus: bool) {
+    function dismiss(returnFocus, keyboard = true) {
         if (closing)
             return;
+        focusReason = keyboard ? Qt.TabFocusReason : Qt.MouseFocusReason;
         restoreFocus = returnFocus;
         close();
     }
@@ -73,13 +76,13 @@ Dialog {
         if (flickable)
             flickable.contentY = 0;
     }
-    onOpened: initialFocus.forceActiveFocus()
+    onOpened: initialFocus.forceActiveFocus(focusReason)
     onAboutToHide: closing = true
     onClosed: {
         const field = opener;
         opener = null;
         if (restoreFocus && field?.visible && field.enabled)
-            field.forceActiveFocus();
+            field.forceActiveFocus(focusReason);
     }
     onOpenerChanged: {
         if (visible && !opener)
@@ -117,9 +120,12 @@ Dialog {
         function onActiveFocusItemChanged() {
             if (!popover.visible)
                 return;
-            const field = scroll.Window.window?.activeFocusItem;
+            let field = scroll.Window.window?.activeFocusItem;
             const flickable = scroll.contentItem as Flickable;
             for (let item = field; item && flickable; item = item.parent) {
+                // Include the ring around the font list and oversized preview.
+                if (item instanceof InteractionSurface)
+                    field = item;
                 if (item !== popover.body)
                     continue;
                 const top = field.mapToItem(flickable.contentItem, 0, 0).y;
@@ -177,13 +183,13 @@ Dialog {
             Button {
                 objectName: popover.controlPrefix + "-cancel"
                 text: qsTr("Cancel")
-                onClicked: popover.dismiss(true)
+                onClicked: popover.dismiss(true, visualFocus)
             }
             Button {
                 objectName: popover.controlPrefix + "-ok"
                 text: qsTr("Apply")
                 enabled: popover.validDraft
-                onClicked: popover.apply()
+                onClicked: popover.apply(visualFocus)
             }
         }
     }

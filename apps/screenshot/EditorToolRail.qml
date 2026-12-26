@@ -49,7 +49,7 @@ Rectangle {
         objectName: "editor-rail-" + iconName
         required property string iconName
         icon.source: "qrc:/screenshot/icons/" + iconName + ".svg"
-        icon.color: selected ? rail.palette.highlightedText : rail.palette.buttonText
+        icon.color: surface.foreground
         Accessible.name: text
         ToolTip {
             objectName: "editor-rail-tooltip"
@@ -62,22 +62,12 @@ Rectangle {
             visible: button.hovered || button.visualFocus
         }
 
-        background: Rectangle {
-            radius: 8
-            color: {
-                if (button.selected)
-                    return rail.palette.highlight;
-                if (button.enabled && (button.down || button.hovered))
-                    return Qt.tint(rail.palette.button, Qt.alpha(rail.palette.highlight, button.down ? 0.24 : 0.12));
-                return button.grouped ? "transparent" : rail.palette.button;
-            }
-            border.width: button.visualFocus ? 2 : (button.grouped ? 0 : 1)
-            border.color: button.visualFocus
-                ? (button.selected ? rail.palette.highlightedText : rail.palette.highlight)
-                : (button.selected ? rail.palette.highlight : rail.palette.mid)
+        background: InteractionSurface {
+            id: surface
+            control: button
+            selected: button.selected
+            flat: button.grouped
         }
-
-        opacity: enabled || selected ? 1 : 0.5
     }
 
     objectName: "editor-tool-rail"

@@ -57,12 +57,12 @@ ColumnLayout {
         Accessible.name: qsTr("%1: %2").arg(control.label).arg(text)
         onClicked: control.customRequested(field)
 
-        background: Rectangle {
+        background: InteractionSurface {
+            id: fieldSurface
+            control: field
+            baseFill: true
             implicitHeight: 36
             radius: 7
-            color: field.hovered || field.down ? field.palette.button : field.palette.base
-            border.color: field.visualFocus ? field.palette.highlight : field.palette.mid
-            border.width: field.visualFocus ? 2 : 1
         }
 
         contentItem: RowLayout {
@@ -73,12 +73,12 @@ ColumnLayout {
             Label {
                 Layout.fillWidth: true
                 text: field.text
-                color: field.palette.buttonText
+                color: fieldSurface.foreground
                 elide: Text.ElideRight
             }
             Label {
                 text: "▾"
-                color: field.palette.buttonText
+                color: fieldSurface.foreground
             }
         }
     }

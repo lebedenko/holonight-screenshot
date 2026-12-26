@@ -29,6 +29,8 @@ FocusScope {
     }
 
     component IconButton: ToolButton {
+        // Fusion otherwise leaves the SVG's original light ink on light chrome.
+        icon.color: palette.buttonText
         display: AbstractButton.IconOnly
         icon.width: 20
         icon.height: 20
@@ -65,26 +67,17 @@ FocusScope {
         height: parent.height
         focusPolicy: Qt.StrongFocus
         hoverEnabled: true
-        icon.color: button.enabled ? editor.palette.buttonText : editor.palette.disabled.buttonText
+        icon.color: surface.foreground
 
-        background: Rectangle {
+        background: InteractionSurface {
+            id: surface
+            control: button
+            outlined: false
+            focusInset: 1
             topLeftRadius: button.leftSegment ? button.cornerRadius : 0
             bottomLeftRadius: topLeftRadius
             topRightRadius: button.leftSegment ? 0 : button.cornerRadius
             bottomRightRadius: topRightRadius
-            color: button.enabled && (button.down || button.hovered)
-                ? Qt.tint(editor.palette.button, Qt.alpha(editor.palette.highlight, button.down ? 0.24 : 0.12))
-                : editor.palette.button
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 2
-                visible: button.visualFocus
-                radius: 4
-                color: "transparent"
-                border.color: editor.palette.highlight
-                border.width: 2
-            }
         }
     }
 
@@ -612,7 +605,17 @@ FocusScope {
                 onClicked: editor.workflow.save()
             }
             IconButton {
+                id: settings
                 objectName: "editor-tool-settings-toggle"
+                icon.color: settingsSurface.foreground
+                background: InteractionSurface {
+                    id: settingsSurface
+                    control: settings
+                    implicitWidth: closeButton.implicitBackgroundWidth
+                    implicitHeight: closeButton.implicitBackgroundHeight
+                    flat: true
+                    selected: settings.checked
+                }
                 text: checked ? qsTr("Hide tool settings") : qsTr("Show tool settings")
                 icon.source: "qrc:/screenshot/icons/sidebar-right.svg"
                 Accessible.name: text
@@ -625,6 +628,7 @@ FocusScope {
                 onToggled: editor.workflow.toolSettingsVisible = checked
             }
             IconButton {
+                id: closeButton
                 objectName: "editor-close"
                 // Mouse activation should preserve focus in the editor for Keep editing.
                 focusPolicy: Qt.TabFocus

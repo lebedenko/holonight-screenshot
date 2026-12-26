@@ -1,15 +1,19 @@
 #include <QAccessible>
+#include <QFile>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeyEvent>
+#include <QLibraryInfo>
 #include <QPalette>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardItemModel>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QVariant>
 
@@ -155,6 +159,11 @@ QQuickItem* findItem(QQuickItem* item, const QString& name) {
   return nullptr;
 }
 }  // namespace
+
+static double luminance(QColor color) {
+  const auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+  return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF());
+}
 
 class LauncherTest final : public QObject {
   Q_OBJECT
@@ -405,10 +414,6 @@ class LauncherTest final : public QObject {
       fill = delegate->property("background").value<QQuickItem*>();
     }
     QVERIFY(fill && fill->isVisible());
-    const auto luminance = [](QColor color) {
-      const auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
-      return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF());
-    };
     const auto checkContrast = [&] {
       const auto background = fill->property("color").value<QColor>();
       QVERIFY(background.isValid() && background.alpha() == 255);
@@ -630,9 +635,82 @@ class LauncherTest final : public QObject {
     QCOMPARE(workflow.launcherCloses, 1);
   }
 
+  void interactionStates() {
+    FakeWorkflow workflow;
+    workflow.publish({"area", "screen"}, "area");
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/screenshot/Launcher.qml"));
+    std::unique_ptr<QObject> launcher(
+        component.createWithInitialProperties({{"workflow", QVariant::fromValue(&workflow)}}));
+    QVERIFY2(launcher, qPrintable(component.errorString()));
+    auto* window = qobject_cast<QQuickWindow*>(launcher.get());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    for (const auto* name : {"target-area", "delay-0", "capture", "target-screen"}) {
+      auto* button = findItem(window->contentItem(), name);
+      QVERIFY(button);
+      auto* surface = button->property("background").value<QQuickItem*>();
+      auto* ring = findItem(button, "interaction-focus");
+      auto* palette = button->property("palette").value<QObject*>();
+      QVERIFY(surface && ring && palette);
+      const bool filled = button->property("checked").toBool() || button->property("primary").toBool();
+      const auto color = [&] { return surface->property("color").value<QColor>(); };
+      const auto check = [&] {
+        const auto ink = button->property("foreground").value<QColor>();
+        QCOMPARE(button->property("iconColor").value<QColor>(), ink);
+        if (filled) {
+          QCOMPARE(color().alpha(), 255);
+          QCOMPARE(ink.alpha(), 255);
+          const auto a = luminance(ink);
+          const auto b = luminance(color());
+          QVERIFY((std::max(a, b) + 0.05) / (std::min(a, b) + 0.05) >= 4.5);
+        }
+      };
+      QTest::mouseMove(window, QPoint(1, 1));
+      button->forceActiveFocus(Qt::TabFocusReason);
+      QVERIFY(ring->isVisible());
+      const auto rest = color();
+      QCOMPARE(rest, filled ? palette->property("accent").value<QColor>() : QColor(Qt::transparent));
+      check();
+      const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
+      QTest::mouseMove(window, point);
+      QTRY_VERIFY(button->property("hovered").toBool());
+      QVERIFY(ring->isVisible());
+      const auto hover = color();
+      QVERIFY(hover != rest);
+      check();
+      findItem(window->contentItem(), "include-cursor")->forceActiveFocus();
+      QVERIFY(!ring->isVisible());
+      QTest::mousePress(window, Qt::LeftButton, {}, point);
+      QVERIFY(color() != hover && color() != rest);
+      check();
+      QTest::mouseRelease(window, Qt::LeftButton, {}, QPoint(1, 1));
+      QVERIFY(!ring->isVisible());
+      if (button->property("checked").toBool()) {
+        button->setEnabled(false);
+        QVERIFY(button->property("checked").toBool());
+        QVERIFY(!ring->isVisible());
+        QCOMPARE(color(), QColor(Qt::transparent));
+        button->setEnabled(true);
+        QCOMPARE(color(), rest);
+      }
+    }
+  }
+
   void interactionAndLivePalette() {
     FakeWorkflow workflow;
+    QTemporaryDir imports;
     QQmlEngine engine;
+    // Exercise standalone Qt even when the optional modules are installed.
+    if (QQuickStyle::name() == "Basic" || QQuickStyle::name() == "Fusion") {
+      QVERIFY(imports.isValid());
+      for (const auto* module : {"QtQuick", "QtQml", "Qt"}) {
+        const auto path = QLibraryInfo::path(QLibraryInfo::QmlImportsPath) + "/" + module;
+        if (QFile::exists(path)) {
+          QVERIFY(QFile::link(path, imports.filePath(module)));
+        }
+      }
+      engine.setImportPathList({imports.path(), "qrc:/qt/qml"});
+    }
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/screenshot/Launcher.qml")));
     std::unique_ptr<QObject> launcher(
         component.createWithInitialProperties({{"workflow", QVariant::fromValue(&workflow)}}));
@@ -682,14 +760,27 @@ class LauncherTest final : public QObject {
     QVERIFY(checked(cursor));
 
     const QPalette originalPalette = QGuiApplication::palette();
+    const auto restore = qScopeGuard([&] { QGuiApplication::setPalette(originalPalette); });
     QPalette changedPalette = originalPalette;
     changedPalette.setColor(QPalette::Highlight, QColor(0x563d93));
     changedPalette.setColor(QPalette::HighlightedText, QColor(0xfff1d0));
+    changedPalette.setColor(QPalette::Accent, QColor(0xf4eb23));
     QGuiApplication::setPalette(changedPalette);
-    QTRY_COMPARE(capture->property("foreground").value<QColor>(), QColor(0xfff1d0));
-    auto* captureBackground = qvariant_cast<QQuickItem*>(capture->property("background"));
+    auto* captureBackground = capture->property("background").value<QQuickItem*>();
     QVERIFY(captureBackground);
-    QTRY_COMPARE(captureBackground->property("color").value<QColor>(), QColor(0x563d93));
+    QTRY_COMPARE(captureBackground->property("color").value<QColor>(), QColor(0xf4eb23));
+    QCOMPARE(capture->property("foreground").value<QColor>(), QColor(Qt::black));
+    auto* palette = capture->property("palette").value<QObject*>();
+    QVERIFY(palette);
+    auto* selected = find("target-screen")->property("background").value<QQuickItem*>();
+    QVERIFY(selected);
+    QCOMPARE(selected->property("color").value<QColor>(), QColor(0xf4eb23));
+    QVERIFY(palette->setProperty("accent", QColor(Qt::transparent)));
+    QCOMPARE(captureBackground->property("color").value<QColor>(), QColor(Qt::transparent));
+    changedPalette.setColor(QPalette::Accent, QColor(0x173475));
+    QGuiApplication::setPalette(changedPalette);
+    QTRY_COMPARE(selected->property("color").value<QColor>(), QColor(0x173475));
+    QCOMPARE(captureBackground->property("color").value<QColor>(), QColor(Qt::transparent));
     QVERIFY(checked(find("target-screen")));
     QVERIFY(checked(fiveSeconds));
     QGuiApplication::setPalette(originalPalette);

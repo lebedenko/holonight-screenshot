@@ -83,13 +83,15 @@ EditorPropertyPopover {
             Layout.fillWidth: true
             placeholderText: qsTr("Search font families")
             Accessible.name: placeholderText
-            Keys.onDownPressed: families.forceActiveFocus()
+            Keys.onDownPressed: families.forceActiveFocus(Qt.TabFocusReason)
         }
-        Rectangle {
+        InteractionSurface {
             Layout.fillWidth: true
             Layout.preferredHeight: 136
+            control: families
             color: picker.palette.base
             border.color: picker.palette.mid
+            keyboardFocus: families.activeFocus && families.keyboardNavigation
             radius: 4
 
             ListView {
@@ -100,12 +102,16 @@ EditorPropertyPopover {
                 clip: true
                 activeFocusOnTab: true
                 keyNavigationEnabled: false
+                property bool keyboardNavigation: true
+                onActiveFocusChanged: if (!activeFocus)
+                    keyboardNavigation = true
                 Accessible.name: qsTr("Font families")
                 model: picker.matchingFamilies
                 currentIndex: picker.matchingFamilies.indexOf(picker.draftFamily)
                 ScrollBar.vertical: ScrollBar { id: familyScroll }
 
                 function moveSelection(offset: int) {
+                    keyboardNavigation = true;
                     if (count === 0)
                         return;
                     const index = Math.max(0, Math.min(count - 1, currentIndex + offset));
@@ -117,14 +123,22 @@ EditorPropertyPopover {
                 Keys.onDownPressed: moveSelection(1)
 
                 delegate: ItemDelegate {
+                    id: familyRow
                     required property string modelData
                     width: families.width - familyScroll.width
                     text: modelData
                     highlighted: modelData === picker.draftFamily
                     focusPolicy: Qt.NoFocus
+                    // The list frame owns keyboard focus, including empty searches.
+                    function configureDelegate(delegate: var): void {
+                        if (delegate.keyboardCursor !== undefined)
+                            delegate.keyboardCursor = false;
+                    }
+                    Component.onCompleted: configureDelegate(familyRow)
                     onClicked: {
                         picker.draftFamily = modelData;
-                        families.forceActiveFocus();
+                        families.forceActiveFocus(Qt.MouseFocusReason);
+                        families.keyboardNavigation = false;
                     }
                 }
 
@@ -187,12 +201,13 @@ EditorPropertyPopover {
                 wrapMode: Text.WordWrap
             }
         }
-        Rectangle {
+        InteractionSurface {
             Layout.fillWidth: true
             Layout.preferredHeight: 76
+            control: preview
             color: picker.palette.base
-            border.color: preview.activeFocus ? picker.palette.highlight : picker.palette.mid
-            border.width: preview.activeFocus ? 2 : 1
+            border.color: picker.palette.mid
+            keyboardFocus: preview.activeFocus
             radius: 4
 
             Flickable {

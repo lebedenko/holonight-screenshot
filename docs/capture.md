@@ -16,6 +16,14 @@ The Grim provider queries output layout at expiry using `hyprctl -j monitors` on
 
 The two monitor snapshots must agree on active output identity, mode dimensions, logical positions, transforms and scales. The wlroots adapter also compares the current mode refresh rate and rejects overlapping outputs. Hyprland rejects active mirrors and powered-off outputs. The provider decodes the PNG in memory after validating the snapshots and publishes the frame only if its size matches the expected canvas.
 
+## Launcher and editor controls
+
+Custom launcher buttons, editor toolbar segments, rail tools and inspector choices share [InteractionSurface](../apps/screenshot/InteractionSurface.qml). Capture and enabled committed choices use solid Accent. Labels, icons, shape glyphs and stroke previews follow the fill through hover and press. Selected text must reach 4.5:1 in each state. Highlight and HighlightedText remain paired for text selection.
+
+Keyboard focus draws a separate ring inside the control with a contrasting inner edge on selected fills. Pointer activation alone leaves it off. Disabled controls suppress feedback and retain their model selection. This includes the rail during a drawing gesture or pending crop. The inspector and property popovers scroll keyboard targets into view.
+
+The optional HoloNight palette resolver supplies state colors and focus metrics. Standalone Qt uses the effective control palette and selects black or white by relative luminance when Accent lacks a matching foreground. Live scheme and accent updates repaint existing controls without rebuilding the editor or changing drafts, annotation colors or exported pixels.
+
 ## Session capabilities and window capture
 
 CaptureSession discovers globals from the actual Wayland display and checks the helpers on PATH. The Qt Quick launcher uses Qt’s display. Headless CLI requests open a Wayland connection with an event-driven registry listener. A dedicated Qt worker thread resolves the helper executables and probes grim help for `-T` with a two-second deadline for Active Window. Helper results are cached atomically in the private XDG runtime directory by boot, login session when available, connected Wayland socket, and helper search path. Cold launches use a bounded lock to share the probe. Registry discovery and the window subscription run on every connection. The session publishes once both helper and Wayland discovery finish. Session teardown stops the worker and reaps any running probe. Screen needs an output capture protocol and a layout backend. Area adds layer shell. Window needs the foreign toplevel list, foreign toplevel image source, image copy capture, and shared memory globals. The CLI and launcher use these same capability results.

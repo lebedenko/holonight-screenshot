@@ -1827,6 +1827,17 @@ text_font_size = 36
     QVERIFY(!edit->isVisible());
   }
 
+  static void checkSelectedSurface(QQuickItem* button) {
+    auto* surface = button->property("background").value<QQuickItem*>();
+    auto* palette = button->property("palette").value<QObject*>();
+    QVERIFY(surface && palette);
+    QVERIFY(surface->property("filled").toBool());
+    QCOMPARE(surface->property("resting").value<QColor>(), palette->property("accent").value<QColor>());
+    const auto ink =
+        button->property("ink").isValid() ? button->property("ink") : QQmlProperty::read(button, "icon.color");
+    QCOMPARE(ink.value<QColor>(), surface->property("foreground").value<QColor>());
+  }
+
   void editorSidebarToggle() {
     Registry registry;
     registry.advertise(screenProtocol);
@@ -1851,6 +1862,7 @@ text_font_size = 36
       QVERIFY(toggle && sidebar && viewport && width && save && close && document);
       QVERIFY(sidebar->isVisible());
       QVERIFY(toggle->property("checked").toBool());
+      checkSelectedSurface(toggle);
       QCOMPARE(toggle->property("text").toString(), QString("Hide tool settings"));
       QTRY_VERIFY(viewport->width() > 0);
       const auto narrow = viewport->width();
@@ -3220,6 +3232,7 @@ text_font_size = 36
     QCOMPARE(property("width").toInt(), 5);
     QCOMPARE(width->property("value").toInt(), 5);
     QVERIFY(five->property("checked").toBool());
+    checkSelectedSurface(five);
     click(five);
     QVERIFY(five->property("checked").toBool());
     enter(width, "7");
@@ -3230,6 +3243,21 @@ text_font_size = 36
     QVERIFY(eight->property("checked").toBool());
     QTest::keyClick(window, Qt::Key_Up);
     QCOMPARE(property("width").toInt(), 9);
+    auto* up = QQmlProperty::read(width, "up.indicator").value<QQuickItem*>();
+    auto* down = QQmlProperty::read(width, "down.indicator").value<QQuickItem*>();
+    QVERIFY(up && down);
+    click(up);
+    QCOMPARE(property("width").toInt(), 10);
+    click(down);
+    QCOMPARE(property("width").toInt(), 9);
+    enter(width, "256");
+    QVERIFY(!up->isEnabled() && down->isEnabled());
+    QTest::keyClick(window, Qt::Key_Up);
+    QCOMPARE(property("width").toInt(), 256);
+    enter(width, "1");
+    QVERIFY(up->isEnabled() && !down->isEnabled());
+    QTest::keyClick(window, Qt::Key_Down);
+    QCOMPARE(property("width").toInt(), 1);
     QVERIFY(!eight->property("checked").toBool());
 
     document->setTool(EditorDocument::Number);
@@ -3250,6 +3278,7 @@ text_font_size = 36
     click(square);
     QVERIFY(property("square").toBool());
     QVERIFY(square->property("checked").toBool());
+    checkSelectedSurface(square);
     QVERIFY(!circle->property("checked").toBool());
     click(circle);
     QVERIFY(!property("square").toBool());
@@ -3378,6 +3407,22 @@ text_font_size = 36
     QCOMPARE(families->property("count").toInt(), 1);
     QTest::keyClick(window, Qt::Key_Tab);
     QTRY_VERIFY(families->hasActiveFocus());
+    auto* ring = families->parentItem()->findChild<QQuickItem*>("interaction-focus", Qt::FindDirectChildrenOnly);
+    QVERIFY(ring && ring->isVisible());
+    const auto originalPalette = QGuiApplication::palette();
+    const auto restorePalette = qScopeGuard([&] { QGuiApplication::setPalette(originalPalette); });
+    auto changed = originalPalette;
+    changed.setColor(QPalette::Accent, QColor(0xffdd42));
+    auto* scroll = controls->property("contentItem").value<QQuickItem*>();
+    QVERIFY(scroll);
+    const auto scrollOffset = scroll->property("contentY");
+    QGuiApplication::setPalette(changed);
+    QCoreApplication::processEvents();
+    QVERIFY(visible() && families->hasActiveFocus() && ring->isVisible());
+    QCOMPARE(scroll->property("contentY"), scrollOffset);
+    QCOMPARE(dialog->property("draftFamily").toString(), unavailable);
+    QCOMPARE(search->property("text").toString(), unavailable);
+    QGuiApplication::setPalette(originalPalette);
     QTest::keyClick(window, Qt::Key_Enter);
     QVERIFY(families->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Tab);
@@ -3408,6 +3453,10 @@ text_font_size = 36
       QVERIFY(italic->hasActiveFocus());
       QTest::keyClick(window, Qt::Key_Tab);
       QVERIFY(preview->hasActiveFocus());
+      auto* previewRing =
+          preview->parentItem()->findChild<QQuickItem*>("interaction-focus", Qt::FindDirectChildrenOnly);
+      QVERIFY(previewRing && previewRing->isVisible());
+      QVERIFY(controls->boundingRect().contains(previewRing->mapRectToItem(controls, previewRing->boundingRect())));
       QVERIFY(controls->boundingRect().contains(preview->mapRectToItem(controls, preview->boundingRect())));
       const auto offset = [&] {
         return QPointF(preview->property("contentX").toReal(), preview->property("contentY").toReal());
@@ -3991,6 +4040,7 @@ text_font_size = 36
       click(button);
       QCOMPARE(document->tool(), tool);
       QVERIFY(button->property("selected").toBool());
+      checkSelectedSurface(button);
       if (tool == Document::Line) {
         auto* strokeWidth = window->findChild<QQuickItem*>("editor-stroke-width");
         QVERIFY(strokeWidth && strokeWidth->isVisible());
@@ -4048,6 +4098,11 @@ text_font_size = 36
     click(crop);
     QVERIFY(document->cropping());
     QVERIFY(crop->property("selected").toBool());
+    // Cropping itself makes the document busy. The rail keeps its choice while disabled.
+    QVERIFY(!crop->isEnabled());
+    auto* cropSurface = crop->property("background").value<QQuickItem*>();
+    QVERIFY(cropSurface && !cropSurface->property("filled").toBool());
+    QCOMPARE(crop->opacity(), pen->opacity());
     QVERIFY(!pen->property("selected").toBool());
     QTRY_VERIFY(redo->mapToItem(rail, {0, redo->height()}).y() <= rail->height());
     QVERIFY(!window->grabWindow().isNull());
@@ -4085,9 +4140,13 @@ text_font_size = 36
     const auto clickCanvas = [&](QPointF fraction) {
       const auto point = canvas->mapToScene({canvas->width() * fraction.x(), canvas->height() * fraction.y()});
       QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QVERIFY(!pen->isEnabled() && pen->property("selected").toBool());
+      auto* surface = pen->property("background").value<QQuickItem*>();
+      QVERIFY(surface && !surface->property("filled").toBool());
       workflow.save();
       QVERIFY(!QFileInfo::exists(destination));
       QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      checkSelectedSurface(pen);
     };
     QVERIFY(canvas->width() > 140);
     clickCanvas({0.25, 0.25});
