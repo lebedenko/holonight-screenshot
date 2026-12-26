@@ -24,7 +24,7 @@ CLI and color picker unchanged. Require explicit approval before merging.
 
 ## Construction
 
-- [ ] Private layer renderer and scanner integration.
+- [x] [Private layer renderer](../../apps/screenshot/countdown_surface.cpp) and scanner integration. The upstream wlr-protocols XML uses namespace_ for C++ compatibility.
 - [ ] Workflow timing, output selection and acquisition guard.
 - [ ] Fake compositor and timing tests.
 - [ ] Integrated compositor checks and handoff.

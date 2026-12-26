@@ -20,3 +20,22 @@ target_link_libraries(holonight-screenshot PRIVATE
 install(TARGETS holonight-screenshot RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES org.holonight.Screenshot.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 install(FILES holonight-screenshot.svg DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+
+add_library(screenshot-countdown STATIC countdown_surface.cpp)
+target_link_libraries(screenshot-countdown PRIVATE Qt6::Gui Wayland::Client)
+target_include_directories(screenshot-countdown PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+function(countdown_protocol name xml)
+  set(header "${CMAKE_CURRENT_BINARY_DIR}/${name}-client.h")
+  set(code "${CMAKE_CURRENT_BINARY_DIR}/${name}-protocol.c")
+  add_custom_command(OUTPUT "${header}" "${code}"
+    COMMAND Wayland::Scanner client-header "${xml}" "${header}"
+    COMMAND Wayland::Scanner private-code "${xml}" "${code}"
+    DEPENDS "${xml}" VERBATIM)
+  target_sources(screenshot-countdown PRIVATE "${header}" "${code}")
+endfunction()
+countdown_protocol(layer-shell "${CMAKE_CURRENT_SOURCE_DIR}/wlr-layer-shell-unstable-v1.xml")
+# Layer shell references xdg_popup in its get_popup request.
+countdown_protocol(xdg-shell "${wayland_protocols_dir}/stable/xdg-shell/xdg-shell.xml")
+countdown_protocol(viewporter "${wayland_protocols_dir}/stable/viewporter/viewporter.xml")
+countdown_protocol(fractional-scale "${wayland_protocols_dir}/staging/fractional-scale/fractional-scale-v1.xml")
+target_link_libraries(holonight-screenshot PRIVATE screenshot-countdown)

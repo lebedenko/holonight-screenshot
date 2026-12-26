@@ -13,12 +13,15 @@ ApplicationWindow {
     readonly property var delays: [0, 3000, 5000, 10000]
     readonly property string diagnostic: workflow.page === "launcher" ? workflow.message : ""
     property var warningPalette: null
+    readonly property color countdownBackground: warningPalette?.roles && palette.window === warningPalette.roles.background
+        ? warningPalette.roles.surfaceElevated : palette.window
+    readonly property color countdownText: palette.windowText
 
     Component.onCompleted: {
         // Keep the optional import isolated from the launcher, and retain the live binding.
         try {
             warningPalette = Qt.createQmlObject(
-                'import QtQml; import Holonight.Core; QtObject { readonly property var warning: typeof HoloniightPalette === "undefined" ? undefined : HoloniightPalette.warning }',
+                'import QtQml; import Holonight.Core; QtObject { readonly property var roles: typeof HoloniightPalette === "undefined" ? undefined : HoloniightPalette; readonly property var warning: typeof HoloniightPalette === "undefined" ? undefined : HoloniightPalette.warning }',
                 root, "WarningPalette");
         } catch (error) {
             // Standalone installations can use the window palette.

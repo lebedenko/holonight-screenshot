@@ -35,7 +35,7 @@ if(NOT SCREENSHOT_USE_INSTALLED_CAPTURE)
   set_target_properties(session-test PROPERTIES AUTORCC ON)
   target_include_directories(session-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_link_libraries(session-test PRIVATE HolonightScreenshot::Capture screenshot-output screenshot-editor screenshot-config
-    Qt6::DBus Qt6::Quick Qt6::Test Wayland::Server)
+    Qt6::DBus Qt6::Quick Qt6::Test Wayland::Server screenshot-countdown)
   target_compile_definitions(session-test PRIVATE SCREENSHOT_APP="$<TARGET_FILE:holonight-screenshot>")
   add_dependencies(session-test holonight-screenshot)
   add_test(NAME session COMMAND session-test)
