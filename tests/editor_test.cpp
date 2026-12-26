@@ -446,6 +446,33 @@ class EditorTest final : public QObject {
     }
   }
 
+  void selectionAndPendingCropPreserveTranslucentPixels() {
+    EditorDocument document;
+    QImage image(100, 100, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    document.reset(image);
+    document.setTool(EditorDocument::Rectangle);
+    const QColor fill(255, 255, 0, 128);
+    document.setPropertyValue("fill", fill);
+    draw(document, EditorDocument::Rectangle, {10, 10}, {90, 90});
+    const auto exported = document.render();
+    QCOMPARE(exported.pixelColor(50, 50), fill);
+    document.setTool(EditorDocument::Select);
+    document.begin({50, 50}, 1);
+    document.finish({50, 50});
+    QVERIFY(!document.selectionBox().isEmpty());
+    QCOMPARE(document.render(), exported);
+    QCOMPARE(document.render(true), exported);
+    document.startCrop();
+    document.begin({25, 25}, 1);
+    document.finish({75, 75});
+    QCOMPARE(document.pendingCrop(), QRectF(25, 25, 50, 50));
+    QCOMPARE(document.render(), exported);
+    QCOMPARE(document.render(true), exported);
+    document.cancelCrop();
+    QCOMPARE(document.render(), exported);
+  }
+
   void cropBoundsAndRendering() {
     QImage original(50, 40, QImage::Format_RGB32);
     original.setColorSpace(QColorSpace::DisplayP3);

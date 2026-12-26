@@ -22,18 +22,21 @@ ColumnLayout {
     component Swatch: Rectangle {
         required property color ink
         property bool slashed: false
-        property color outline: control.palette.mid
+        required property color outline
         implicitWidth: 18
         implicitHeight: 18
         radius: 4
         color: control.palette.base
-        border.color: outline
 
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
             color: parent.ink
-            border.color: parent.outline
+            // A single stroke keeps both edges concentric at fractional scales.
+            border.width: 2
+            border.pixelAligned: false
+            border.color: parent.outline.a < 1 ? parent.outline
+                : Qt.tint(parent.outline, Qt.alpha(indicators.ink(parent.outline), 0.45))
         }
         Rectangle {
             anchors.centerIn: parent
@@ -45,6 +48,8 @@ ColumnLayout {
             antialiasing: true
         }
     }
+
+    EditorIndicatorPalette { id: indicators; target: control }
 
     Layout.fillWidth: true
     spacing: 4
@@ -67,6 +72,7 @@ ColumnLayout {
 
         contentItem: RowLayout {
             Swatch {
+                outline: field.palette.mid
                 ink: control.value
                 slashed: control.noFill
             }
@@ -121,20 +127,37 @@ ColumnLayout {
                 ToolTip.visible: hovered || visualFocus
                 onClicked: control.colorChosen(swatchColor)
 
-                background: Rectangle {
-                    radius: Math.min(width, height) / 2
-                    color: preset.hovered || preset.down ? preset.palette.button : "transparent"
-                    border.color: preset.visualFocus ? preset.palette.windowText : "transparent"
-                    border.width: 2
+                EditorIndicatorPalette { id: presetColors; target: preset }
+
+                background: InteractionSurface {
+                    control: preset
+                    flat: true
+                    // The hit target stretches to fill the row, but the feedback stays circular.
+                    anchors.centerIn: parent
+                    width: Math.min(preset.width, preset.height)
+                    height: width
+                    radius: width / 2
+                    // Leave room for both rings even at the 32 px minimum.
+                    focusInset: -1
 
                     Rectangle {
+                        objectName: "preset-selection"
                         anchors.centerIn: parent
                         width: 32
                         height: 32
-                        radius: Math.min(width, height) / 2
+                        radius: width / 2
                         color: "transparent"
-                        border.color: preset.palette.highlight
-                        border.width: preset.selected ? 2 : 0
+                        border.color: presetColors.edge
+                        border.width: preset.enabled && preset.selected ? 1 : 0
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: width / 2
+                            color: "transparent"
+                            border.color: presetColors.accent
+                            border.width: parent.border.width * 2
+                        }
 
                         Swatch {
                             anchors.centerIn: parent
@@ -143,15 +166,15 @@ ColumnLayout {
                             radius: width / 2
                             ink: preset.swatchColor
                             slashed: preset.slashed
-                            outline: slashed ? control.palette.mid : Qt.alpha(control.palette.mid, 0.35)
+                            outline: presetColors.border
 
                             Label {
                                 anchors.centerIn: parent
                                 visible: preset.selected && !preset.slashed
                                 text: "✓"
                                 font.weight: Font.Bold
-                                color: (0.213 * preset.swatchColor.r + 0.715 * preset.swatchColor.g
-                                    + 0.072 * preset.swatchColor.b) > 0.5 ? "black" : "white"
+                                objectName: "preset-check"
+                                color: presetColors.ink(preset.swatchColor)
                             }
                         }
                     }

@@ -24,6 +24,12 @@ Keyboard focus draws a separate ring inside the control with a contrasting inner
 
 The optional HoloNight palette resolver supplies state colors and focus metrics. Standalone Qt uses the effective control palette and selects black or white by relative luminance when Accent lacks a matching foreground. Live scheme and accent updates repaint existing controls without rebuilding the editor or changing drafts, annotation colors or exported pixels.
 
+### Editor color indicators
+
+[EditorIndicatorPalette](../apps/screenshot/EditorIndicatorPalette.qml) pairs Accent with the matching theme foreground or a black or white edge chosen by relative luminance. Selection, pending crop, text bounds and 8 × 8 handles use logical pixels at every zoom. Adjacent translucent dark and light guides divide the image or pending crop into thirds. These layers belong to the viewport and never enter the document renderer or exports.
+
+Keep preset, field, draft and recent colors unchanged under focus, hover and press. Draw feedback around samples. A separate Accent ring marks the committed preset, with a luminance-based checkmark on opaque colors and a slash for No fill. Disabled presets keep their value and lose active feedback. Black and white rings surround the opaque HSV center while the checkerboard preview shows draft opacity.
+
 ## Session capabilities and window capture
 
 CaptureSession discovers globals from the actual Wayland display and checks the helpers on PATH. The Qt Quick launcher uses Qt’s display. Headless CLI requests open a Wayland connection with an event-driven registry listener. A dedicated Qt worker thread resolves the helper executables and probes grim help for `-T` with a two-second deadline for Active Window. Helper results are cached atomically in the private XDG runtime directory by boot, login session when available, connected Wayland socket, and helper search path. Cold launches use a bounded lock to share the probe. Registry discovery and the window subscription run on every connection. The session publishes once both helper and Wayland discovery finish. Session teardown stops the worker and reaps any running probe. Screen needs an output capture protocol and a layout backend. Area adds layer shell. Window needs the foreign toplevel list, foreign toplevel image source, image copy capture, and shared memory globals. The CLI and launcher use these same capability results.

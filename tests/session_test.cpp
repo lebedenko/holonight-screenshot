@@ -40,6 +40,7 @@
 #include <QtMath>
 
 #include <algorithm>
+#include <cmath>
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -52,6 +53,24 @@ namespace {
 QString accessibleName(QQuickItem* item) {
   auto* interface = QAccessible::queryAccessibleInterface(item);
   return interface ? interface->text(QAccessible::Name) : QString();
+}
+
+// Software grabs can report DPR 1 even at fractional scale. Use the window scale
+// and allow a little blending on the antialiased one-pixel HSV rings.
+bool containsInk(const QImage& frame, QQuickItem* item, QRectF area, QColor ink, int tolerance = 8) {
+  const auto dpr = item->window()->devicePixelRatio();
+  const auto bounds =
+      QRectF(item->mapToScene(area.topLeft()) * dpr, area.size() * dpr).toAlignedRect().intersected(frame.rect());
+  for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+    for (int x = bounds.left(); x <= bounds.right(); ++x) {
+      const auto pixel = frame.pixelColor(x, y);
+      if (qAbs(pixel.red() - ink.red()) <= tolerance && qAbs(pixel.green() - ink.green()) <= tolerance &&
+          qAbs(pixel.blue() - ink.blue()) <= tolerance) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 void checkPixelInput(QQuickItem* input) {
@@ -2835,6 +2854,145 @@ text_font_size = 36
     QCOMPARE(document->tool(), EditorDocument::Line);
   }
 
+  void editorCanvasIndicators() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({.target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    QVERIFY(document);
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
+    auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    window->resize(window->minimumSize());
+
+    auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
+    auto* raster = window->findChild<QQuickItem*>("editor-canvas");
+    auto* outline = window->findChild<QQuickItem*>("editor-outline");
+    auto* guides = window->findChild<QQuickItem*>("editor-show-guides");
+    auto* grid = window->findChild<QQuickItem*>("editor-guide-grid");
+    QVERIFY(viewport && raster && outline && guides && grid);
+    auto* canvas = viewport->parentItem();
+    auto* palette = canvas->property("palette").value<QObject*>();
+    QVERIFY(palette);
+    const QColor blue("#1745ac");
+    const QColor yellow("#ffe028");
+    QVERIFY(palette->setProperty("highlight", QColor(Qt::green)));
+    QVERIFY(palette->setProperty("accent", blue));
+    const auto handle = [&](const QString& name) -> QQuickItem* {
+      QList<QQuickItem*> items{raster};
+      while (!items.isEmpty()) {
+        auto* item = items.takeLast();
+        if (item->isVisible() && item->objectName() == name) return item;
+        items.append(item->childItems());
+      }
+      return nullptr;
+    };
+    const auto checkOutline = [&](QColor accent, QColor edge) {
+      QVERIFY(outline->isVisible());
+      const auto frame = window->grabWindow();
+      const QRectF strip(10, -2, 12, 5);
+      QVERIFY(containsInk(frame, outline, strip, accent));
+      QVERIFY(containsInk(frame, outline, strip, edge));
+    };
+    QImage fixture(320, 240, QImage::Format_RGB32);
+    QVERIFY(canvas->setProperty("zoomIndex", 5));
+    for (const QColor& background : {QColor(Qt::black), QColor(Qt::white), blue, yellow, QColor(Qt::red)}) {
+      fixture.fill(background);
+      document->reset(fixture);
+      document->startCrop();
+      document->begin({20, 20}, 1);
+      document->finish({290, 200});
+      const auto crop = document->pendingCrop();
+      QVERIFY(guides->setProperty("checked", true));
+      QVERIFY(grid->isVisible());
+      QCOMPARE(grid->position(), crop.topLeft());
+      QCOMPARE(grid->size(), crop.size());
+      checkOutline(blue, Qt::white);
+      if (background == Qt::red) {
+        const auto frame = window->grabWindow();
+        // Adjacent 60% black and white lines over the red fixture.
+        for (const QRectF strip : {QRectF(89, 10, 4, 10), QRectF(10, 119, 10, 4)}) {
+          QVERIFY(containsInk(frame, grid, strip, QColor(102, 0, 0)));
+          QVERIFY(containsInk(frame, grid, strip, QColor(255, 153, 153)));
+        }
+      }
+      QVERIFY(palette->setProperty("accent", yellow));
+      checkOutline(yellow, Qt::black);
+      QCOMPARE(document->pendingCrop(), crop);
+      QCOMPARE(document->render(), fixture);
+      document->cancelCrop();
+      QCOMPARE(grid->position(), QPointF());
+      QCOMPARE(grid->size(), raster->size());
+      QVERIFY(guides->setProperty("checked", false));
+      QVERIFY(palette->setProperty("accent", blue));
+      QCOMPARE(document->render(), fixture);
+    }
+
+    const auto select = [&](EditorDocument::Tool tool) {
+      document->reset(fixture);
+      document->setTool(tool);
+      document->begin({40, 40}, 1);
+      document->finish({240, 160});
+      document->setTool(EditorDocument::Select);
+      document->begin({140, 100}, 1);
+      document->finish({140, 100});
+    };
+    for (auto tool : {EditorDocument::Line, EditorDocument::Arrow, EditorDocument::Rectangle}) {
+      select(tool);
+      const auto exported = document->render();
+      const auto selection = document->selectionBox();
+      const auto endpoints = document->selectionEndpoints();
+      const auto box = tool == EditorDocument::Rectangle;
+      if (box) checkOutline(blue, Qt::white);
+      auto* target = handle(box ? "annotation-box-handle-3" : "annotation-endpoint-handle-0");
+      QVERIFY(target);
+      for (int zoom : {0, 1, 5, 9}) {
+        QVERIFY(canvas->setProperty("zoomIndex", zoom));
+        if (zoom == 9) {
+          viewport->setProperty("contentX", 80);
+          viewport->setProperty("contentY", 60);
+        }
+        const auto scroll = viewport->property("contentX");
+        const auto position = target->mapToScene({4, 4});
+        QVERIFY(palette->setProperty("accent", yellow));
+        QCOMPARE(target->size(), QSizeF(8, 8));
+        QCOMPARE(target->mapToScene({4, 4}), position);
+        QCOMPARE(viewport->property("contentX"), scroll);
+        QCOMPARE(canvas->property("zoomIndex").toInt(), zoom);
+        QCOMPARE(document->selectionBox(), selection);
+        QCOMPARE(document->selectionEndpoints(), endpoints);
+        const auto frame = window->grabWindow();
+        QVERIFY(containsInk(frame, target, {2, 2, 4, 4}, yellow));
+        QVERIFY(containsInk(frame, target, target->boundingRect(), Qt::black));
+        QVERIFY(palette->setProperty("accent", blue));
+        QCOMPARE(document->render(), exported);
+      }
+    }
+
+    canvas->setProperty("zoomIndex", 5);
+    document->reset(fixture);
+    document->setTool(EditorDocument::Text);
+    document->begin({40, 40}, 1);
+    document->finish({40, 40});
+    auto* input = window->findChild<QQuickItem*>("annotation-text-input");
+    QVERIFY(input);
+    QTRY_VERIFY(input->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_A);
+    checkOutline(blue, Qt::white);
+    QVERIFY(palette->setProperty("accent", yellow));
+    checkOutline(yellow, Qt::black);
+    QCOMPARE(input->property("text").toString(), QString("a"));
+    QVERIFY(input->hasActiveFocus());
+    QCOMPARE(document->render(), fixture);
+    QVERIFY(palette->setProperty("accent", QColor(Qt::transparent)));
+    QCOMPARE(QQmlProperty::read(outline, "border.color").value<QColor>(), QColor(Qt::transparent));
+  }
+
   void editorColorDialogEditsSelectionAndRestoresFocus() {
     Registry registry;
     registry.advertise(screenProtocol);
@@ -2892,12 +3050,30 @@ text_font_size = 36
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(fits(clear) && fits(stroke) && fits(fill));
     QCOMPARE(sidebar->width(), 264);
+    const auto luminance = [](QColor c) {
+      const auto linear = [](double channel) {
+        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+    };
     for (const QString& key : {QString("fill"), QString("color")}) {
       for (const QString& color : {QString("#000000"), QString("#ffffff"), QString("#ff0000"), QString("#ffff00"),
                                    QString("#00ffff"), QString("#c178f1")}) {
         auto* button = preset(key, color);
         QVERIFY(button);
         QVERIFY(fits(button));
+        auto* background = button->property("background").value<QQuickItem*>();
+        QVERIFY(background);
+        const auto diameter = std::min(button->width(), button->height());
+        QCOMPARE(background->size(), QSizeF(diameter, diameter));
+        QCOMPARE(background->property("radius").toReal(), diameter / 2);
+        const auto center = background->mapToItem(button, background->boundingRect().center());
+        QVERIFY(QLineF(center, button->boundingRect().center()).length() <= 0.5);
+        auto* check = button->findChild<QQuickItem*>("preset-check");
+        QVERIFY(check);
+        const auto ink = luminance(check->property("color").value<QColor>());
+        const auto sample = luminance(QColor(color));
+        QVERIFY((std::max(ink, sample) + 0.05) / (std::min(ink, sample) + 0.05) >= 4.5);
         QCOMPARE(button->mapToScene({0, 0}).y(), (key == "fill" ? clear : cyanStroke)->mapToScene({0, 0}).y());
       }
     }
@@ -2916,6 +3092,32 @@ text_font_size = 36
     QCOMPARE(color("color"), QColor(Qt::red));
     QVERIFY(selected(redStroke));
     QVERIFY(!selected(cyanStroke));
+    auto* surface = redStroke->property("background").value<QQuickItem*>();
+    QVERIFY(surface);
+    auto* ring = surface->findChild<QQuickItem*>("interaction-focus");
+    auto* selection = surface->findChild<QQuickItem*>("preset-selection");
+    QVERIFY(ring && selection);
+    QVERIFY(!ring->isVisible());
+    stroke->forceActiveFocus();
+    redStroke->forceActiveFocus(Qt::TabFocusReason);
+    QVERIFY(ring->isVisible());
+    const auto center = redStroke->mapToScene(redStroke->boundingRect().center()).toPoint();
+    QEnterEvent enter(center, center, window->mapToGlobal(center));
+    QCoreApplication::sendEvent(window, &enter);
+    QTest::mouseMove(window, center + QPoint(1, 0));
+    QTRY_VERIFY(redStroke->property("hovered").toBool());
+    const auto hover = surface->property("color");
+    QVERIFY(hover.value<QColor>().alpha() > 0);
+    QTest::keyPress(window, Qt::Key_Space);
+    QVERIFY(surface->property("color") != hover);
+    QVERIFY(ring->isVisible());
+    redStroke->setEnabled(false);
+    QVERIFY(!ring->isVisible());
+    QVERIFY(selected(redStroke));
+    QCOMPARE(QQmlProperty::read(selection, "border.width").toInt(), 0);
+    QCOMPARE(surface->property("color").value<QColor>(), QColor(Qt::transparent));
+    redStroke->setEnabled(true);
+    QTest::keyRelease(window, Qt::Key_Space);
 
     document->begin({15, 15}, 1);
     document->finish({60, 60});
@@ -2951,6 +3153,17 @@ text_font_size = 36
     QVERIFY(hex && ok && cancel);
     QTRY_VERIFY(hex->hasActiveFocus());
     QCOMPARE(hex->property("text").toString(), QString("#FF0000"));
+    auto* marker = dialog->findChild<QQuickItem*>("editor-hsv-marker");
+    auto* preview = dialog->findChild<QQuickItem*>("editor-draft-sample");
+    QVERIFY(marker && preview);
+    QCOMPARE(marker->size(), QSizeF(12, 12));
+    for (const auto* value : {"#0000ff", "#ffff00", "#000000", "#ffffff", "#808080"}) {
+      typeHex(value);
+      const auto frame = window->grabWindow();
+      QVERIFY(containsInk(frame, marker, marker->boundingRect(), Qt::black, 24));
+      QVERIFY(containsInk(frame, marker, marker->boundingRect(), Qt::white, 24));
+      QVERIFY(containsInk(frame, marker, {5, 5, 2, 2}, QColor(value)));
+    }
     typeHex("#xyz");
     QTest::keyClick(window, Qt::Key_Return);
     QTest::keyClick(window, Qt::Key_Enter, Qt::ControlModifier);
@@ -2973,6 +3186,7 @@ text_font_size = 36
     QTRY_VERIFY(hex->hasActiveFocus());
     QCOMPARE(hex->property("text").toString(), QString("#FF0000"));
     typeHex("#80ffff00");
+    QCOMPARE(preview->property("color").value<QColor>(), QColor(255, 255, 0, 128));
     QVERIFY(ok->isEnabled());
     QCOMPARE(document->render(), original);
     QTest::keyClick(window, Qt::Key_Return);
@@ -3085,6 +3299,19 @@ text_font_size = 36
     openSwatch(stroke);
     QTRY_VERIFY(hex->hasActiveFocus());
     QVERIFY(focusByTab("editor-color-recent-0"));
+    auto* recent = window->activeFocusItem();
+    auto* sample = recent->findChild<QQuickItem*>("editor-recent-sample");
+    QVERIFY(sample);
+    const auto draft = dialog->property("draft");
+    const auto originalPalette = QGuiApplication::palette();
+    const auto restore = qScopeGuard([&] { QGuiApplication::setPalette(originalPalette); });
+    QPalette changed(Qt::darkGray);
+    changed.setColor(QPalette::Accent, Qt::yellow);
+    QGuiApplication::setPalette(changed);
+    QVERIFY(!window->grabWindow().isNull());
+    QCOMPARE(window->activeFocusItem(), recent);
+    QCOMPARE(dialog->property("draft"), draft);
+    QCOMPARE(sample->property("color").value<QColor>(), QColor(255, 255, 0, 128));
     QTest::keyClick(window, Qt::Key_Space);
     QCOMPARE(hex->property("text").toString(), QString("#80FFFF00"));
     QCOMPARE(color("color"), lineDefault);

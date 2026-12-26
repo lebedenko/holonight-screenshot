@@ -11,6 +11,8 @@ EditorPropertyPopover {
     required property string key
     signal colorAccepted(color color)
 
+    EditorIndicatorPalette { id: indicators; target: picker }
+
     property list<color> recentColors
     property color original
     property bool validOpacity: true
@@ -153,6 +155,17 @@ EditorPropertyPopover {
         }
     }
 
+    component Sample: Rectangle {
+        anchors.fill: parent
+        border.color: indicators.border
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            color: "transparent"
+            border.color: indicators.borderEdge(parent.border.color)
+        }
+    }
+
     component Checkerboard: Rectangle {
         id: board
         color: "white"
@@ -191,14 +204,21 @@ EditorPropertyPopover {
                 }
             }
             Rectangle {
+                objectName: "editor-hsv-marker"
                 width: 12
                 height: 12
                 radius: 6
                 x: (plane.width - width) * picker.saturation
                 y: (plane.height - height) * (1 - picker.brightness)
                 color: Qt.hsva(picker.hue % 1, picker.saturation, picker.brightness, 1)
-                border.color: picker.brightness > 0.6 ? "black" : "white"
-                border.width: 2
+                border.color: indicators.dark
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    radius: width / 2
+                    color: "transparent"
+                    border.color: indicators.light
+                }
             }
             MouseArea {
                 anchors.fill: parent
@@ -275,10 +295,9 @@ EditorPropertyPopover {
             Checkerboard {
                 implicitWidth: 32
                 implicitHeight: 32
-                Rectangle {
-                    anchors.fill: parent
+                Sample {
+                    objectName: "editor-draft-sample"
                     color: picker.draft
-                    border.color: picker.palette.mid
                 }
             }
             ComboBox {
@@ -385,8 +404,8 @@ EditorPropertyPopover {
                     onClicked: picker.setDraft(modelData, false)
 
                     contentItem: Checkerboard {
-                        Rectangle {
-                            anchors.fill: parent
+                        Sample {
+                            objectName: "editor-recent-sample"
                             color: recent.modelData
                             border.color: recent.palette.mid
                         }

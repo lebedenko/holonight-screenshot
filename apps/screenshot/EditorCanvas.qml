@@ -62,6 +62,7 @@ Rectangle {
 
     Layout.fillWidth: true
     Layout.fillHeight: true
+    EditorIndicatorPalette { id: indicators; target: canvas }
     color: canvas.palette.base
 
     Flickable {
@@ -107,8 +108,8 @@ Rectangle {
 
                 width: 8
                 height: 8
-                color: canvas.palette.highlightedText
-                border.color: canvas.palette.highlight
+                color: indicators.accent
+                border.color: indicators.edge
 
                 MouseArea {
                     objectName: resizeHandle.textHandle ? "annotation-text-handle-" + resizeHandle.edges
@@ -143,15 +144,23 @@ Rectangle {
 
             Rectangle {
                 id: outline
+                objectName: "editor-outline"
                 visible: !canvas.document.editingCallout && raster.outline.width > 0 && raster.outline.height > 0
                 x: (raster.outline.x - canvas.document.view.x) * canvas.scaleFactor
                 y: (raster.outline.y - canvas.document.view.y) * canvas.scaleFactor
                 width: raster.outline.width * canvas.scaleFactor
                 height: raster.outline.height * canvas.scaleFactor
                 color: "transparent"
-                border.color: canvas.palette.highlight
+                border.color: indicators.accent
                 z: canvas.document.textBoxResizable || raster.boxSelected ? 1 : 0
                 border.width: canvas.document.textBox.width > 0 ? 1 : 2
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: outline.border.width
+                    color: "transparent"
+                    border.color: indicators.edge
+                }
 
                 Repeater {
                     model: canvas.document.cropping || canvas.document.textBoxResizable || raster.boxSelected ? [0, 0.5, 1] : []
@@ -194,6 +203,7 @@ Rectangle {
 
             Item {
                 id: grid
+                objectName: "editor-guide-grid"
                 visible: canvas.showGuides
                 readonly property bool useCrop: canvas.document.cropping && outline.visible
                 x: useCrop ? outline.x : 0
@@ -210,15 +220,25 @@ Rectangle {
                             x: third.modelData * grid.width
                             width: 1
                             height: grid.height
-                            color: canvas.palette.highlightedText
-                            opacity: 0.6
+                            color: Qt.alpha(indicators.dark, 0.6)
+                            Rectangle {
+                                x: 1
+                                width: parent.width
+                                height: parent.height
+                                color: Qt.alpha(indicators.light, 0.6)
+                            }
                         }
                         Rectangle {
                             y: third.modelData * grid.height
                             width: grid.width
                             height: 1
-                            color: canvas.palette.highlightedText
-                            opacity: 0.6
+                            color: Qt.alpha(indicators.dark, 0.6)
+                            Rectangle {
+                                y: 1
+                                width: parent.width
+                                height: parent.height
+                                color: Qt.alpha(indicators.light, 0.6)
+                            }
                         }
                     }
                 }
