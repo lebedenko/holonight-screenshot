@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/screenshot">
+    <file>CaptureTheme.qml</file>
     <file>RegionPreview.qml</file>
   </qresource>
 </RCC>

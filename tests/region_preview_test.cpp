@@ -1,8 +1,13 @@
+#include <QFile>
+#include <QLibraryInfo>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 
 class FrozenOutputStub : public QQuickItem {
@@ -24,6 +29,86 @@ class RegionPreviewTest final : public QObject {
 
  private slots:
   void initTestCase() { qmlRegisterType<FrozenOutputStub>("Holonight.Screenshot", 1, 0, "FrozenOutput"); }
+
+  void standalonePalette() {
+    // Restrict imports even on a developer machine with Holonight.Core installed.
+    QTemporaryDir imports;
+    QVERIFY(imports.isValid());
+    for (const auto* module : {"QtQuick", "QtQml", "Qt"}) {
+      const auto path = QLibraryInfo::path(QLibraryInfo::QmlImportsPath) + "/" + module;
+      if (QFile::exists(path)) {
+        QVERIFY(QFile::link(path, imports.filePath(module)));
+      }
+    }
+    QQmlEngine engine;
+    engine.setImportPathList({imports.path(), "qrc:/qt/qml"});
+    QQmlComponent component(&engine, QUrl("qrc:/screenshot/RegionPreview.qml"));
+    std::unique_ptr<QObject> preview(component.createWithInitialProperties({{"width", 640},
+                                                                            {"height", 480},
+                                                                            {"pointPicker", true},
+                                                                            {"pickerActive", true},
+                                                                            {"pickerPoint", QPointF(22, 44)},
+                                                                            {"pickerColor", QColor(Qt::green)}}));
+    QVERIFY2(preview, qPrintable(component.errorString()));
+    auto* palette = preview->property("palette").value<QObject*>();
+    auto* card = preview->findChild<QQuickItem*>("color-picker-card");
+    auto* label = preview->findChild<QQuickItem*>("color-picker-hex");
+    QVERIFY(palette && card && label);
+    const QList<QColor> pixels{Qt::red, Qt::green, Qt::blue};
+    QVERIFY(preview->setProperty("pickerPixels", QVariant::fromValue(pixels)));
+    const auto position = card->position();
+    for (const bool dark : {false, true}) {
+      const QColor fill(dark ? Qt::black : Qt::white);
+      const QColor ink(dark ? Qt::white : Qt::black);
+      QVERIFY(palette->setProperty("window", fill));
+      QVERIFY(palette->setProperty("windowText", ink));
+      QVERIFY(palette->setProperty("accent", fill));
+      QVERIFY(palette->setProperty("highlight", QColor(Qt::magenta)));
+      QCOMPARE(card->property("color").value<QColor>(), fill);
+      QCOMPARE(label->property("color").value<QColor>(), ink);
+      QCOMPARE(preview->property("selectionAccent").value<QColor>(), fill);
+      QCOMPARE(preview->property("selectionEdge").value<QColor>(), ink);
+      QCOMPARE(card->position(), position);
+      QCOMPARE(preview->property("pickerPixels").value<QList<QColor>>(), pixels);
+      QCOMPARE(label->property("text").toString(), "#00FF00");
+      QCOMPARE(preview->property("pickerPoint").toPointF(), QPointF(22, 44));
+    }
+    const QColor transparent(12, 34, 56, 0);
+    QVERIFY(palette->setProperty("window", transparent));
+    QVERIFY(palette->setProperty("accent", transparent));
+    QCOMPARE(card->property("color").value<QColor>(), transparent);
+    QCOMPARE(preview->property("selectionAccent").value<QColor>(), transparent);
+  }
+
+  void selectedTextContrast() {
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/screenshot/RegionPreview.qml"));
+    std::unique_ptr<QObject> preview(component.createWithInitialProperties(
+        {{"width", 640}, {"height", 480}, {"primaryOutput", true}, {"portalMode", true}, {"targetChoice", true}}));
+    QVERIFY2(preview, qPrintable(component.errorString()));
+    auto* area = preview->findChild<QQuickItem*>("region-area-action");
+    QVERIFY(area && area->isVisible() && area->property("highlighted").toBool());
+    auto* resolver = area->property("controlColors").value<QObject*>();
+    if (!resolver) {
+      QSKIP("The active Qt style owns its selected button treatment");
+    }
+    const auto colors = resolver->property("colors").toMap();
+    const auto luminance = [](QColor color) {
+      const auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+      return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF());
+    };
+    auto* content = area->property("contentItem").value<QQuickItem*>();
+    QVERIFY(content);
+    const auto ink = content->property("color").value<QColor>();
+    QCOMPARE(ink, colors.value("onPrimary").value<QColor>());
+    for (const auto* role : {"primary", "primaryHover", "primaryPressed"}) {
+      const auto fill = colors.value(role).value<QColor>();
+      QVERIFY(fill.isValid() && fill.alpha() == 255);
+      const auto a = luminance(ink);
+      const auto b = luminance(fill);
+      QVERIFY2((std::max(a, b) + 0.05) / (std::min(a, b) + 0.05) >= 4.5, role);
+    }
+  }
 
   void selectionHint() {
     QQmlEngine engine;

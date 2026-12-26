@@ -11,6 +11,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+
 namespace screenshot {
 
 namespace {
@@ -46,6 +48,86 @@ class RegionOverlayTest final : public QObject {
   }
 
  private slots:
+  void liveOverlayPalette() {
+    DesktopMapping mapping;
+    QRect bounds;
+    for (const auto* screen : QGuiApplication::screens()) {
+      bounds |= screen->geometry();
+      mapping.captureScale = std::max(mapping.captureScale, screen->devicePixelRatio());
+      mapping.outputs.append(
+          {screen->name(), QRectF(screen->geometry()), OutputTransform::Normal, screen->devicePixelRatio(), {}});
+    }
+    for (auto& output : mapping.outputs) {
+      output.rasterBounds =
+          QRectF(mapping.rasterEdge(output.logicalBounds.topLeft()), output.logicalBounds.size() * mapping.captureScale)
+              .toRect();
+    }
+    QImage image(bounds.size() * mapping.captureScale, QImage::Format_RGB32);
+    for (int y = 0; y < image.height(); ++y) {
+      for (int x = 0; x < image.width(); ++x) {
+        const Qt::GlobalColor bands[] = {Qt::black, Qt::white, Qt::magenta, (x + y) % 2 ? Qt::red : Qt::cyan};
+        image.setPixelColor(x, y, bands[4 * x / image.width()]);
+      }
+    }
+    const CaptureFrame frame(image, mapping);
+    GrimAcquisition acquisition;
+    RegionOverlay overlay(frame, acquisition, RegionOverlay::Mode::SelectionOnly);
+    overlay.openViews();
+    if (QGuiApplication::platformName() == "offscreen") {
+      overlay.surfaces_.front().view->resize(bounds.size());
+    }
+    QTRY_VERIFY(overlay.ready_);
+    overlay.layoutTimer_.stop();
+    const auto crop = bounds.adjusted(32, 60, -32, -150);
+    auto& selection = overlay.selection_;
+    QVERIFY(selection.begin(crop.topLeft(), frame));
+    selection.release(crop.bottomRight());
+    selection.setTool(RegionSelection::Tool::Pen);
+    selection.setColor(Qt::yellow);
+    const auto start = crop.topLeft() + QPoint(20, 20);
+    QVERIFY(selection.begin(start, frame));
+    selection.release(start + QPoint(40, 40));
+    QVERIFY(selection.canUndo());
+    overlay.redraw();
+    const auto annotated = selection.confirm(frame);
+    QVERIFY(annotated != image.copy(selection.cropRect(frame)));
+    for (const auto& surface : overlay.surfaces_) {
+      auto* preview = surface.view->rootObject();
+      auto* palette = preview->property("palette").value<QObject*>();
+      auto* strip = preview->findChild<QQuickItem*>("region-selection-actions");
+      auto* action = preview->findChild<QQuickItem*>("region-primary-action");
+      QVERIFY(palette && strip && action);
+      const auto position = strip->position();
+      const auto visible = preview->property("visibleCrop");
+      for (const bool dark : {false, true}) {
+        const QColor fill(dark ? Qt::black : Qt::white);
+        const QColor ink(dark ? Qt::white : Qt::black);
+        QVERIFY(palette->setProperty("button", fill));
+        QVERIFY(palette->setProperty("buttonText", ink));
+        QVERIFY(palette->setProperty("accent", ink));
+        QCOMPARE(strip->property("color").value<QColor>(), fill);
+        QCOMPARE(strip->position(), position);
+        QCOMPARE(preview->property("visibleCrop"), visible);
+        QVERIFY(action->isEnabled());
+        QCOMPARE(preview->property("activeColor").value<QColor>(), QColor(Qt::yellow));
+        QCOMPARE(selection.confirm(frame), annotated);
+        const auto snapshot = surface.view->grabWindow();
+        QVERIFY(!snapshot.isNull());
+        const auto scrim = preview->property("selectionScrim").value<QColor>();
+        QVERIFY(scrim.alpha() > 0 && scrim.alpha() < 255);
+        const auto scale = snapshot.devicePixelRatio();
+        const int top = qRound(60 * scale);
+        for (int x = 70; x < preview->width() - 32; x += 97) {
+          QCOMPARE(snapshot.pixelColor(qRound(x * scale), top), ink);
+          // At fractional scales the center stroke can occupy two device pixels.
+          const int outside = top - qCeil(scale);
+          QCOMPARE(snapshot.pixelColor(qRound(x * scale), outside), fill);
+        }
+      }
+    }
+    overlay.cancel();
+  }
+
   void selectionActions_data() {
     QTest::addColumn<bool>("withEditor");
     QTest::addColumn<int>("key");
@@ -127,6 +209,8 @@ class RegionOverlayTest final : public QObject {
     }
 
     auto* preview = view->rootObject();
+    auto* palette = preview->property("palette").value<QObject*>();
+    QVERIFY(palette && palette->setProperty("accent", QColor(Qt::yellow)));
     auto* strip = preview->findChild<QQuickItem*>("region-selection-actions");
     auto* primary = preview->findChild<QQuickItem*>("region-primary-action");
     auto* editor = preview->findChild<QQuickItem*>("region-editor-action");

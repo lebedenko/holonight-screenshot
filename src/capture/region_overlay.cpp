@@ -101,17 +101,18 @@ class FrozenOutput : public QQuickPaintedItem {
     if (!visibleSelection.isEmpty()) {
       shade.addRect(visibleSelection);
     }
-    painter->fillPath(shade, QColor(0, 0, 0, 145));
+    painter->fillPath(shade, property("selectionScrim").value<QColor>());
     if (!selection.isEmpty()) {
-      painter->setPen(QPen(Qt::black, 3));
+      const auto accent = property("selectionAccent").value<QColor>();
+      const auto edge = property("selectionEdge").value<QColor>();
+      painter->setPen(QPen(edge, 3));
       painter->drawRect(selection);
       const bool editable = property("selectionOnly").toBool();
-      const QColor lavender(168, 154, 255);
-      painter->setPen(QPen(editable ? lavender : QColor(Qt::white), 1));
+      painter->setPen(QPen(accent, 1));
       painter->drawRect(selection);
       if (editable) {
-        painter->setPen(QPen(QColor(24, 20, 40), 1));
-        painter->setBrush(lavender);
+        painter->setPen(QPen(edge, 1));
+        painter->setBrush(accent);
         for (const auto& handle : RegionSelection::handles(selection)) {
           painter->drawRect(QRectF(handle.center - QPointF(4, 4), QSizeF(8, 8)));
         }

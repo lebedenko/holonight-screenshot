@@ -12,8 +12,8 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M2 | Capture usability and feedback | High | Medium | [Complete](aidlc/2026-12-25-capture-usability.md) |
 | M3 | Annotation editor usability | High | Medium | [Complete](aidlc/2026-12-25-annotation-editor-usability.md) |
 | M4 | Canvas navigation | Medium | Medium | [Complete](aidlc/2026-12-25-canvas-navigation.md) |
-| M5 | Theme compliance | High | Medium–Large | Next |
-| M6 | Accessibility and interaction polish | Medium | Small–Medium | Planned |
+| M5 | Theme compliance | High | Medium–Large | [Complete](aidlc/2026-12-26-theme-compliance.md) |
+| M6 | Accessibility and interaction polish | Medium | Small–Medium | Next |
 
 ### M1 — Test reliability and isolation
 
@@ -61,7 +61,7 @@ Restore a deterministic test baseline before introducing UI changes.
 - Preserve annotation colors, color samples, captured image pixels and exported content.
 - Verify live palette changes, standalone fallback behavior and light/dark appearance.
 
-**Exit criterion:** Capture and editor chrome follow semantic theme roles while retaining sufficient contrast over arbitrary screenshots.
+**Exit criterion:** Capture and screen picker chrome follow semantic theme roles with readable controls over arbitrary screenshots. The launcher, window picker and editor audit has prioritized follow-ups.
 
 ### M6 — Accessibility and interaction polish
 
@@ -89,7 +89,10 @@ These items remain separate from the six committed milestones until their value 
 | Minimum-height tool rail | Low | Measure actual target sizes and usability before redesigning. |
 | Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
 | Checkerboard rendering optimization | Low | Require profiling evidence before implementation. |
-| Inspector border consistency | Low | Reassess during the theme audit. |
+| Window picker selection | High | Replace translucent outlined selection with solid accent and paired row content. Keep the keyboard cursor independent. |
+| Launcher and editor interaction states | High | Resolve hover, press, disabled and keyboard focus roles in the launcher, editor toolbar, tool rail and inspector. Verify selected text at 4.5:1. |
+| Editor color indicators | Medium | Check the color dialog marker, preset outlines and canvas handles over light, dark and saturated content. Preserve sample and annotation colors. |
+| Inspector border consistency | Low | Align separators, field borders and focus indications across the inspector and property popovers. |
 
 ### Explicitly excluded
 

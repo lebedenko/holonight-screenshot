@@ -54,5 +54,6 @@ add_custom_target(qml-lint
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorCanvas.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/EditorToolRail.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/screenshot/WindowPicker.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/capture/CaptureTheme.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/capture/RegionPreview.qml"
   VERBATIM)

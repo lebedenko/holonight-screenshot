@@ -7,6 +7,18 @@ import QtQuick.Layouts
 FrozenOutput {
     id: preview
 
+    CaptureTheme {
+        id: chrome
+        target: preview
+    }
+
+    readonly property color selectionAccent: chrome.accent
+    readonly property color selectionEdge: chrome.edge
+    readonly property color selectionScrim: chrome.scrim
+    onSelectionAccentChanged: update()
+    onSelectionEdgeChanged: update()
+    onSelectionScrimChanged: update()
+
     property string appName
     property bool desktop: false
     property bool targetChoice: false
@@ -46,25 +58,24 @@ FrozenOutput {
         width: preview.editorAvailable ? Math.min(implicitWidth, preview.width - 12) : implicitWidth
         background: Rectangle {
             radius: 6
-            color: action.down ? "#414763" : action.hovered && action.enabled ? "#30364a" : "transparent"
+            color: chrome.buttonFill(action)
         }
         contentItem: RowLayout {
             spacing: 6
-            opacity: action.enabled ? 1 : 0.45
 
             Rectangle {
                 implicitWidth: keyLabel.implicitWidth + 10
                 implicitHeight: 20
                 radius: 4
-                color: "#303648"
-                border.color: "#42495e"
+                color: action.palette.button
+                border.color: action.palette.mid
 
                 Text {
                     id: keyLabel
 
                     anchors.centerIn: parent
                     text: action.keycap
-                    color: "#f2f1ff"
+                    color: action.palette.buttonText
                     font.pixelSize: 12
                     font.bold: true
                 }
@@ -75,7 +86,7 @@ FrozenOutput {
                 wrapMode: Text.WordWrap
                 text: action.text
                 font.pixelSize: 13
-                color: "#f2f1ff"
+                color: action.palette.buttonText
             }
         }
     }
@@ -130,8 +141,8 @@ FrozenOutput {
         width: Math.min(preview.width, dimensions.implicitWidth + 16)
         height: Math.min(preview.height, dimensions.implicitHeight + 8)
         radius: 6
-        color: "#191e2c"
-        border.color: "#42475d"
+        color: chrome.elevated
+        border.color: chrome.border
 
         Text {
             id: dimensions
@@ -142,7 +153,7 @@ FrozenOutput {
             verticalAlignment: Text.AlignVCenter
             fontSizeMode: Text.Fit
             font.pixelSize: 13
-            color: "#f2f1ff"
+            color: chrome.text
             text: qsTr("%1 × %2").arg(preview.badgePixels.width).arg(preview.badgePixels.height)
         }
     }
@@ -166,8 +177,8 @@ FrozenOutput {
         height: selectionButtons.implicitHeight + 4
         visible: preview.selectionOnly && preview.hasCrop && preview.visibleCrop.width > 0
         radius: 8
-        color: "#191e2c"
-        border.color: "#42475d"
+        color: chrome.raised
+        border.color: chrome.border
 
         Flow {
             id: selectionButtons
@@ -234,8 +245,8 @@ FrozenOutput {
         height: Math.min(preview.height, cardContent.implicitHeight + 24)
         clip: true
         radius: 10
-        color: "#191e2c"
-        border.color: "#42475d"
+        color: chrome.elevated
+        border.color: chrome.border
 
         Column {
             id: cardContent
@@ -246,7 +257,7 @@ FrozenOutput {
 
             Text {
                 text: qsTr("Pick Color")
-                color: "#f2f1ff"
+                color: chrome.text
                 font.bold: true
             }
 
@@ -256,7 +267,7 @@ FrozenOutput {
                 Rectangle {
                     width: pickerCard.gridSize * pickerCard.cellSize
                     height: width
-                    color: "#303648"
+                    color: chrome.raised
 
                     Grid {
                         columns: pickerCard.gridSize
@@ -283,28 +294,28 @@ FrozenOutput {
                             anchors.centerIn: parent
                             width: parent.width
                             height: 3
-                            color: "#191e2c"
+                            color: chrome.edge
                         }
 
                         Rectangle {
                             anchors.centerIn: parent
                             width: 3
                             height: parent.height
-                            color: "#191e2c"
+                            color: chrome.edge
                         }
 
                         Rectangle {
                             anchors.centerIn: parent
                             width: parent.width
                             height: 1
-                            color: "#f2f1ff"
+                            color: chrome.accent
                         }
 
                         Rectangle {
                             anchors.centerIn: parent
                             width: 1
                             height: parent.height
-                            color: "#f2f1ff"
+                            color: chrome.accent
                         }
                     }
                 }
@@ -320,7 +331,7 @@ FrozenOutput {
                             height: 24
                             radius: 4
                             color: preview.pickerColor
-                            border.color: "#727899"
+                            border.color: chrome.border
                         }
 
                         Text {
@@ -329,7 +340,7 @@ FrozenOutput {
                             text: "#" + pickerCard.hexChannel(preview.pickerColor.r)
                                 + pickerCard.hexChannel(preview.pickerColor.g)
                                 + pickerCard.hexChannel(preview.pickerColor.b)
-                            color: "#f2f1ff"
+                            color: chrome.text
                         }
                     }
 
@@ -337,14 +348,14 @@ FrozenOutput {
                         objectName: "color-picker-rgb"
                         text: qsTr("RGB %1, %2, %3").arg(preview.pickerColor.r.toFixed(3))
                             .arg(preview.pickerColor.g.toFixed(3)).arg(preview.pickerColor.b.toFixed(3))
-                        color: "#f2f1ff"
+                        color: chrome.text
                     }
                 }
             }
 
             Text {
                 text: qsTr("Click to pick a color · Esc to cancel")
-                color: "#c3c7db"
+                color: chrome.secondary
             }
         }
     }
@@ -359,17 +370,19 @@ FrozenOutput {
         visible: !preview.selectionOnly && preview.primaryOutput && (preview.hasCrop || preview.portalMode)
 
         Controls.Label {
+            id: portalMessage
+
             anchors.horizontalCenter: parent.horizontalCenter
             visible: preview.portalMode
             textFormat: Text.PlainText
             width: Math.min(implicitWidth, preview.width - 48)
             wrapMode: Text.Wrap
             padding: 8
-            color: "white"
+            color: palette.windowText
             text: preview.pointPicker ? qsTr("Click a pixel to share its color with %1.").arg(preview.appName) : preview.desktop ? qsTr("Share your desktop with %1?").arg(preview.appName) : qsTr("Select an area to share with %1.").arg(preview.appName)
 
             background: Rectangle {
-                color: "#242424"
+                color: portalMessage.palette.window === preview.palette.window ? chrome.elevated : portalMessage.palette.window
                 radius: 4
             }
 
@@ -381,6 +394,7 @@ FrozenOutput {
             visible: preview.targetChoice
 
             Controls.Button {
+                objectName: "region-area-action"
                 text: qsTr("Area")
                 highlighted: !preview.desktop
                 onClicked: preview.desktopRequested(false)
@@ -462,7 +476,7 @@ FrozenOutput {
                         width: 12
                         height: 12
                         color: swatch.swatchColor
-                        border.color: "#808080"
+                        border.color: swatch.palette.mid
                         radius: 2
                     }
 
