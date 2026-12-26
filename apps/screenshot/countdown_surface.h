@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QPointer>
 #include <QScreen>
 
@@ -14,7 +15,8 @@ using CountdownOutput = std::optional<QPointer<QScreen>>;
 
 class CountdownSurface {
  public:
-  CountdownSurface(CountdownOutput output, int digits, QObject* appearance, std::function<void()> repaint);
+  CountdownSurface(CountdownOutput output, int digits, QObject* appearance, QDeadlineTimer deadline,
+                   std::function<void()> repaint);
   ~CountdownSurface();
   void show(int seconds);
   void dismiss();

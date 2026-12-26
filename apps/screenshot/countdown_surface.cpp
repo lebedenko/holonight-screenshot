@@ -143,6 +143,8 @@ struct CountdownSurface::State : QObject {
   QSet<wl_buffer*> pending;
   int integerScale = 1;
   uint32_t preferred = 0;
+  QDeadlineTimer deadline;
+  bool late = false;
   bool configured = false;
   bool mapped = false;
   bool stopped = false;
@@ -234,9 +236,10 @@ struct CountdownSurface::State : QObject {
       auto& self = *static_cast<State*>(data);
       wl_callback_destroy(callback);
       self.sync = nullptr;
-      if (self.stopped)
+      if (self.stopped) {
+        self.late = self.mapped && self.deadline.hasExpired();
         self.mapped = false;
-      else
+      } else
         self.create();
     }};
     wl_callback_add_listener(sync, &done, this);
@@ -296,6 +299,9 @@ struct CountdownSurface::State : QObject {
           if (s.stopped) return;
           if ((w && w != uint32_t(s.width)) || (h && h != height)) return s.dismiss();
           zwlr_layer_surface_v1_ack_configure(layer, serial);
+          if (s.configured) return;
+          // Avoid flashing a badge when discovery consumed nearly the entire delay.
+          if (s.deadline.remainingTime() < 100) return s.dismiss();
           s.configured = true;
           s.repaint();
         },
@@ -387,15 +393,16 @@ struct CountdownSurface::State : QObject {
   }
 };
 
-CountdownSurface::CountdownSurface(CountdownOutput output, int digits, QObject* appearance,
+CountdownSurface::CountdownSurface(CountdownOutput output, int digits, QObject* appearance, QDeadlineTimer deadline,
                                    std::function<void()> repaint)
     : state_(std::make_unique<State>(output, digits, appearance, std::move(repaint))) {
+  state_->deadline = deadline;
   state_->init();
 }
 CountdownSurface::~CountdownSurface() = default;
 void CountdownSurface::show(int seconds) { state_->show(seconds); }
 void CountdownSurface::dismiss() { state_->dismiss(); }
-bool CountdownSurface::removed() const { return !state_->mapped; }
+bool CountdownSurface::removed() const { return !state_->mapped && !state_->late; }
 bool CountdownSurface::disconnected() const {
   return state_->lost || (state_->display && wl_display_get_error(state_->display));
 }

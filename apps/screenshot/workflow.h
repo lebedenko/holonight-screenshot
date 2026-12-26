@@ -1,6 +1,7 @@
 #pragma once
 
 #include "capture_session.h"
+#include "countdown_surface.h"
 #include "desktop_acquisition.h"
 #include "editor_document.h"
 
@@ -156,7 +157,7 @@ class Workflow final : public QObject {
   void validateSelection();
   void setSelectedWindow(const QString& id);
   void captureAfterHide(const QString& id = {});
-  void capture(const QString& id);
+  void capture(const QString& id, CountdownOutput output = {});
   void captured(const CaptureFrame& frame);
   void handleResult(const QImage& image, bool openEditorForCapture = false);
   void releaseCapture();

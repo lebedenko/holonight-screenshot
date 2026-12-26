@@ -21,8 +21,8 @@ install(TARGETS holonight-screenshot RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 install(FILES org.holonight.Screenshot.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 install(FILES holonight-screenshot.svg DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
 
-add_library(screenshot-countdown STATIC countdown_surface.cpp)
-target_link_libraries(screenshot-countdown PRIVATE Qt6::Gui Wayland::Client)
+add_library(screenshot-countdown STATIC countdown_surface.cpp countdown.cpp)
+target_link_libraries(screenshot-countdown PRIVATE HolonightScreenshot::Capture Qt6::Gui Wayland::Client)
 target_include_directories(screenshot-countdown PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 function(countdown_protocol name xml)
   set(header "${CMAKE_CURRENT_BINARY_DIR}/${name}-client.h")

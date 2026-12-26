@@ -1,6 +1,7 @@
 #include "workflow.h"
 
 #include "capture_controller.h"
+#include "countdown.h"
 #include "grim_acquisition.h"
 #include "png_output.h"
 #include "region_overlay.h"
@@ -694,11 +695,13 @@ void Workflow::cancelPicker() {
 }
 
 void Workflow::captureAfterHide(const QString& id) {
-  const auto hide = [this, id] {
+  auto* confirmingWindow = id.isEmpty() ? window_ : pickerWindow_;
+  const QPointer<QScreen> output = confirmingWindow ? confirmingWindow->screen() : nullptr;
+  const auto hide = [this, id, output] {
     setPage({});
-    CaptureSession::afterHide(this, [this, id](bool synced) {
+    CaptureSession::afterHide(this, [this, id, output](bool synced) {
       if (synced) {
-        capture(id);
+        capture(id, output);
       } else {
         failed(QStringLiteral("The compositor did not acknowledge hiding the capture window."));
       }
@@ -719,11 +722,18 @@ void Workflow::captureAfterHide(const QString& id) {
   }
 }
 
-void Workflow::capture(const QString& id) {
+void Workflow::capture(const QString& id, CountdownOutput output) {
   if (*options_.target == CaptureTarget::Window) {
     acquisition_ = session_.windowAcquisition(id);
   } else {
     acquisition_ = std::make_unique<GrimAcquisition>(session_, *options_.target);
+  }
+  if (options_.delayMs >= Countdown::minimumDelay) {
+    const auto target = *options_.target;
+    auto countdown = std::make_unique<Countdown>(std::move(acquisition_),
+                                                 target == CaptureTarget::Screen || target == CaptureTarget::Area);
+    countdown->begin(options_.delayMs, output, window_);
+    acquisition_ = std::move(countdown);
   }
   controller_ =
       std::make_unique<CaptureController>(*acquisition_, std::chrono::milliseconds(options_.delayMs), options_.cursor);

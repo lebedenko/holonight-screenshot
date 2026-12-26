@@ -25,7 +25,7 @@ CLI and color picker unchanged. Require explicit approval before merging.
 ## Construction
 
 - [x] [Private layer renderer](../../apps/screenshot/countdown_surface.cpp) and scanner integration. The upstream wlr-protocols XML uses namespace_ for C++ compatibility.
-- [ ] Workflow timing, output selection and acquisition guard.
+- [x] [Workflow](../../apps/screenshot/workflow.cpp) timing, output selection and [acquisition guard](../../apps/screenshot/countdown.cpp). Skip first mapping with less than 100 ms left to avoid a flash.
 - [ ] Fake compositor and timing tests.
 - [ ] Integrated compositor checks and handoff.
 
