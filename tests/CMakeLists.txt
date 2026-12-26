@@ -22,6 +22,17 @@ set_tests_properties(png-output PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFO
 
 if(NOT SCREENSHOT_USE_INSTALLED_CAPTURE)
   find_package(Wayland REQUIRED COMPONENTS Server)
+  set(layer_xml "${CMAKE_CURRENT_SOURCE_DIR}/../apps/screenshot/wlr-layer-shell-unstable-v1.xml")
+  set(layer_header "${CMAKE_CURRENT_BINARY_DIR}/layer-shell-server.h")
+  add_custom_command(OUTPUT "${layer_header}"
+    COMMAND Wayland::Scanner server-header "${layer_xml}" "${layer_header}"
+    DEPENDS "${layer_xml}" VERBATIM)
+  add_executable(countdown-test countdown_test.cpp "${layer_header}")
+  target_include_directories(countdown-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" ../apps/screenshot)
+  target_link_libraries(countdown-test PRIVATE screenshot-countdown HolonightScreenshot::Capture Qt6::Test Wayland::Server)
+  add_test(NAME countdown COMMAND countdown-test)
+  set_tests_properties(countdown PROPERTIES TIMEOUT 20)
+
   foreach(protocol ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture)
     set(xml "${wayland_protocols_dir}/staging/${protocol}/${protocol}-v1.xml")
     set(header "${CMAKE_CURRENT_BINARY_DIR}/${protocol}-server.h")

@@ -10,6 +10,7 @@
 #include <QPalette>
 #include <QSet>
 #include <QSocketNotifier>
+#include <QTimer>
 #include <QtGui/qguiapplication_platform.h>
 #include <QtGui/qscreen_platform.h>
 
@@ -149,6 +150,7 @@ struct CountdownSurface::State : QObject {
   bool mapped = false;
   bool stopped = false;
   bool lost = false;
+  bool retiring = false;
 
   State(CountdownOutput target, int digits, QObject* colors, std::function<void()> update)
       : output(target), width(qMax(112, 84 + advance * digits)), appearance(colors), repaint(std::move(update)) {}
@@ -198,7 +200,7 @@ struct CountdownSurface::State : QObject {
           };
           bind(self.compositor, wl_compositor_interface, 6);
           bind(self.shm, wl_shm_interface);
-          bind(self.shell, zwlr_layer_shell_v1_interface);
+          bind(self.shell, zwlr_layer_shell_v1_interface, 3);
           bind(self.viewporter, wp_viewporter_interface);
           bind(self.manager, wp_fractional_scale_manager_v1_interface);
           if (self.owned && !strcmp(type, wl_output_interface.name)) {
@@ -239,6 +241,7 @@ struct CountdownSurface::State : QObject {
       if (self.stopped) {
         self.late = self.mapped && self.deadline.hasExpired();
         self.mapped = false;
+        if (self.retiring) self.deleteLater();
       } else
         self.create();
     }};
@@ -380,7 +383,12 @@ struct CountdownSurface::State : QObject {
     for (auto* out : outputs) wl_output_destroy(out);
     if (manager) wp_fractional_scale_manager_v1_destroy(manager);
     if (viewporter) wp_viewporter_destroy(viewporter);
-    if (shell) zwlr_layer_shell_v1_destroy(shell);
+    if (shell) {
+      if (zwlr_layer_shell_v1_get_version(shell) >= ZWLR_LAYER_SHELL_V1_DESTROY_SINCE_VERSION)
+        zwlr_layer_shell_v1_destroy(shell);
+      else
+        wl_proxy_destroy(reinterpret_cast<wl_proxy*>(shell));
+    }
     if (shm) wl_shm_destroy(shm);
     if (compositor) wl_compositor_destroy(compositor);
     if (registry) wl_registry_destroy(registry);
@@ -399,7 +407,19 @@ CountdownSurface::CountdownSurface(CountdownOutput output, int digits, QObject* 
   state_->deadline = deadline;
   state_->init();
 }
-CountdownSurface::~CountdownSurface() = default;
+CountdownSurface::~CountdownSurface() {
+  state_->dismiss();
+  // Closing a private socket immediately can discard the final null commit.
+  // Drain it asynchronously even if cancellation destroys the controller.
+  if (state_->owned && state_->mapped && !disconnected()) {
+    auto* retiring = state_.release();
+    retiring->retiring = true;
+    retiring->repaint = {};
+    retiring->setParent(QCoreApplication::instance());
+    // Bound cleanup for a stalled server. This timeout never authorizes capture.
+    QTimer::singleShot(1000, retiring, &QObject::deleteLater);
+  }
+}
 void CountdownSurface::show(int seconds) { state_->show(seconds); }
 void CountdownSurface::dismiss() { state_->dismiss(); }
 bool CountdownSurface::removed() const { return !state_->mapped && !state_->late; }

@@ -26,7 +26,7 @@ CLI and color picker unchanged. Require explicit approval before merging.
 
 - [x] [Private layer renderer](../../apps/screenshot/countdown_surface.cpp) and scanner integration. The upstream wlr-protocols XML uses namespace_ for C++ compatibility.
 - [x] [Workflow](../../apps/screenshot/workflow.cpp) timing, output selection and [acquisition guard](../../apps/screenshot/countdown.cpp). Skip first mapping with less than 100 ms left to avoid a flash.
-- [ ] Fake compositor and timing tests.
+- [x] [Fake compositor and timing tests](../../tests/countdown_test.cpp). Keep the original Grim provider for Area layout verification. Drain cancellation commits on private connections. Use a local proxy teardown when layer shell predates v3.
 - [ ] Integrated compositor checks and handoff.
 
 ## Verification and handoff

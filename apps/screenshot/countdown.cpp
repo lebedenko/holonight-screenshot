@@ -2,9 +2,8 @@
 
 namespace screenshot {
 
-Countdown::Countdown(std::unique_ptr<DesktopAcquisition> source, bool desktop)
-    : source_(std::move(source)), desktop_(desktop) {
-  connect(source_.get(), &DesktopAcquisition::captured, this, [this](const CaptureFrame& frame) {
+Countdown::Countdown(DesktopAcquisition& source, bool desktop) : source_(source), desktop_(desktop) {
+  connect(&source_, &DesktopAcquisition::captured, this, [this](const CaptureFrame& frame) {
     const bool lost = surface_ && surface_->disconnected();
     surface_.reset();
     if (lost)
@@ -12,7 +11,7 @@ Countdown::Countdown(std::unique_ptr<DesktopAcquisition> source, bool desktop)
     else
       emit captured(frame);
   });
-  connect(source_.get(), &DesktopAcquisition::failed, this, [this](const QString& reason) {
+  connect(&source_, &DesktopAcquisition::failed, this, [this](const QString& reason) {
     surface_.reset();
     emit failed(reason);
   });
@@ -56,14 +55,14 @@ void Countdown::start(CursorPolicy cursor) {
       return;
     }
   }
-  source_->start(cursor);
+  source_.start(cursor);
 }
 
 void Countdown::cancel() {
   tick_.stop();
   deadline_ = QDeadlineTimer();
   surface_.reset();
-  source_->cancel();
+  source_.cancel();
 }
 
 }  // namespace screenshot

@@ -728,15 +728,17 @@ void Workflow::capture(const QString& id, CountdownOutput output) {
   } else {
     acquisition_ = std::make_unique<GrimAcquisition>(session_, *options_.target);
   }
+  // Area still needs the original Grim provider for its post-selection layout check.
+  auto* provider = acquisition_.get();
   if (options_.delayMs >= Countdown::minimumDelay) {
     const auto target = *options_.target;
-    auto countdown = std::make_unique<Countdown>(std::move(acquisition_),
-                                                 target == CaptureTarget::Screen || target == CaptureTarget::Area);
-    countdown->begin(options_.delayMs, output, window_);
-    acquisition_ = std::move(countdown);
+    countdown_ =
+        std::make_unique<Countdown>(*acquisition_, target == CaptureTarget::Screen || target == CaptureTarget::Area);
+    countdown_->begin(options_.delayMs, output, window_);
+    provider = countdown_.get();
   }
   controller_ =
-      std::make_unique<CaptureController>(*acquisition_, std::chrono::milliseconds(options_.delayMs), options_.cursor);
+      std::make_unique<CaptureController>(*provider, std::chrono::milliseconds(options_.delayMs), options_.cursor);
   connect(controller_.get(), &CaptureController::failed, this, &Workflow::failed, Qt::QueuedConnection);
   connect(controller_.get(), &CaptureController::captured, this, &Workflow::captured, Qt::QueuedConnection);
 }
@@ -794,6 +796,7 @@ void Workflow::handleResult(const QImage& image, bool openEditorForCapture) {
 void Workflow::releaseCapture() {
   overlay_.reset();
   controller_.reset();
+  countdown_.reset();
   acquisition_.reset();
   setSelectedWindow({});
   busy_ = false;

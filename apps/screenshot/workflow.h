@@ -22,6 +22,7 @@ class QWindow;
 namespace screenshot {
 
 class CaptureController;
+class Countdown;
 class RegionOverlay;
 class EditorExport;
 
@@ -193,6 +194,7 @@ class Workflow final : public QObject {
   QWindow* pickerWindow_ = nullptr;
   std::optional<QPointF> pickerEntryPosition_;
   std::unique_ptr<DesktopAcquisition> acquisition_;
+  std::unique_ptr<Countdown> countdown_;
   std::unique_ptr<CaptureController> controller_;
   std::unique_ptr<RegionOverlay> overlay_;
 };

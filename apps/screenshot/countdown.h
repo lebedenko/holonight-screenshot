@@ -23,14 +23,14 @@ constexpr CountdownStep countdownStep(qint64 remaining) {
 class Countdown final : public DesktopAcquisition {
  public:
   static constexpr int minimumDelay = 500;
-  Countdown(std::unique_ptr<DesktopAcquisition> source, bool desktop);
+  Countdown(DesktopAcquisition& source, bool desktop);
   void begin(int delay, CountdownOutput output, QObject* appearance);
   void start(CursorPolicy cursor) override;
   void cancel() override;
 
  private:
   void update();
-  std::unique_ptr<DesktopAcquisition> source_;
+  DesktopAcquisition& source_;
   bool desktop_;
   QDeadlineTimer deadline_;
   QTimer tick_;
