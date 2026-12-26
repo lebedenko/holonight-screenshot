@@ -117,6 +117,7 @@ ColumnLayout {
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true
                 ToolTip.text: Accessible.name
+                ToolTip.delay: 500
                 ToolTip.visible: hovered || visualFocus
                 onClicked: control.colorChosen(swatchColor)
 

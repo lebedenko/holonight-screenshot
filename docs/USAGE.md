@@ -16,6 +16,10 @@ Choose **Obscure** (B) and drag a rectangle. **Blur** softens the covered area. 
 
 Color controls in the tool settings sidebar show six preset swatches. Fill also offers **No fill**. Click the current color to open the custom picker, which includes **Recent colors**.
 
+In the color or font picker, press **Enter** in the hex, channel, opacity or font size field to apply the entire draft. **Ctrl+Enter** applies from anywhere in the picker. Keypad Enter also works. When a dropdown is open, Enter selects its highlighted option. Invalid values keep the picker open for correction. **Esc** discards the draft and returns focus to the opener.
+
+Sizes marked **px** use source-image pixels regardless of zoom. If the font sample overflows, Tab to the preview and use the arrow keys to scroll 40 pixels at a time. **Home** and **End** jump to opposite corners. Tab continues to the picker buttons.
+
 Hold Ctrl while dragging with **Rectangle** or **Ellipse** to draw a square or circle. Press or release Ctrl during the drag to update the preview. The shape you commit depends on whether Ctrl is held when you release the mouse button.
 
 With **Text**, click for a two-line box or drag to set its size. Press Enter for a new line. With **Annotation Box**, drag from the tip to the label position. Enter applies the label. Shift+Enter inserts a line break in either tool.

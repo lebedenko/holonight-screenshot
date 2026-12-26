@@ -24,6 +24,7 @@ EditorPropertyPopover {
     title: qsTr("Annotation color")
     controlPrefix: "editor-color"
     initialFocus: hex
+    comboOpen: mode.popup.visible
     validDraft: validInput && validOpacity
 
     function begin(field: Item, current: color, seed: color) {
@@ -153,17 +154,18 @@ EditorPropertyPopover {
     }
 
     component Checkerboard: Rectangle {
+        id: board
         color: "white"
 
         Repeater {
-            model: Math.ceil(parent.width / 6) * Math.ceil(parent.height / 6)
+            model: Math.ceil(board.width / 6) * Math.ceil(board.height / 6)
             delegate: Rectangle {
                 required property int index
-                readonly property int columns: Math.max(1, Math.ceil(parent.width / 6))
+                readonly property int columns: Math.max(1, Math.ceil(board.width / 6))
                 x: (index % columns) * 6
                 y: Math.floor(index / columns) * 6
-                width: Math.min(6, parent.width - x)
-                height: Math.min(6, parent.height - y)
+                width: Math.min(6, board.width - x)
+                height: Math.min(6, board.height - y)
                 visible: ((index % columns) + Math.floor(index / columns)) % 2 === 0
                 color: "#808080"
             }
@@ -281,12 +283,14 @@ EditorPropertyPopover {
             }
             ComboBox {
                 id: mode
+                objectName: "editor-color-mode"
                 Accessible.name: qsTr("Color format")
                 model: ["Hex", "RGB", "HSV", "HSL"]
                 onActivated: picker.refreshFields(true)
             }
             TextField {
                 id: hex
+                onAccepted: picker.apply()
                 objectName: "editor-color-hex"
                 Layout.fillWidth: true
                 visible: mode.currentIndex === 0
@@ -303,6 +307,8 @@ EditorPropertyPopover {
                     Layout.preferredWidth: 48
                     Accessible.name: modelData
                     id: channel
+                    objectName: "editor-color-channel-" + index
+                    onAccepted: picker.apply()
                     leftPadding: channelLabel.width + 10
                     Label {
                         id: channelLabel
@@ -331,6 +337,7 @@ EditorPropertyPopover {
             Label { text: qsTr("Opacity (%)") }
             TextField {
                 id: opacityField
+                onAccepted: picker.apply()
                 objectName: "editor-color-opacity"
                 Accessible.name: qsTr("Opacity percentage")
                 Layout.preferredWidth: 64
@@ -373,6 +380,7 @@ EditorPropertyPopover {
                     implicitHeight: 28
                     Accessible.name: qsTr("Recent color %1").arg(String(modelData))
                     ToolTip.text: Accessible.name
+                    ToolTip.delay: 500
                     ToolTip.visible: hovered || visualFocus
                     onClicked: picker.setDraft(modelData, false)
 

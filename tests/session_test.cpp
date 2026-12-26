@@ -23,6 +23,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QQmlEngine>
+#include <QQmlProperty>
 #include <QQuickImageProvider>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -38,6 +39,7 @@
 #include <QTimer>
 #include <QtMath>
 
+#include <algorithm>
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -47,6 +49,22 @@
 using namespace screenshot;
 
 namespace {
+QString accessibleName(QQuickItem* item) {
+  auto* interface = QAccessible::queryAccessibleInterface(item);
+  return interface ? interface->text(QAccessible::Name) : QString();
+}
+
+void checkPixelInput(QQuickItem* input) {
+  QVERIFY(input);
+  QCOMPARE(input->property("text").toString(), QString("256"));
+  const auto children = input->childItems();
+  const auto unit = std::find_if(children.begin(), children.end(), [](QQuickItem* child) {
+    return child->isVisible() && child->property("text").toString() == "px";
+  });
+  QVERIFY(unit != children.end());
+  QVERIFY((*unit)->x() + (*unit)->width() <= input->width() + 0.5);
+  QVERIFY(input->property("contentWidth").toReal() + input->property("leftPadding").toReal() <= (*unit)->x());
+}
 
 constexpr auto png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
 
@@ -2751,6 +2769,9 @@ text_font_size = 36
     QTRY_VERIFY(hex->hasActiveFocus());
     QCOMPARE(hex->property("text").toString(), QString("#FF0000"));
     typeHex("#xyz");
+    QTest::keyClick(window, Qt::Key_Return);
+    QTest::keyClick(window, Qt::Key_Enter, Qt::ControlModifier);
+    QVERIFY(visible());
     QCOMPARE(hex->property("text").toString(), QString("#xyz"));
     QVERIFY(!ok->isEnabled());
     click(ok);
@@ -2771,7 +2792,7 @@ text_font_size = 36
     typeHex("#80ffff00");
     QVERIFY(ok->isEnabled());
     QCOMPARE(document->render(), original);
-    click(ok);
+    QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!visible());
     QTRY_VERIFY(fill->hasActiveFocus());
     QCOMPARE(document->properties().value("fill").value<QColor>(), QColor(255, 255, 0, 128));
@@ -2884,11 +2905,44 @@ text_font_size = 36
     QTest::keyClick(window, Qt::Key_Space);
     QCOMPARE(hex->property("text").toString(), QString("#80FFFF00"));
     QCOMPARE(color("color"), lineDefault);
-    click(ok);
+    QTest::keyClick(window, Qt::Key_Enter, Qt::ControlModifier);
     QTRY_VERIFY(!visible());
     QCOMPARE(color("color"), QColor(255, 255, 0, 128));
     QSettings saved(statePath("editor.ini"), QSettings::IniFormat);
     QCOMPARE(saved.value("tools/line/color").value<QColor>(), color("color"));
+
+    openSwatch(stroke);
+    QTRY_VERIFY(visible());
+    QVERIFY(focusByTab("editor-color-opacity"));
+    typeHex("101");
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(visible());
+    typeHex("100");
+    QTest::keyClick(window, Qt::Key_Enter);
+    QTRY_VERIFY(stroke->hasActiveFocus());
+    QCOMPARE(color("color"), QColor(Qt::yellow));
+
+    openSwatch(stroke);
+    QTRY_VERIFY(hex->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Backtab);
+    auto* mode = dialog->findChild<QQuickItem*>("editor-color-mode");
+    QVERIFY(mode && mode->hasActiveFocus());
+    auto* formats = mode->property("popup").value<QObject*>();
+    QVERIFY(formats);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(formats->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!formats->property("visible").toBool());
+    QVERIFY(visible());
+    QVERIFY(focusByTab("editor-color-channel-0"));
+    typeHex("256");
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(visible());
+    typeHex("0");
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(stroke->hasActiveFocus());
+    QCOMPARE(color("color"), QColor(Qt::green));
 
     openSwatch(stroke);
     QTRY_VERIFY(visible());
@@ -2914,6 +2968,7 @@ text_font_size = 36
     workflow.start();
     QTRY_COMPARE(workflow.page(), QString("editor"));
     auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    QTRY_VERIFY(qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow()));
     auto* window = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
     QVERIFY(window && document);
     window->resize(window->minimumSize());
@@ -3048,6 +3103,23 @@ text_font_size = 36
     QCOMPARE(property("size").toInt(), dragged - 1);
     QCOMPARE(size->property("value").toInt(), dragged - 1);
 
+    const auto checkSpin = [&](QQuickItem* spin, const QString& name) {
+      QVERIFY(spin && spin->isVisible());
+      QCOMPARE(accessibleName(spin), name + " in source pixels");
+      enter(spin, "256");
+      QCOMPARE(spin->property("value").toInt(), 256);
+      QVERIFY(!window->grabWindow().isNull());
+      checkPixelInput(spin->property("contentItem").value<QQuickItem*>());
+    };
+    QCOMPARE(accessibleName(slider), QString("Badge size in source pixels"));
+    checkSpin(size, "Badge size");
+    document->setTool(EditorDocument::Rectangle);
+    QCOMPARE(accessibleName(five), QString("Stroke width: 5 source pixels"));
+    checkSpin(width, "Stroke width");
+    checkSpin(item("editor-corner-radius"), "Corner radius");
+    document->setTool(EditorDocument::Blur);
+    checkSpin(item("editor-blur-strength"), "Blur strength");
+
     document->setTool(EditorDocument::AnnotationBox);
     QVERIFY(!window->grabWindow().isNull());
     auto* title = item("editor-tool-title");
@@ -3113,6 +3185,13 @@ text_font_size = 36
     };
 
     openPicker();
+    QTRY_COMPARE(window->size(), QSize(760, 520));
+    auto* preview = dialog->findChild<QQuickItem*>("editor-font-preview");
+    auto* controls = dialog->findChild<QQuickItem*>("editor-font-controls");
+    QVERIFY(preview && controls);
+    QCOMPARE(accessibleName(preview), QString("Font preview"));
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(search->hasActiveFocus());
     QCOMPARE(size->isVisible(), !badge);
     QCOMPARE(size->property("text").toString(), QString("31"));
     QCOMPARE(weight->property("currentValue").toInt(), 650);
@@ -3128,6 +3207,77 @@ text_font_size = 36
     QCOMPARE(families->property("count").toInt(), 1);
     QTest::keyClick(window, Qt::Key_Tab);
     QTRY_VERIFY(families->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Enter);
+    QVERIFY(families->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(weight->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(dialog->property("comboOpen").toBool());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!dialog->property("comboOpen").toBool());
+    QVERIFY(visible());
+
+    if (!badge) {
+      QCOMPARE(accessibleName(size), QString("Font size in source pixels"));
+      QVERIFY(accessibleName(button).contains("31 source pixels"));
+      QTest::keyClick(window, Qt::Key_Tab);
+      QVERIFY(size->hasActiveFocus());
+      const auto setSize = [&](const QByteArray& digits) {
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (auto digit : digits) QTest::keyClick(window, digit);
+      };
+      setSize("8");
+      QTRY_VERIFY(!preview->activeFocusOnTab());
+      setSize("256");
+      QCOMPARE(previewFont().pixelSize(), 256);
+      QTRY_VERIFY(preview->activeFocusOnTab());
+      QVERIFY(!window->grabWindow().isNull());
+      checkPixelInput(size);
+      QTest::keyClick(window, Qt::Key_Tab);
+      QVERIFY(italic->hasActiveFocus());
+      QTest::keyClick(window, Qt::Key_Tab);
+      QVERIFY(preview->hasActiveFocus());
+      QVERIFY(controls->boundingRect().contains(preview->mapRectToItem(controls, preview->boundingRect())));
+      const auto offset = [&] {
+        return QPointF(preview->property("contentX").toReal(), preview->property("contentY").toReal());
+      };
+      QTest::keyClick(window, Qt::Key_Right);
+      QTest::keyClick(window, Qt::Key_Down);
+      QCOMPARE(offset(), QPointF(40, 40));
+      sendWheel(window, preview->mapToScene(preview->boundingRect().center()).toPoint(), {0, -120}, {}, Qt::NoModifier);
+      QTRY_VERIFY(offset().y() > 40);
+      QTest::keyClick(window, Qt::Key_End);
+      const QPointF end(preview->property("contentWidth").toReal() - preview->width(),
+                        preview->property("contentHeight").toReal() - preview->height());
+      QCOMPARE(offset(), end);
+      QTest::keyClick(window, Qt::Key_Left);
+      QTest::keyClick(window, Qt::Key_Up);
+      QCOMPARE(offset(), end - QPointF(40, 40));
+      QTest::keyClick(window, Qt::Key_Home);
+      QCOMPARE(offset(), QPointF());
+      QTest::keyClick(window, Qt::Key_End);
+      QTest::keyClick(window, Qt::Key_Tab);
+      QVERIFY(cancel->hasActiveFocus());
+      QTest::keyClick(window, Qt::Key_Tab);
+      QVERIFY(ok->hasActiveFocus());
+      QVERIFY(QRectF(QPointF(), window->size()).contains(ok->mapRectToScene(ok->boundingRect())));
+      QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+      QTRY_VERIFY(button->hasActiveFocus());
+      QCOMPARE(document->properties().value("size").toInt(), 256);
+      openPicker();
+      QCOMPARE(offset(), QPointF());
+      preview->forceActiveFocus();
+      QTest::keyClick(window, Qt::Key_End);
+      size->forceActiveFocus();
+      setSize("8");
+      QTRY_COMPARE(offset(), QPointF());
+      setSize("31");
+      QTest::keyClick(window, Qt::Key_Enter);
+      QTRY_VERIFY(button->hasActiveFocus());
+      openPicker();
+    } else {
+      QVERIFY(!preview->activeFocusOnTab());
+    }
 
     click(italic);
     QCOMPARE(previewFont().italic(), false);
@@ -3136,6 +3286,10 @@ text_font_size = 36
       QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
       QTest::keyClick(window, Qt::Key_0);
       QVERIFY(!ok->isEnabled());
+      QTest::keyClick(window, Qt::Key_Return);
+      QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+      QVERIFY(size->hasActiveFocus());
+      QCOMPARE(size->property("text").toString(), QString("0"));
       click(ok);
       QVERIFY(visible());
     }
@@ -3204,7 +3358,7 @@ text_font_size = 36
     QCOMPARE(weight->property("currentValue").toInt(), int(QFont::Bold));
     click(italic);
     QCOMPARE(document->render(), marked);
-    click(ok);
+    QTest::keyClick(window, Qt::Key_Enter, Qt::ControlModifier);
     QTRY_VERIFY(!visible());
     QCOMPARE(document->properties().value("weight").toInt(), int(QFont::Bold));
     QCOMPARE(document->properties().value("italic").toBool(), false);
@@ -3413,7 +3567,8 @@ text_font_size = 36
       for (auto* child : item->childItems()) self(self, child);
     };
     collect(collect, scroll);
-    for (auto label : {"Zoom at pointer", "Ctrl+Wheel", "Pan with any tool", "Middle-button drag"})
+    for (auto label : {"Zoom at pointer", "Ctrl+Wheel", "Pan with any tool", "Middle-button drag",
+                       "Apply color or font size field", "Apply color or font draft"})
       QVERIFY(labels.contains(label));
     auto* list = scroll->property("contentItem").value<QQuickItem*>();
     QVERIFY(list);
@@ -3624,6 +3779,24 @@ text_font_size = 36
     };
     QCOMPARE(railTooltip(railButtons.value("annotation-box")),
              QString("Annotation Box (X)\nClick the target or drag from it to place the label."));
+    QCOMPARE(accessibleName(railButtons.value("blur")), QString("Obscure"));
+    const auto hint = [](QQuickItem* control, const QString& property) {
+      return QQmlProperty::read(control, "ToolTip." + property, qmlContext(control));
+    };
+    const auto checkHint = [&](QQuickItem* control, const QString& expected) {
+      QVERIFY(control);
+      QCOMPARE(hint(control, "text").toString(), expected);
+      QCOMPARE(hint(control, "delay").toInt(), 500);
+    };
+    checkHint(zoom, "Zoom level — Fit (Ctrl+0)");
+    checkHint(zoomOut, "Zoom out (Ctrl+−)");
+    checkHint(zoomIn, "Zoom in (Ctrl++)");
+    auto* help = window->findChild<QQuickItem*>("editor-keyboard-help-button");
+    QVERIFY(help);
+    checkHint(help, "Keyboard shortcuts (?)");
+    checkHint(window->findChild<QQuickItem*>("editor-close"), "Close editor");
+    help->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(hint(help, "visible").toBool());
     QCOMPARE(railTooltip(railButtons.value("blur")), QString("Obscure (B)"));
     QCOMPARE(railTooltip(crop), QString("Crop (C)"));
     QVERIFY(railTooltip(undo).contains("Ctrl+U"));
@@ -3652,6 +3825,15 @@ text_font_size = 36
         QVERIFY(strokeWidth && strokeWidth->isVisible());
         auto* tooltip = button->findChild<QObject*>("editor-rail-tooltip");
         QVERIFY(tooltip);
+        QCOMPARE(tooltip->property("delay").toInt(), 500);
+        QTest::mouseMove(window, QRect(QPoint(), window->size()).center());
+        QTRY_VERIFY(!button->property("hovered").toBool());
+        zoom->forceActiveFocus();
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(button->property("visualFocus").toBool());
+        QTRY_VERIFY(tooltip->property("opened").toBool());
+        zoom->forceActiveFocus();
+        QTRY_VERIFY(!tooltip->property("opened").toBool());
         const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
         QEnterEvent enter(point, point, window->mapToGlobal(point));
         QCoreApplication::sendEvent(window, &enter);

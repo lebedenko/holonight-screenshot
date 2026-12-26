@@ -40,6 +40,7 @@ EditorPropertyPopover {
     title: qsTr("Annotation font")
     controlPrefix: "editor-font"
     initialFocus: search
+    comboOpen: weightBox.popup.visible
     validDraft: validSize
 
     onApplyDraft: fontAccepted(draftFamily, draftWeight, italic.checked,
@@ -61,6 +62,7 @@ EditorPropertyPopover {
         weights = options.sort((a, b) => a.value - b.value);
         italic.checked = style.italic;
         sizeField.text = String(initialSize);
+        preview.scrollTo(0, 0);
         showFor(button);
     }
 
@@ -138,6 +140,7 @@ EditorPropertyPopover {
             columns: 2
             Label { text: qsTr("Weight") }
             ComboBox {
+                id: weightBox
                 objectName: "editor-font-weight"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Font weight")
@@ -149,10 +152,20 @@ EditorPropertyPopover {
             }
             Label {
                 visible: sizeField.visible
-                text: qsTr("Size (px)")
+                text: qsTr("Size")
             }
             TextField {
                 id: sizeField
+                onAccepted: picker.apply()
+                rightPadding: sizeUnit.implicitWidth + 12
+                Label {
+                    id: sizeUnit
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("px")
+                    color: sizeField.palette.text
+                }
                 objectName: "editor-font-size"
                 visible: !picker.numberBadge
                 Layout.fillWidth: true
@@ -178,10 +191,41 @@ EditorPropertyPopover {
             Layout.fillWidth: true
             Layout.preferredHeight: 76
             color: picker.palette.base
-            border.color: picker.palette.mid
+            border.color: preview.activeFocus ? picker.palette.highlight : picker.palette.mid
+            border.width: preview.activeFocus ? 2 : 1
             radius: 4
 
             Flickable {
+                id: preview
+                objectName: "editor-font-preview"
+                readonly property real maxX: Math.max(0, contentWidth - width)
+                readonly property real maxY: Math.max(0, contentHeight - height)
+                activeFocusOnTab: maxX > 0 || maxY > 0
+                Accessible.role: Accessible.Pane
+                Accessible.name: qsTr("Font preview")
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.horizontal: ScrollBar {}
+                ScrollBar.vertical: ScrollBar {}
+
+                function scrollTo(x: real, y: real) {
+                    cancelFlick();
+                    contentX = Math.max(0, Math.min(x, maxX));
+                    contentY = Math.max(0, Math.min(y, maxY));
+                }
+
+                onMaxXChanged: scrollTo(contentX, contentY)
+                onMaxYChanged: scrollTo(contentX, contentY)
+                Keys.onLeftPressed: scrollTo(contentX - 40, contentY)
+                Keys.onRightPressed: scrollTo(contentX + 40, contentY)
+                Keys.onUpPressed: scrollTo(contentX, contentY - 40)
+                Keys.onDownPressed: scrollTo(contentX, contentY + 40)
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                        const end = event.key === Qt.Key_End;
+                        scrollTo(end ? maxX : 0, end ? maxY : 0);
+                        event.accepted = true;
+                    }
+                }
                 anchors.fill: parent
                 anchors.margins: 4
                 clip: true

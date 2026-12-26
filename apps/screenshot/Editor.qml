@@ -52,7 +52,8 @@ FocusScope {
         Accessible.name: text
         display: AbstractButton.TextBesideIcon
         enabled: !editor.workflow.exporting && !editor.document.busy
-        ToolTip.visible: hovered
+        ToolTip.delay: 500
+        ToolTip.visible: hovered || visualFocus
     }
 
     component ZoomButton: IconButton {
@@ -495,6 +496,8 @@ FocusScope {
                         [qsTr("Redo"), editor.redoKeys],
                         [qsTr("Delete selection"), qsTr("Delete")],
                         [qsTr("Apply crop or callout"), qsTr("Enter")],
+                        [qsTr("Apply color or font size field"), qsTr("Enter")],
+                        [qsTr("Apply color or font draft"), qsTr("Ctrl+Enter")],
                         [qsTr("Apply text draft"), qsTr("Ctrl+Enter")],
                         [qsTr("Insert a line break in a callout"), qsTr("Shift+Enter")],
                         [qsTr("Cancel crop, text draft, or callout"), qsTr("Esc")]
@@ -527,8 +530,9 @@ FocusScope {
                 objectName: "editor-zoom"
                 enabled: !canvas.middlePanning
                 Accessible.name: qsTr("Zoom")
-                ToolTip.text: qsTr("Fit (%1)").arg(fitShortcut.nativeText)
-                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Zoom level — Fit (%1)").arg(fitShortcut.nativeText)
+                ToolTip.delay: 500
+                ToolTip.visible: hovered || visualFocus
                 model: [qsTr("Fit")].concat(canvas.zoomLevels.map(level => qsTr("%1%").arg(level * 100)))
                 currentIndex: canvas.zoomIndex
                 onActivated: index => canvas.zoomTo(index)
@@ -550,8 +554,9 @@ FocusScope {
                         cornerRadius: zoomButtons.cornerRadius
                         icon.source: "qrc:/screenshot/icons/minus.svg"
                         Accessible.name: qsTr("Zoom out")
-                        ToolTip.text: qsTr("Zoom out (%1)").arg(zoomOutShortcut.nativeText)
-                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Zoom out (%1)").arg(zoomOutShortcut.nativeText.replace("-", "−"))
+                        ToolTip.delay: 500
+                        ToolTip.visible: hovered || visualFocus
                         enabled: canvas.zoomOutIndex > 0
                         onClicked: if (enabled)
                             canvas.zoomTo(canvas.zoomOutIndex)
@@ -563,7 +568,8 @@ FocusScope {
                         icon.source: "qrc:/screenshot/icons/plus.svg"
                         Accessible.name: qsTr("Zoom in")
                         ToolTip.text: qsTr("Zoom in (%1)").arg(zoomInShortcut.nativeText)
-                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.visible: hovered || visualFocus
                         enabled: canvas.zoomInIndex > 0
                         onClicked: if (enabled)
                             canvas.zoomTo(canvas.zoomInIndex)
@@ -611,7 +617,8 @@ FocusScope {
                 icon.source: "qrc:/screenshot/icons/sidebar-right.svg"
                 Accessible.name: text
                 ToolTip.text: text
-                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.visible: hovered || visualFocus
                 focusPolicy: Qt.StrongFocus
                 checkable: true
                 checked: editor.workflow.toolSettingsVisible
@@ -623,6 +630,9 @@ FocusScope {
                 focusPolicy: Qt.TabFocus
                 icon.source: "qrc:/screenshot/icons/window-close.svg"
                 Accessible.name: qsTr("Close editor")
+                ToolTip.text: Accessible.name
+                ToolTip.delay: 500
+                ToolTip.visible: hovered || visualFocus
                 onClicked: editor.workflow.closeWindow()
             }
         }
@@ -711,8 +721,9 @@ FocusScope {
                 focusPolicy: Qt.TabFocus
                 icon.source: "qrc:/screenshot/icons/keyboard-help.svg"
                 Accessible.name: qsTr("Keyboard shortcuts")
-                ToolTip.text: "?"
-                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Keyboard shortcuts (?)")
+                ToolTip.delay: 500
+                ToolTip.visible: hovered || visualFocus
                 enabled: editor.toolAndZoomShortcutsEnabled
                 onClicked: editor.openKeyboardHelp()
             }

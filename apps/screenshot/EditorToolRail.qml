@@ -58,7 +58,8 @@ Rectangle {
             text: button.hint.length > 0
                 ? qsTr("%1 (%2)\n%3").arg(button.text).arg(button.shortcutLabel).arg(button.hint)
                 : qsTr("%1 (%2)").arg(button.text).arg(button.shortcutLabel)
-            visible: button.hovered
+            delay: 500
+            visible: button.hovered || button.visualFocus
         }
 
         background: Rectangle {
@@ -112,7 +113,6 @@ Rectangle {
                 toolShortcut: modelData.shortcut
                 text: rail.tools[modelData.tool]
                 hint: modelData.tooltip ?? ""
-                Accessible.name: modelData.tool === 7 ? qsTr("Blur") : text
                 selected: !rail.document.cropping && rail.document.tool === modelData.tool
                 Accessible.checkable: true
                 Accessible.checked: selected

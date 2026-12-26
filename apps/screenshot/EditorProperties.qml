@@ -71,7 +71,7 @@ ScrollView {
         required property string label
         required property string controlName
         property int minimum: 1
-        property bool inlineUnit: false
+        required property string unitName
         readonly property alias inputFocused: spin.activeFocus
         Layout.fillWidth: true
 
@@ -82,9 +82,9 @@ ScrollView {
         }
         SpinBox {
             id: spin
-            Layout.preferredWidth: row.inlineUnit ? 112 : implicitWidth
+            Layout.preferredWidth: 112
             objectName: row.controlName
-            Accessible.name: row.label
+            Accessible.name: row.unitName
             editable: true
             from: row.minimum
             to: 256
@@ -103,7 +103,7 @@ ScrollView {
                 selectedTextColor: spin.palette.highlightedText
                 horizontalAlignment: Qt.AlignHCenter
                 verticalAlignment: Qt.AlignVCenter
-                rightPadding: unit.visible ? unit.implicitWidth + 3 : 0
+                rightPadding: unit.implicitWidth + 3
                 selectByMouse: true
                 validator: spin.validator
                 inputMethodHints: spin.inputMethodHints
@@ -112,7 +112,6 @@ ScrollView {
                     id: unit
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: row.inlineUnit
                     text: qsTr("px")
                     color: spin.palette.text
                 }
@@ -333,6 +332,7 @@ ScrollView {
                     onClicked: sidebar.document.setPropertyValue("square", index === 1)
 
                     ToolTip.text: text
+                    ToolTip.delay: 500
                     ToolTip.visible: hovered || visualFocus
 
                     contentItem: Item {
@@ -361,14 +361,14 @@ ScrollView {
             controlName: "editor-badge-size"
             key: "size"
             label: qsTr("Badge size")
-            inlineUnit: true
+            unitName: qsTr("Badge size in source pixels")
             visible: sidebar.tool === 6
         }
         Slider {
             objectName: "editor-badge-size-slider"
             Layout.fillWidth: true
             visible: sizeControl.visible
-            Accessible.name: sizeControl.label
+            Accessible.name: sizeControl.unitName
             from: 1
             to: 256
             stepSize: 1
@@ -393,7 +393,8 @@ ScrollView {
             readonly property var fontWeight: fontPicker.namedWeights.find(option => option.value === sidebar.style.weight)
             visible: sidebar.hasFont
             text: sidebar.style.family ?? ""
-            Accessible.name: qsTr("%1, %2").arg(text).arg(fontDetails.text)
+            Accessible.name: sidebar.tool === 6 ? qsTr("%1, %2").arg(text).arg(fontDetails.text)
+                : qsTr("%1, %2, %3 source pixels").arg(text).arg(fontDetails.face).arg(sidebar.style.size ?? "")
             onClicked: fontPicker.begin(fontButton, sidebar.style, sidebar.tool === 6)
 
             background: Rectangle {
@@ -420,14 +421,10 @@ ScrollView {
                         Layout.fillWidth: true
                         color: fontButton.palette.buttonText
                         elide: Text.ElideRight
-                        text: {
-                            const weight = fontButton.fontWeight?.label ?? qsTr("Custom (%1)").arg(sidebar.style.weight ?? "");
-                            const face = sidebar.style.italic ? qsTr("%1 · Italic").arg(weight) : weight;
-                            if (sidebar.tool === 6)
-                                return face;
-                            const posture = sidebar.style.italic ? qsTr("Italic") : qsTr("Upright");
-                            return qsTr("%1 · %2 · %3 px").arg(weight).arg(posture).arg(sidebar.style.size ?? "");
-                        }
+                        readonly property string weight: fontButton.fontWeight?.label ?? qsTr("Custom (%1)").arg(sidebar.style.weight ?? "")
+                        readonly property string face: sidebar.tool === 6 && !sidebar.style.italic ? weight
+                            : qsTr("%1 · %2").arg(weight).arg(sidebar.style.italic ? qsTr("Italic") : qsTr("Upright"))
+                        text: sidebar.tool === 6 ? face : qsTr("%1 · %2 px").arg(face).arg(sidebar.style.size ?? "")
                     }
                 }
                 Label {
@@ -443,7 +440,7 @@ ScrollView {
             controlName: "editor-stroke-width"
             key: "width"
             label: qsTr("Width")
-            inlineUnit: true
+            unitName: qsTr("Stroke width in source pixels")
             visible: sidebar.hasStroke
         }
         RowLayout {
@@ -458,11 +455,12 @@ ScrollView {
                     required property int modelData
                     objectName: "editor-stroke-preset-" + modelData
                     text: qsTr("%1 px").arg(modelData)
-                    Accessible.name: qsTr("Stroke width: %1").arg(text)
+                    Accessible.name: qsTr("Stroke width: %1 source pixels").arg(modelData)
                     checked: sidebar.style.width === modelData
                     onClicked: sidebar.document.setPropertyValue("width", modelData)
 
                     ToolTip.text: text
+                    ToolTip.delay: 500
                     ToolTip.visible: hovered || visualFocus
 
                     contentItem: Item {
@@ -483,7 +481,8 @@ ScrollView {
             controlName: "editor-corner-radius"
             key: "radius"
             minimum: 0
-            label: qsTr("Corner radius (px)")
+            label: qsTr("Corner radius")
+            unitName: qsTr("Corner radius in source pixels")
             visible: sidebar.tool === 2
         }
 
@@ -510,7 +509,8 @@ ScrollView {
             id: strengthControl
             controlName: "editor-blur-strength"
             key: "strength"
-            label: qsTr("Blur strength (px)")
+            label: qsTr("Blur strength")
+            unitName: qsTr("Blur strength in source pixels")
             visible: sidebar.tool === 7 && !sidebar.style.redact
         }
 

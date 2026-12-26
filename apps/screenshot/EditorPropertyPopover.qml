@@ -9,6 +9,7 @@ Dialog {
     required property string controlPrefix
     required property Item body
     required property Item initialFocus
+    required property bool comboOpen
     required property bool validDraft
     property Item opener
     property real scrollOffset
@@ -52,6 +53,13 @@ Dialog {
         open();
     }
 
+    function apply() {
+        if (!visible || closing || comboOpen || !validDraft)
+            return;
+        dismiss(true);
+        applyDraft();
+    }
+
     function dismiss(returnFocus: bool) {
         if (closing)
             return;
@@ -92,8 +100,16 @@ Dialog {
 
     Shortcut {
         sequence: "Escape"
-        enabled: popover.visible
+        enabled: popover.visible && !popover.comboOpen
+        autoRepeat: false
         onActivated: popover.dismiss(true)
+    }
+
+    Shortcut {
+        sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        enabled: popover.visible && !popover.comboOpen
+        autoRepeat: false
+        onActivated: popover.apply()
     }
 
     Connections {
@@ -167,10 +183,7 @@ Dialog {
                 objectName: popover.controlPrefix + "-ok"
                 text: qsTr("Apply")
                 enabled: popover.validDraft
-                onClicked: {
-                    popover.dismiss(true);
-                    popover.applyDraft();
-                }
+                onClicked: popover.apply()
             }
         }
     }
