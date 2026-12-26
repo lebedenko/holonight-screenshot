@@ -1,6 +1,6 @@
 # M8 — Launcher and editor interaction states
 
-Status: Implemented
+Status: Verified
 
 ## Inception
 
@@ -32,4 +32,4 @@ Keep the window picker and other components out of scope.
 - `task test -- -R '^(launcher|session)$'` passed both suites and `task test` passed all 11 suites after the Fusion hit area change.
 - `task qml-lint`, `task format-check` and `git diff --check` passed. The sandbox denied local socket creation, so the Wayland and D-Bus tests used approved socket access.
 
-Manual review on a physical desktop remains open.
+The reviewer confirmed that all M8 manual checks passed on a physical desktop.

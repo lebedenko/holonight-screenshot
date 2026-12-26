@@ -15,7 +15,7 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M5 | Theme compliance | High | Medium–Large | [Complete](aidlc/2026-12-26-theme-compliance.md) |
 | M6 | Accessibility and interaction polish | Medium | Small–Medium | [Complete](aidlc/2026-12-26-accessibility-interaction-polish.md) |
 | M7 | Window picker search and selection | High | Medium | [Complete](aidlc/2026-12-26-window-picker-search-selection.md) |
-| M8 | Launcher and editor interaction states | High | Medium–Large | [Implemented](aidlc/2026-12-26-launcher-editor-interaction-states.md) |
+| M8 | Launcher and editor interaction states | High | Medium–Large | [Complete](aidlc/2026-12-26-launcher-editor-interaction-states.md) |
 | M9 | Editor color indicators and canvas visibility | Medium | Medium | [Complete](aidlc/2026-12-26-editor-color-indicators.md) |
 
 ### M1 — Test reliability and isolation
