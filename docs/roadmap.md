@@ -105,7 +105,7 @@ These items remain separate from the nine committed milestones until their value
 
 | Follow-up | Priority | Decision |
 |---|---|---|
-| Capture countdown OSD | Medium | Continue the existing feasibility investigation. Require evidence that the countdown cannot enter captured pixels. |
+| Capture countdown OSD | Medium | [Investigation results](aidlc/2026-11-24-countdown-osd.md) favor native layer shell for Window and Active Window. Keep Screen and Area delays invisible until explicit unmap and deadline handling pass physical verification. |
 | Standalone color picker success feedback | Medium | Evaluate desktop notifications and their impact on repeated sampling. |
 | Color picker RGB representation | Low | Evaluate displaying conventional 0–255 integer values. |
 | Space+drag canvas panning | Low | Reassess after middle-button panning ships. |
