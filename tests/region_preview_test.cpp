@@ -139,7 +139,20 @@ class RegionPreviewTest final : public QObject {
     QCOMPARE(hint->property("color").value<QColor>(), QColor(Qt::white));
   }
 
+  void colorCardFollowsPointerAndFormatsSample_data() {
+    QTest::addColumn<QColor>("sample");
+    QTest::addColumn<QString>("hex");
+    QTest::addColumn<QString>("rgb");
+    QTest::newRow("black") << QColor(Qt::black) << "#000000" << "RGB 0, 0, 0";
+    QTest::newRow("white") << QColor(Qt::white) << "#FFFFFF" << "RGB 255, 255, 255";
+    QTest::newRow("mixed") << QColor(88, 164, 255) << "#58A4FF" << "RGB 88, 164, 255";
+    QTest::newRow("rounding") << QColor::fromRgba64(32767, 32768, 129, 65535) << "#7F8001" << "RGB 127, 128, 1";
+  }
+
   void colorCardFollowsPointerAndFormatsSample() {
+    QFETCH(QColor, sample);
+    QFETCH(QString, hex);
+    QFETCH(QString, rgb);
     QQmlEngine engine;
     QQmlComponent component(&engine, QUrl("qrc:/screenshot/RegionPreview.qml"));
     std::unique_ptr<QObject> preview(component.createWithInitialProperties(
@@ -150,15 +163,14 @@ class RegionPreviewTest final : public QObject {
     QVERIFY(card && !card->isVisible());
     QVERIFY(actions && actions->isVisible());
     const auto actionPosition = actions->position();
-    QVERIFY(preview->setProperty("pickerColor", QColor(0x58, 0xa4, 0xff)));
+    QVERIFY(preview->setProperty("pickerColor", sample));
     QVERIFY(preview->setProperty("pickerPixels", QVariant::fromValue(QList{QColor(Qt::red)})));
     QVERIFY(preview->setProperty("pickerPoint", QPointF(1, 1)));
     QVERIFY(preview->setProperty("pickerActive", true));
     QVERIFY(card->isVisible());
     QVERIFY(card->x() > 1 && card->y() > 1);
-    QCOMPARE(preview->findChild<QQuickItem*>("color-picker-hex")->property("text").toString(), "#58A4FF");
-    QCOMPARE(preview->findChild<QQuickItem*>("color-picker-rgb")->property("text").toString(),
-             "RGB 0.345, 0.643, 1.000");
+    QCOMPARE(preview->findChild<QQuickItem*>("color-picker-hex")->property("text").toString(), hex);
+    QCOMPARE(preview->findChild<QQuickItem*>("color-picker-rgb")->property("text").toString(), rgb);
 
     QVERIFY(preview->setProperty("pickerPoint", QPointF(639, 479)));
     QVERIFY(QRectF(0, 0, 640, 480).contains(QRectF(card->position(), card->size())));

@@ -83,13 +83,23 @@ Run `holonight-screenshot --list-targets` to see the targets available in your s
 
 Launch **HoloNight Color Picker** from the desktop menu or run
 `holonight-color-picker`. Hover over a pixel to inspect it, then click to copy
-its uppercase `#RRGGBB` value as plain text and exit. Escape or **Cancel**
+its uppercase `#RRGGBB` value as plain text without a trailing newline and exit. Escape or **Cancel**
 preserves the previous clipboard. The app requires `wl-copy` from
 `wl-clipboard` and an XDG Desktop Portal backend that implements
 [PickColor](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html#org-freedesktop-portal-screenshot-pickcolor).
 The session's chosen backend provides the picker UI. Exit status is 0 after a
 successful copy, 2 on cancellation, and 1 on failure with an error dialog and
 a diagnostic on stderr.
+
+The HoloNight preview shows both hex and integer RGB, for example `#58A4FF`
+and `RGB 88, 164, 255`. After copying, the standalone picker requests a
+low-urgency notification such as **Copied #58A4FF to clipboard.** Your desktop
+decides whether to honor the requested 1.5-second duration, silence and
+exclusion from history. A notification failure leaves the copy successful.
+
+If the notification covers your next target, wait for it to disappear before
+reopening the picker. A frozen preview can retain the notification even after
+it disappears from the desktop.
 
 See the [developer guide](docs/DEVELOPMENT.md#stage-the-holonight-color-picker-backend) to try the HoloNight portal's frozen preview in a staging session.
 

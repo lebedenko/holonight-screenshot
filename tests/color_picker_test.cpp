@@ -3,6 +3,7 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QProcess>
 #include <QScopeGuard>
@@ -15,7 +16,21 @@ namespace {
 constexpr auto portalService = "org.freedesktop.portal.Desktop";
 constexpr auto portalPath = "/org/freedesktop/portal/desktop";
 
-enum class Scenario { Success, Early, Cancel, Malformed, OutOfRange, Disappear, ClipboardFailure };
+constexpr auto notificationService = "org.freedesktop.Notifications";
+constexpr auto notificationPath = "/org/freedesktop/Notifications";
+
+enum class Scenario {
+  Success,
+  Early,
+  Cancel,
+  Malformed,
+  OutOfRange,
+  Disappear,
+  ClipboardFailure,
+  Missing,
+  Reject,
+  Timeout
+};
 
 QByteArray readFile(const QString& path) {
   QFile file(path);
@@ -71,6 +86,37 @@ class Portal final : public QDBusVirtualObject {
   Scenario scenario_;
 };
 
+class Notifications final : public QDBusVirtualObject {
+ public:
+  explicit Notifications(Scenario scenario) : scenario_(scenario) {}
+
+  QString introspect(const QString&) const override { return {}; }
+
+  bool handleMessage(const QDBusMessage& message, const QDBusConnection& bus) override {
+    if (message.interface() != notificationService || message.member() != "Notify") {
+      return false;
+    }
+    ++calls;
+    request = message;
+    elapsed.start();
+    if (scenario_ == Scenario::Timeout) {
+      message.setDelayedReply(true);
+    } else if (scenario_ == Scenario::Reject) {
+      bus.send(message.createErrorReply(QDBusError::Failed, "Rejected"));
+    } else {
+      bus.send(message.createReply(QVariant::fromValue(1U)));
+    }
+    return true;
+  }
+
+  int calls = 0;
+  QDBusMessage request;
+  QElapsedTimer elapsed;
+
+ private:
+  Scenario scenario_;
+};
+
 class ColorPickerTest final : public QObject {
   Q_OBJECT
 
@@ -81,6 +127,9 @@ class ColorPickerTest final : public QObject {
     QTest::addColumn<QByteArray>("diagnostic");
     QTest::newRow("success") << Scenario::Success << 0 << QByteArray{};
     QTest::newRow("early-response") << Scenario::Early << 0 << QByteArray{};
+    QTest::newRow("no-notification-service") << Scenario::Missing << 0 << QByteArray{};
+    QTest::newRow("notification-rejected") << Scenario::Reject << 0 << QByteArray{};
+    QTest::newRow("notification-timeout") << Scenario::Timeout << 0 << QByteArray{};
     QTest::newRow("cancel") << Scenario::Cancel << 2 << QByteArray{};
     QTest::newRow("malformed-rgb") << Scenario::Malformed << 1
                                    << QByteArray("The desktop portal returned an invalid sRGB color.");
@@ -123,12 +172,19 @@ cp "$TEST_CLIPBOARD_DIR/input" "$TEST_CLIPBOARD_DIR/clipboard"
     auto bus = QDBusConnection::sessionBus();
     QVERIFY(bus.isConnected());
     Portal portal(scenario);
+    Notifications notifications(scenario);
     QVERIFY(bus.registerVirtualObject(portalPath, &portal));
     const auto unregister = qScopeGuard([&] {
+      bus.unregisterObject(notificationPath);
+      bus.unregisterService(notificationService);
       bus.unregisterObject(portalPath);
       bus.unregisterService(portalService);
     });
     QVERIFY(bus.registerService(portalService));
+    if (scenario != Scenario::Missing) {
+      QVERIFY(bus.registerVirtualObject(notificationPath, &notifications));
+      QVERIFY(bus.registerService(notificationService));
+    }
 
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert("PATH", dir.path() + ":/usr/bin:/bin");
@@ -162,6 +218,27 @@ cp "$TEST_CLIPBOARD_DIR/input" "$TEST_CLIPBOARD_DIR/clipboard"
     }
 
     QCOMPARE(portal.calls, 1);
+    QCOMPARE(notifications.calls, exitCode == 0 && scenario != Scenario::Missing ? 1 : 0);
+    if (notifications.calls) {
+      if (scenario == Scenario::Timeout) {
+        QVERIFY(notifications.elapsed.elapsed() >= 800);
+        QVERIFY(notifications.elapsed.elapsed() < 1800);
+      }
+      QCOMPARE(notifications.request.signature(), "susssasa{sv}i");
+      const auto args = notifications.request.arguments();
+      QCOMPARE(args.at(0).toString(), "HoloNight Color Picker");
+      QCOMPARE(args.at(1).toUInt(), 0U);
+      QCOMPARE(args.at(2).toString(), "holonight-color-picker");
+      QCOMPARE(args.at(3).toString(), "Copied #A6FF00 to clipboard.");
+      QVERIFY(args.at(4).toString().isEmpty());
+      QVERIFY(args.at(5).toStringList().isEmpty());
+      const auto hints = qdbus_cast<QVariantMap>(args.at(6));
+      QCOMPARE(hints.value("urgency").metaType(), QMetaType::fromType<uchar>());
+      QCOMPARE(hints.value("urgency").toUInt(), 0U);
+      QVERIFY(hints.value("suppress-sound").toBool());
+      QVERIFY(hints.value("transient").toBool());
+      QCOMPARE(args.at(7).toInt(), 1500);
+    }
     if (exitCode == 0 || scenario == Scenario::ClipboardFailure) {
       QCOMPARE(readFile(dir.filePath("arguments")), QByteArray("--type\ntext/plain\n"));
       QCOMPARE(readFile(dir.filePath("input")), QByteArray("#A6FF00"));

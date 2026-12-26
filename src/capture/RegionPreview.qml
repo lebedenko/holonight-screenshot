@@ -233,8 +233,12 @@ FrozenOutput {
                 limit - extent));
         }
 
-        function hexChannel(channel: real): string {
-            return ("0" + Math.round(channel * 255).toString(16)).slice(-2).toUpperCase();
+        readonly property int redByte: Math.round(preview.pickerColor.r * 255)
+        readonly property int greenByte: Math.round(preview.pickerColor.g * 255)
+        readonly property int blueByte: Math.round(preview.pickerColor.b * 255)
+
+        function hexChannel(channel: int): string {
+            return ("0" + channel.toString(16)).slice(-2).toUpperCase();
         }
 
         objectName: "color-picker-card"
@@ -337,17 +341,16 @@ FrozenOutput {
                         Text {
                             objectName: "color-picker-hex"
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "#" + pickerCard.hexChannel(preview.pickerColor.r)
-                                + pickerCard.hexChannel(preview.pickerColor.g)
-                                + pickerCard.hexChannel(preview.pickerColor.b)
+                            text: "#" + pickerCard.hexChannel(pickerCard.redByte)
+                                + pickerCard.hexChannel(pickerCard.greenByte)
+                                + pickerCard.hexChannel(pickerCard.blueByte)
                             color: chrome.text
                         }
                     }
 
                     Text {
                         objectName: "color-picker-rgb"
-                        text: qsTr("RGB %1, %2, %3").arg(preview.pickerColor.r.toFixed(3))
-                            .arg(preview.pickerColor.g.toFixed(3)).arg(preview.pickerColor.b.toFixed(3))
+                        text: qsTr("RGB %1, %2, %3").arg(pickerCard.redByte).arg(pickerCard.greenByte).arg(pickerCard.blueByte)
                         color: chrome.text
                     }
                 }

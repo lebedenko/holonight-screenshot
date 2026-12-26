@@ -102,6 +102,8 @@ Restore a deterministic test baseline before introducing UI changes.
 ## Completed follow-ups
 
 - [Capture countdown OSD](aidlc/2026-12-26-countdown-implementation.md) passed compositor tests and physical review, including the accent outline.
+- [Standalone Color Picker feedback](aidlc/2026-12-26-color-picker-feedback.md) requests a short desktop notification after copying.
+- [Shared PickColor preview](aidlc/2026-12-26-color-picker-feedback.md) displays integer RGB and hex from the same rounded channels.
 
 ## Follow-up backlog
 
@@ -109,8 +111,6 @@ These items remain separate from the nine committed milestones until their value
 
 | Follow-up | Priority | Decision |
 |---|---|---|
-| Standalone color picker success feedback | Medium | Evaluate desktop notifications and their impact on repeated sampling. |
-| Color picker RGB representation | Low | Evaluate displaying conventional 0–255 integer values. |
 | Space+drag canvas panning | Low | Reassess after middle-button panning ships. |
 | Minimum-height tool rail | Low | Measure actual target sizes and usability before redesigning. |
 | Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
