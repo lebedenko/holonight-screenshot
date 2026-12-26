@@ -99,13 +99,16 @@ Restore a deterministic test baseline before introducing UI changes.
 
 **Exit criterion:** Indicators remain identifiable across schemes, accents and image content. Appearance changes preserve drafts, annotation colors and exported pixels.
 
+## Completed follow-ups
+
+- [Capture countdown OSD](aidlc/2026-12-26-countdown-implementation.md) passed compositor tests and physical review, including the accent outline.
+
 ## Follow-up backlog
 
 These items remain separate from the nine committed milestones until their value or technical feasibility is established.
 
 | Follow-up | Priority | Decision |
 |---|---|---|
-| Capture countdown OSD | Medium | [Investigation results](aidlc/2026-11-24-countdown-osd.md) favor native layer shell for Window and Active Window. Keep Screen and Area delays invisible until explicit unmap and deadline handling pass physical verification. |
 | Standalone color picker success feedback | Medium | Evaluate desktop notifications and their impact on repeated sampling. |
 | Color picker RGB representation | Low | Evaluate displaying conventional 0–255 integer values. |
 | Space+drag canvas panning | Low | Reassess after middle-button panning ships. |

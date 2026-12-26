@@ -1,6 +1,6 @@
-# Experimental capture countdown
+# Capture countdown
 
-Status: Implemented
+Status: Verified
 
 ## Inception
 
@@ -28,7 +28,7 @@ CLI and color picker unchanged. Require explicit approval before merging.
 - [x] [Private layer renderer](../../apps/screenshot/countdown_surface.cpp) and scanner integration. The upstream wlr-protocols XML uses namespace_ for C++ compatibility.
 - [x] [Workflow](../../apps/screenshot/workflow.cpp) timing, output selection and [acquisition guard](../../apps/screenshot/countdown.cpp). Skip first mapping with less than 100 ms left to avoid a flash.
 - [x] [Fake compositor and timing tests](../../tests/countdown_test.cpp). Keep the original Grim provider for Area layout verification. Drain cancellation commits on private connections. Use a local proxy teardown when layer shell predates v3.
-- [x] Integrated compositor checks and [design notes](../capture.md#experimental-countdown).
+- [x] Integrated compositor checks and [design notes](../capture.md#capture-countdown).
 
 ## Verification and handoff
 
@@ -107,11 +107,11 @@ The protocol acknowledgement cannot rule out a compositor snapshot.
 The user reported that physical verification passed without issues. The original
 badge can blend into similar backgrounds, so the user requested an accent outline.
 The report covers the pre-outline build and does not specify hardware or compositor
-configurations. Keep the experiment separate pending explicit merge approval.
+configurations.
 
 The renderer draws a two-unit inset outline using the window or application
 accent. GUI-free captures use the Capture icon's default blue. The countdown
 test checks the border pixels and transparent corners. The launcher test checks
 live accent changes. Both passed, along with all 12 suites in `task test`,
-`task format-check`, QML lint and `git diff --check`. The outlined badge has
-not been reviewed on physical hardware.
+`task format-check`, QML lint and `git diff --check`. The user subsequently confirmed that
+the accent outline passed physical review. The implementation is on `main`.

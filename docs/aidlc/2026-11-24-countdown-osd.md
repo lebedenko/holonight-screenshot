@@ -1,6 +1,8 @@
 # Investigate a capture countdown OSD
 
-Status: Implemented (investigation only, physical verification pending)
+Status: Verified
+
+The [completed implementation](2026-12-26-countdown-implementation.md) records integrated tests and the user’s physical review, including the accent outline. The recommendations and limitations below describe the original investigation.
 
 ## Inception
 

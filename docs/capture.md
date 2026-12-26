@@ -2,9 +2,9 @@
 
 A delayed screenshot should preserve an open menu or a stationary tooltip. The application starts a single-shot precise timer after any visible capture controls have hidden. At expiry it asks its provider for the desktop with the requested cursor policy. Immediate capture uses a zero-duration timer and enters the same event-loop path.
 
-## Experimental countdown
+## Capture countdown
 
-On the [experiment branch](aidlc/2026-12-26-countdown-implementation.md), delays of at least 500 ms can show a noninteractive layer-shell badge. The launcher or picker supplies its screen before hiding. Direct CLI lets the compositor place one badge. The app uses Qt's Wayland display when available and a separate event-driven connection under QCoreApplication. The camera follows the Capture icon geometry. Fixed-width digit paths avoid a font database in headless mode.
+Delays of at least 500 ms can show a noninteractive layer-shell badge. The launcher or picker supplies its screen before hiding. Direct CLI lets the compositor place one badge. The app uses Qt's Wayland display when available and a separate event-driven connection under QCoreApplication. The [verified badge](aidlc/2026-12-26-countdown-implementation.md) has an inset accent outline with a blue fallback for GUI-free captures. The camera follows the Capture icon geometry. Fixed-width digit paths avoid a font database in headless mode.
 
 The app schedules redraws from a monotonic deadline, rounding up to whole seconds. Missing protocols, a vanished target output before mapping or less than 100 ms left at initial configuration leave the delay invisible. A null attachment and commit start dismissal 16 ms before expiry. The role stays alive during acquisition. The controller's original timer starts the provider through a guard. If acknowledgement is absent or late, the guard blocks Screen and Area before any desktop read. Window and Active Window retain their isolated toplevel sources. A sync callback establishes request order only. Compositors can retain snapshots, so [pixel tests](aidlc/2026-11-24-countdown-osd.md) and physical qualification remain necessary.
 
