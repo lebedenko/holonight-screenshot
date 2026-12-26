@@ -14,6 +14,7 @@
 #include <QVariant>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 
 class FakeWorkflow final : public QObject {
@@ -26,6 +27,8 @@ class FakeWorkflow final : public QObject {
   Q_PROPERTY(QVariantList modes READ modes NOTIFY modesChanged)
   Q_PROPERTY(QString message READ message NOTIFY messageChanged)
   Q_PROPERTY(QAbstractItemModel* windows READ windows CONSTANT)
+  Q_PROPERTY(QString windowSearch MEMBER windowSearch NOTIFY windowSearchChanged)
+  Q_PROPERTY(int unfilteredWindowCount READ unfilteredWindowCount CONSTANT)
   Q_PROPERTY(QString selectedWindow MEMBER selectedWindow CONSTANT)
 
  public:
@@ -34,6 +37,8 @@ class FakeWorkflow final : public QObject {
   QStandardItemModel pickerModel;
   QAbstractItemModel* windows() { return &pickerModel; }
   Q_INVOKABLE int selectedWindowRow() const { return selectedWindow.isEmpty() ? -1 : 0; }
+  QString windowSearch;
+  int unfilteredWindowCount() const { return pickerModel.rowCount(); }
   QString selectedWindow;
   int delayMs = 0;
   bool includeCursor = false;
@@ -42,6 +47,20 @@ class FakeWorkflow final : public QObject {
   bool cursor = false;
   int confirmations = 0;
   int cancellations = 0;
+
+  void addSelectedWindow() {
+    selectedWindow = "one";
+    pickerModel.setItemRoleNames({{Qt::UserRole, "windowId"},
+                                  {Qt::UserRole + 1, "title"},
+                                  {Qt::UserRole + 2, "appName"},
+                                  {Qt::UserRole + 3, "appIcon"}});
+    auto* row = new QStandardItem;
+    row->setData("one", Qt::UserRole);
+    row->setData(QString(200, 'W'), Qt::UserRole + 1);
+    row->setData("Application", Qt::UserRole + 2);
+    row->setData(QString(), Qt::UserRole + 3);
+    pickerModel.appendRow(row);
+  }
 
   Q_INVOKABLE void confirmWindow() {
     ++confirmations;
@@ -112,6 +131,7 @@ class FakeWorkflow final : public QObject {
   void pageChanged();
   void preferencesChanged();
   void modesChanged();
+  void windowSearchChanged();
   void selectionChanged();
   void messageChanged();
 
@@ -331,7 +351,7 @@ class LauncherTest final : public QObject {
       auto* cancel = findItem(picker->contentItem(), "window-picker-cancel");
       auto* capture = findItem(picker->contentItem(), "window-picker-capture");
       QVERIFY(list && cancel && capture);
-      QVERIFY(list->hasActiveFocus());
+      QVERIFY(findItem(picker->contentItem(), "window-picker-search")->hasActiveFocus());
       QVERIFY(!capture->isEnabled());
       const QRectF bounds(QPointF(), QSizeF(picker->size()));
       for (auto* button : {cancel, capture}) {
@@ -354,12 +374,71 @@ class LauncherTest final : public QObject {
     QCOMPARE(workflow.cancellations, 3);
   }
 
+  void pickerSelectionContrast() {
+    FakeWorkflow workflow;
+    workflow.addSelectedWindow();
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/screenshot/Launcher.qml"));
+    std::unique_ptr<QObject> launcher(
+        component.createWithInitialProperties({{"workflow", QVariant::fromValue(&workflow)}}));
+    QVERIFY2(launcher, qPrintable(component.errorString()));
+    workflow.setPage("picker");
+    auto* window = launcher->findChild<QQuickWindow*>("window-picker");
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    QCOMPARE(window->minimumSize(), QSize(400, 260));
+    window->resize(window->minimumSize());
+    auto* content = window->contentItem();
+    QTRY_VERIFY(findItem(content, "window-picker-title"));
+    auto* title = findItem(content, "window-picker-title");
+    auto* subtitle = findItem(content, "window-picker-subtitle");
+    QVERIFY(subtitle && subtitle->isVisible());
+    QTRY_VERIFY(title->property("truncated").toBool());
+    auto* delegate = title->parentItem();
+    while (delegate && !delegate->property("windowId").isValid()) {
+      delegate = delegate->parentItem();
+    }
+    QVERIFY(delegate && !delegate->property("keyboardTarget").toBool());
+    QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(delegate->property("keyboardTarget").toBool());
+    auto* fill = findItem(delegate, "hnItemDelegateSelectedOverlay");
+    if (!fill) {
+      fill = delegate->property("background").value<QQuickItem*>();
+    }
+    QVERIFY(fill && fill->isVisible());
+    const auto luminance = [](QColor color) {
+      const auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+      return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF());
+    };
+    const auto checkContrast = [&] {
+      const auto background = fill->property("color").value<QColor>();
+      QVERIFY(background.isValid() && background.alpha() == 255);
+      for (auto* label : {title, subtitle}) {
+        const auto ink = label->property("color").value<QColor>();
+        QVERIFY(ink.isValid() && ink.alpha() == 255);
+        QCOMPARE(label->opacity(), 1.0);
+        const auto a = luminance(ink);
+        const auto b = luminance(background);
+        QVERIFY((std::max(a, b) + 0.05) / (std::min(a, b) + 0.05) >= 4.5);
+      }
+    };
+    checkContrast();
+    const auto point = delegate->mapToScene(delegate->boundingRect().center()).toPoint();
+    window->setProperty("pickerHoverEnabled", true);
+    QTest::mouseMove(window, point);
+    QTRY_VERIFY(delegate->property("hovered").toBool());
+    checkContrast();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point);
+    QVERIFY(delegate->property("down").toBool());
+    checkContrast();
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
+  }
+
   void pickerKeyboard_data() {
     QTest::addColumn<int>("key");
     QTest::addColumn<QString>("focus");
     QTest::addColumn<bool>("hasWindow");
     for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) {
-      for (const auto* focus : {"list", "capture", "cancel", "empty"}) {
+      for (const auto* focus : {"list", "search", "capture", "cancel", "empty"}) {
         const bool hasWindow = QString(focus) != "empty";
         const QByteArray tag = QByteArray::number(key) + '-' + focus;
         QTest::newRow(tag.constData()) << int(key) << QString(hasWindow ? focus : "list") << hasWindow;
@@ -373,17 +452,7 @@ class LauncherTest final : public QObject {
     QFETCH(bool, hasWindow);
     FakeWorkflow workflow;
     if (hasWindow) {
-      workflow.selectedWindow = "one";
-      workflow.pickerModel.setItemRoleNames({{Qt::UserRole, "windowId"},
-                                             {Qt::UserRole + 1, "title"},
-                                             {Qt::UserRole + 2, "appName"},
-                                             {Qt::UserRole + 3, "appIcon"}});
-      auto* row = new QStandardItem;
-      row->setData("one", Qt::UserRole);
-      row->setData("Test window", Qt::UserRole + 1);
-      row->setData(QString(), Qt::UserRole + 2);
-      row->setData(QString(), Qt::UserRole + 3);
-      workflow.pickerModel.appendRow(row);
+      workflow.addSelectedWindow();
     }
     QQmlEngine engine;
     QQmlComponent component(&engine, QUrl("qrc:/screenshot/Launcher.qml"));
@@ -393,9 +462,9 @@ class LauncherTest final : public QObject {
     workflow.setPage("picker");
     auto* window = launcher->findChild<QQuickWindow*>("window-picker");
     QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto* list = findItem(window->contentItem(), "window-picker-list");
-    QVERIFY(list);
-    QTRY_VERIFY(list->hasActiveFocus());
+    auto* search = findItem(window->contentItem(), "window-picker-search");
+    QVERIFY(search);
+    QTRY_VERIFY(search->hasActiveFocus());
     auto* control = findItem(window->contentItem(), "window-picker-" + focus);
     QVERIFY(control);
     control->forceActiveFocus(Qt::TabFocusReason);

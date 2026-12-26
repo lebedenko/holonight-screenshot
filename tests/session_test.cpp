@@ -904,6 +904,7 @@ class SessionTest final : public QObject {
       ext_foreign_toplevel_handle_v1_send_done(handle);
       wl_display_flush_clients(registry.display);
     };
+    workflow.setWindowSearch(" DuPLiCaTe ");
     updateAppId("absolute");
     QTRY_VERIFY(originalRow && originalRow->property("appIcon").toString() == absoluteIcon);
     QCOMPARE(iconPixel(), QColor(Qt::blue));
@@ -914,6 +915,164 @@ class SessionTest final : public QObject {
     QVERIFY(findFirstRow());
     QCOMPARE(row, originalRow.data());
     QCOMPARE(workflow.selectedWindow(), QString("first"));
+
+    workflow.setWindowSearch(" bSoLu ");
+    QCOMPARE(workflow.windows()->rowCount(), 0);
+    QVERIFY(workflow.selectedWindow().isEmpty());
+    updateAppId("absolute");
+    QTRY_COMPARE(workflow.windows()->rowCount(), 1);
+    QVERIFY(workflow.selectedWindow().isEmpty());
+    workflow.selectWindow("first");
+    QCOMPARE(workflow.selectedWindow(), QString("first"));
+    updateAppId("unresolved");
+    QTRY_COMPARE(workflow.windows()->rowCount(), 0);
+    QVERIFY(workflow.selectedWindow().isEmpty());
+  }
+
+  void pickerTypingCapture_data() {
+    QTest::addColumn<bool>("cli");
+    QTest::addColumn<bool>("navigate");
+    QTest::newRow("launcher first") << false << false;
+    QTest::newRow("launcher next") << false << true;
+    QTest::newRow("cli first") << true << false;
+    QTest::newRow("cli next") << true << true;
+  }
+
+  void pickerTypingCapture() {
+    QFETCH(bool, cli);
+    QFETCH(bool, navigate);
+    Registry registry;
+    registry.advertiseWindows(true);
+    registry.advertiseCapture();
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow(cli ? Options{.target = CaptureTarget::Window, .editor = true} : Options{});
+    workflow.start();
+    if (!cli) {
+      QTRY_COMPARE(workflow.target(), QString("window"));
+      workflow.setOpenEditor(true);
+      workflow.startCapture();
+    }
+    QTRY_COMPARE(workflow.page(), QString("picker"));
+    QTRY_VERIFY(QGuiApplication::focusWindow() && QGuiApplication::focusWindow()->objectName() == "window-picker");
+    auto* window = QGuiApplication::focusWindow();
+    auto* search = window->findChild<QQuickItem*>("window-picker-search");
+    QVERIFY(search && search->hasActiveFocus());
+    QVERIFY(workflow.selectedWindow().isEmpty());
+    QTest::keyClick(window, Qt::Key_D);
+    QCOMPARE(workflow.selectedWindow(), QString("first"));
+    QTest::keyClick(window, Qt::Key_U);
+    QCOMPARE(workflow.windowSearch(), QString("du"));
+    QVERIFY(search->hasActiveFocus());
+    if (navigate) {
+      QTest::keyClick(window, Qt::Key_Down);
+      QCOMPARE(workflow.selectedWindow(), QString("second"));
+    }
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    QCOMPARE(registry.capturedId, navigate ? QString("second") : QString("first"));
+  }
+
+  void pickerSearch() {
+    Registry registry;
+    registry.advertiseWindows(true);
+    registry.advertiseCapture();
+    QVERIFY(registry.connectInProcess());
+    Workflow workflow({});
+    workflow.start();
+    QTRY_COMPARE(workflow.target(), QString("window"));
+    workflow.startCapture();
+    QTRY_COMPARE(workflow.page(), QString("picker"));
+    QTRY_VERIFY(QGuiApplication::focusWindow() && QGuiApplication::focusWindow()->objectName() == "window-picker");
+    auto* window = QGuiApplication::focusWindow();
+    auto* search = window->findChild<QQuickItem*>("window-picker-search");
+    auto* list = window->findChild<QQuickItem*>("window-picker-list");
+    auto* empty = window->findChild<QQuickItem*>("window-picker-empty");
+    auto* capture = window->findChild<QQuickItem*>("window-picker-capture");
+    auto* cancel = window->findChild<QQuickItem*>("window-picker-cancel");
+    QVERIFY(search && list && empty && capture && cancel);
+    auto* model = workflow.windows();
+    QTRY_COMPARE(workflow.unfilteredWindowCount(), 2);
+    workflow.setWindowSearch("  pLiCaTE  ");
+    QCOMPARE(model->rowCount(), 2);
+    QCOMPARE(model->index(0, 0).data(WindowPickerModel::WindowId).toString(), QString("first"));
+    QCOMPARE(model->index(1, 0).data(WindowPickerModel::WindowId).toString(), QString("second"));
+    QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(search->hasActiveFocus());
+    QCOMPARE(search->property("selectedText").toString(), workflow.windowSearch());
+    QTest::keyClick(window, Qt::Key_J);
+    QTest::keyClick(window, Qt::Key_K);
+    QCOMPARE(workflow.windowSearch(), QString("jk"));
+    QCOMPARE(model->rowCount(), 0);
+    QTRY_VERIFY(empty->isVisible());
+    QCOMPARE(empty->property("text").toString(), QString("No matching windows"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QVERIFY(workflow.windowSearch().isEmpty());
+    QCOMPARE(model->rowCount(), 2);
+    QVERIFY(workflow.selectedWindow().isEmpty());
+    QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(list->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(cancel->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+    QVERIFY(list->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+    QVERIFY(search->hasActiveFocus());
+
+    workflow.setWindowSearch("ÉDI");
+    const auto rename = [&](const char* title) {
+      auto* handle = registry.handles.at(1);
+      ext_foreign_toplevel_handle_v1_send_title(handle, title);
+      ext_foreign_toplevel_handle_v1_send_done(handle);
+      wl_display_flush_clients(registry.display);
+    };
+    rename("My éditeur");
+    QTRY_COMPARE(model->rowCount(), 1);
+    QVERIFY(!capture->isEnabled());
+    QTest::keyClick(window, Qt::Key_Return);
+    QCOMPARE(workflow.page(), QString("picker"));
+    QTest::keyClick(window, Qt::Key_Down);
+    QVERIFY(list->hasActiveFocus());
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+    QTest::keyClick(window, Qt::Key_K);
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+    workflow.setWindowSearch("   ");
+    QCOMPARE(model->rowCount(), 2);
+    QVERIFY(workflow.selectedWindow().isEmpty());
+    workflow.setWindowSearch("éditeur");
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+    workflow.setWindowSearch("missing");
+    QVERIFY(workflow.selectedWindow().isEmpty());
+    QVERIFY(!capture->isEnabled());
+    workflow.selectWindow("second");
+    workflow.confirmWindow();
+    QCOMPARE(workflow.page(), QString("picker"));
+    workflow.setWindowSearch("Duplicate");
+    QCOMPARE(workflow.selectedWindow(), QString("first"));
+    QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Up);
+    QCOMPARE(workflow.selectedWindow(), QString("first"));
+    rename("Duplicate title");
+    QTRY_COMPARE(model->rowCount(), 2);
+    QTest::keyClick(window, Qt::Key_J);
+    QCOMPARE(workflow.selectedWindow(), QString("second"));
+    rename("Other");
+    QTRY_VERIFY(workflow.selectedWindow().isEmpty());
+    QVERIFY(!capture->isEnabled());
+    workflow.cancelPicker();
+    workflow.startCapture();
+    QTRY_VERIFY(window->isActive());
+    QVERIFY(workflow.windowSearch().isEmpty());
+    QVERIFY(search->property("text").toString().isEmpty());
+    QVERIFY(search->hasActiveFocus());
+    registry.closeFirst();
+    QTRY_COMPARE(workflow.unfilteredWindowCount(), 1);
+    ext_foreign_toplevel_handle_v1_send_closed(registry.handles.back());
+    wl_display_flush_clients(registry.display);
+    QTRY_COMPARE(workflow.unfilteredWindowCount(), 0);
+    QTRY_VERIFY(empty->isVisible());
+    QCOMPARE(empty->property("text").toString(), QString("No open windows"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QCOMPARE(workflow.page(), QString("launcher"));
   }
 
   void pickerSelectionSurvivesTitleChanges_data() {
@@ -986,6 +1145,7 @@ class SessionTest final : public QObject {
     QVERIFY(!capture->isEnabled());
     const auto contentY = list->property("contentY");
 
+    workflow.setWindowSearch("title");
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point);
     for (const auto* title : {"Updated title", "Another title", "Duplicate title"}) {
       auto* handle = registry.handles.at(1);
@@ -1032,6 +1192,7 @@ class SessionTest final : public QObject {
       workflow.startCapture();
       QTRY_VERIFY(window->isActive());
       QCOMPARE(workflow.selectedWindow(), QString());
+      QTest::keyClick(window, Qt::Key_Tab);
       QTest::keyClick(window, Qt::Key_J);
       QCOMPARE(workflow.selectedWindow(), QString("first"));
       QTest::keyClick(window, Qt::Key_K);
@@ -1041,6 +1202,7 @@ class SessionTest final : public QObject {
       workflow.startCapture();
       QTRY_VERIFY(window->isActive());
       QCOMPARE(workflow.selectedWindow(), QString());
+      QTest::keyClick(window, Qt::Key_Tab);
       QTest::keyClick(window, Qt::Key_K);
       QCOMPARE(workflow.selectedWindow(), QString("second"));
       QTest::keyClick(window, Qt::Key_J);
@@ -1062,6 +1224,8 @@ class SessionTest final : public QObject {
     QTRY_COMPARE(list->property("count").toInt(), 1);
     QCOMPARE(workflow.selectedWindow(), QString());
     QVERIFY(!capture->isEnabled());
+    workflow.confirmWindow();
+    QCOMPARE(workflow.page(), QString("picker"));
 
     if (!cli) {
       workflow.cancelPicker();
@@ -1099,6 +1263,13 @@ class SessionTest final : public QObject {
       QVERIFY(!cancel->property("hovered").toBool());
       QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, cancelPoint);
       QCOMPARE(workflow.page(), QString("launcher"));
+    } else {
+      QCOMPARE(workflow.windowSearch(), QString("title"));
+      QTest::keyClick(window, Qt::Key_Escape);
+      QVERIFY(workflow.windowSearch().isEmpty());
+      QTimer::singleShot(0, &workflow, [window] { QTest::keyClick(window, Qt::Key_Escape); });
+      QTimer::singleShot(2000, &workflow, [] { QCoreApplication::exit(42); });
+      QCOMPARE(QCoreApplication::exec(), 2);
     }
   }
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Improve reliability, capture usability, annotation workflows and visual consistency through six independently deliverable milestones. Preserve existing capture semantics, annotation colors, saved preferences and standalone compatibility.
+Improve reliability, capture usability, annotation workflows and visual consistency through seven independently deliverable milestones. Preserve existing capture semantics, annotation colors, saved preferences and standalone compatibility.
 
 ## Roadmap
 
@@ -14,6 +14,7 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M4 | Canvas navigation | Medium | Medium | [Complete](aidlc/2026-12-25-canvas-navigation.md) |
 | M5 | Theme compliance | High | Medium–Large | [Complete](aidlc/2026-12-26-theme-compliance.md) |
 | M6 | Accessibility and interaction polish | Medium | Small–Medium | [Complete](aidlc/2026-12-26-accessibility-interaction-polish.md) |
+| M7 | Window picker search and selection | High | Medium | [Complete](aidlc/2026-12-26-window-picker-search-selection.md) |
 
 ### M1 — Test reliability and isolation
 
@@ -75,13 +76,19 @@ Restore a deterministic test baseline before introducing UI changes.
 
 **Exit criterion:** Controls communicate their purpose consistently and remain usable at minimum window size with keyboard-only navigation.
 
+### M7 — Window picker search and selection
+
+- Focus search on opening, select the first match while typing and track selection by window ID during live updates.
+- Keep keyboard focus distinct from hover and solid accent selection. Maintain 4.5:1 contrast for both lines through hover and press.
+
+**Exit criterion:** Users can find and capture a window by keyboard or pointer from the launcher or CLI. Hidden or closed windows cannot be confirmed.
+
 ## Follow-up backlog
 
-These items remain separate from the six committed milestones until their value or technical feasibility is established.
+These items remain separate from the seven committed milestones until their value or technical feasibility is established.
 
 | Follow-up | Priority | Decision |
 |---|---|---|
-| Window picker search | Medium | Add filtering while preserving explicit selection and stable window identities. |
 | Capture countdown OSD | Medium | Continue the existing feasibility investigation. Require evidence that the countdown cannot enter captured pixels. |
 | Standalone color picker success feedback | Medium | Evaluate desktop notifications and their impact on repeated sampling. |
 | Color picker RGB representation | Low | Evaluate displaying conventional 0–255 integer values. |
@@ -89,7 +96,6 @@ These items remain separate from the six committed milestones until their value 
 | Minimum-height tool rail | Low | Measure actual target sizes and usability before redesigning. |
 | Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
 | Checkerboard rendering optimization | Low | Require profiling evidence before implementation. |
-| Window picker selection | High | Replace translucent outlined selection with solid accent and paired row content. Keep the keyboard cursor independent. |
 | Launcher and editor interaction states | High | Resolve hover, press, disabled and keyboard focus roles in the launcher, editor toolbar, tool rail and inspector. Verify selected text at 4.5:1. |
 | Editor color indicators | Medium | Check the color dialog marker, preset outlines and canvas handles over light, dark and saturated content. Preserve sample and annotation colors. |
 | Inspector border consistency | Low | Align separators, field borders and focus indications across the inspector and property popovers. |
@@ -98,7 +104,7 @@ These items remain separate from the six committed milestones until their value 
 
 - Renaming `HoloniightPalette`, which is the correct exported singleton.
 - Changing existing default annotation colors to match presets.
-- Automatically selecting the first window in the picker.
+- Automatically selecting a window when the picker first opens.
 - Removing the editor close button.
 - Introducing new UI frameworks or dependencies.
 - Changes to other HoloNight repositories.

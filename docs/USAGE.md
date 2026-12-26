@@ -2,6 +2,14 @@
 
 See the [README](../README.md) for installation and a first capture.
 
+## Choose a window
+
+Select **Window** in the launcher or run `holonight-screenshot --target window`. Search has focus and no window is selected when the picker opens. Start typing part of a title or application name. Each edit selects the first match and leaves focus in search, so you can keep typing, press **Enter** to capture it, or use **Down** and **Up** to choose another match before pressing **Enter**. Search ignores case and surrounding spaces. Clearing the query clears the selection. Press **Ctrl+F** to return to search and select the query.
+
+Click a row and choose **Capture**, or double-click to capture immediately. **Down** and **Up** move through the results from the list or search field. With no selection, Down starts at the first result and Up at the last. In the list, **J** and **K** also move down and up. In search they type normally.
+
+Use **Tab** and **Shift+Tab** to move between search, the list and the buttons. **Enter** captures the selection unless **Cancel** has focus. **Esc** clears the search first. With an empty search, Esc returns to the launcher or exits the CLI with status 2. Reopening starts with an empty search.
+
 ## Review and annotate a capture
 
 Use the left rail to select, move, or delete marks and to add pen strokes, rectangles, ellipses, arrows, text, number badges, and rectangular obscuring marks. The properties panel shows **Selected mark** when changes affect one annotation. **Tool defaults** changes are remembered for future marks. Undo and redo cover drawing, moves, deletes, property changes, and cropping.

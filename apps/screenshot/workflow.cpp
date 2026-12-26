@@ -383,6 +383,21 @@ void WindowPickerModel::reconcile(const QList<CaptureWindow>& windows) {
   }
 }
 
+void WindowPickerFilter::setQuery(const QString& query) {
+  const auto trimmed = query.trimmed();
+  if (query_ != trimmed) {
+    beginFilterChange();
+    query_ = trimmed;
+    endFilterChange(Direction::Rows);
+  }
+}
+
+bool WindowPickerFilter::filterAcceptsRow(int row, const QModelIndex& parent) const {
+  const auto index = sourceModel()->index(row, 0, parent);
+  return query_.isEmpty() || index.data(WindowPickerModel::Title).toString().contains(query_, Qt::CaseInsensitive) ||
+         index.data(WindowPickerModel::AppName).toString().contains(query_, Qt::CaseInsensitive);
+}
+
 class EditorExport final : public QThread {
  public:
   EditorExport(QString path, QImage snapshot, quint64 stateId)
@@ -400,6 +415,7 @@ class EditorExport final : public QThread {
 
 Workflow::Workflow(Options options)
     : options_(std::move(options)), config_(loadConfig()), launcher_(!options_.target && !options_.list) {
+  filteredWindows_.setSourceModel(&windows_);
   const QSettings state(statePath("editor.ini"), QSettings::IniFormat);
   toolSettingsVisible_ = state.value("tool_settings_visible", true).toBool();
   connect(&document_, &EditorDocument::toolDefaultChanged, this, saveToolDefault);
@@ -592,6 +608,7 @@ void Workflow::startCapture() {
     if (loadUi()) {
       pickerEntryPosition_.reset();
       setSelectedWindow({});
+      setWindowSearch({});
       refreshPicker();
       setPage(QStringLiteral("picker"));
     }
@@ -613,7 +630,30 @@ QList<CaptureWindow> Workflow::pickableWindows() const {
 }
 
 void Workflow::refreshPicker() {
+  const int previousCount = windows_.rowCount();
   windows_.reconcile(pickableWindows());
+  validateSelection();
+  if (previousCount != windows_.rowCount()) {
+    emit unfilteredWindowCountChanged();
+  }
+}
+
+void Workflow::setWindowSearch(const QString& search) {
+  if (windowSearch_ != search) {
+    windowSearch_ = search;
+    filteredWindows_.setQuery(search);
+    // Only a search edit should choose a new target. Live updates retain the selected ID.
+    const auto first = filteredWindows_.index(0, 0);
+    setSelectedWindow(search.trimmed().isEmpty() ? QString() : first.data(WindowPickerModel::WindowId).toString());
+    emit windowSearchChanged();
+  }
+}
+
+int Workflow::visibleWindowRow(const QString& id) const {
+  return filteredWindows_.mapFromSource(windows_.index(windows_.rowForId(id))).row();
+}
+
+void Workflow::validateSelection() {
   if (!selectedWindow_.isEmpty() && selectedWindowRow() < 0) {
     setSelectedWindow({});
   }
@@ -627,22 +667,22 @@ void Workflow::setSelectedWindow(const QString& id) {
 }
 
 void Workflow::selectWindow(const QString& id) {
-  if (page_ == "picker" && windows_.rowForId(id) >= 0) {
+  if (page_ == "picker" && visibleWindowRow(id) >= 0) {
     setSelectedWindow(id);
   }
 }
 
 void Workflow::moveSelection(int offset) {
-  const int count = windows_.rowCount();
+  const int count = filteredWindows_.rowCount();
   if (page_ == "picker" && count > 0 && offset != 0) {
     const int current = selectedWindowRow();
     const int row = current < 0 ? (offset > 0 ? 0 : count - 1) : std::clamp(current + offset, 0, count - 1);
-    selectWindow(windows_.idAt(row));
+    selectWindow(filteredWindows_.index(row, 0).data(WindowPickerModel::WindowId).toString());
   }
 }
 
 void Workflow::confirmWindow() {
-  if (page_ == "picker" && !selectedWindow_.isEmpty() && session_.containsWindow(selectedWindow_)) {
+  if (page_ == "picker" && selectedWindowRow() >= 0 && session_.containsWindow(selectedWindow_)) {
     captureAfterHide(selectedWindow_);
   }
 }
