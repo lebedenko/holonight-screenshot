@@ -167,8 +167,9 @@ class Picker final : public QObject {
     const QVariantMap hints{{QStringLiteral("urgency"), QVariant::fromValue(uchar{0})},
                             {QStringLiteral("suppress-sound"), true},
                             {QStringLiteral("transient"), true}};
-    message.setArguments({tr("HoloNight Color Picker"), uint{0}, QStringLiteral("holonight-color-picker"),
-                          tr("Copied %1 to clipboard.").arg(hex), QString{}, QStringList{}, hints, 1500});
+    const auto appName = tr("HoloNight Color Picker");
+    message.setArguments({appName, uint{0}, QStringLiteral("holonight-color-picker"), appName,
+                          tr("Copied %1 to clipboard.").arg(hex), QStringList{}, hints, 1500});
     // Clipboard success is final, regardless of the notification service's reply.
     auto* pending = new QDBusPendingCallWatcher(bus_.asyncCall(message, 1000), this);
     connect(pending, &QDBusPendingCallWatcher::finished, this, [] { QCoreApplication::exit(0); });

@@ -229,8 +229,8 @@ cp "$TEST_CLIPBOARD_DIR/input" "$TEST_CLIPBOARD_DIR/clipboard"
       QCOMPARE(args.at(0).toString(), "HoloNight Color Picker");
       QCOMPARE(args.at(1).toUInt(), 0U);
       QCOMPARE(args.at(2).toString(), "holonight-color-picker");
-      QCOMPARE(args.at(3).toString(), "Copied #A6FF00 to clipboard.");
-      QVERIFY(args.at(4).toString().isEmpty());
+      QCOMPARE(args.at(3).toString(), "HoloNight Color Picker");
+      QCOMPARE(args.at(4).toString(), "Copied #A6FF00 to clipboard.");
       QVERIFY(args.at(5).toStringList().isEmpty());
       const auto hints = qdbus_cast<QVariantMap>(args.at(6));
       QCOMPARE(hints.value("urgency").metaType(), QMetaType::fromType<uchar>());

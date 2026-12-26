@@ -49,7 +49,23 @@ inside the notification after another 1.6 seconds copied its background
 `#1E2836`. The third pick away from it again copied `#131A24`. Wait for the
 notification to clear before launching if it covers the target.
 
-The installed portal still embeds the previous fractional preview. The new
-labels were verified in this component. Deploying them in the portal requires
-a coordinated rebuild from the umbrella root. Notification duration, sound
+During the original trials the installed portal still embedded the fractional
+preview. The component tests verified the new labels. Notification duration, sound
 and history depend on the daemon.
+
+## Notification layout follow-up (2026-12-27)
+
+Status: Verified
+
+The user reported that manual checks passed and requested a separate title
+and body because the entire confirmation appeared in the title.
+
+- [x] Use `HoloNight Color Picker` as the title and `Copied #RRGGBB to clipboard.`
+  as the body. Preserve delivery behavior and clipboard content.
+- [x] Verify both fields on the private bus and inspect the rendered notification.
+
+The focused `color-picker` test passed. In headless Sway, HoloNight Shell
+showed the app name in bold with `Copied #131A24 to clipboard.` beneath it.
+The installed portal now showed `#131A24` and `RGB 19, 26, 36` together.
+After the serial run was terminated, `task test -- -j 4` passed all 12 suites.
+`task format-check` and `git diff --check` passed.
