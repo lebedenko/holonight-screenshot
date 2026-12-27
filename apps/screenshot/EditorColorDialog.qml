@@ -302,6 +302,7 @@ EditorPropertyPopover {
             }
             ComboBox {
                 id: mode
+                EditorFieldSurface { control: mode }
                 objectName: "editor-color-mode"
                 Accessible.name: qsTr("Color format")
                 model: ["Hex", "RGB", "HSV", "HSL"]
@@ -309,6 +310,7 @@ EditorPropertyPopover {
             }
             TextField {
                 id: hex
+                EditorFieldSurface { control: hex }
                 onAccepted: picker.apply()
                 objectName: "editor-color-hex"
                 Layout.fillWidth: true
@@ -326,6 +328,7 @@ EditorPropertyPopover {
                     Layout.preferredWidth: 48
                     Accessible.name: modelData
                     id: channel
+                    EditorFieldSurface { control: channel }
                     objectName: "editor-color-channel-" + index
                     onAccepted: picker.apply()
                     leftPadding: channelLabel.width + 10
@@ -356,6 +359,7 @@ EditorPropertyPopover {
             Label { text: qsTr("Opacity (%)") }
             TextField {
                 id: opacityField
+                EditorFieldSurface { control: opacityField }
                 onAccepted: picker.apply()
                 objectName: "editor-color-opacity"
                 Accessible.name: qsTr("Opacity percentage")

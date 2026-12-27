@@ -2,6 +2,7 @@
   <qresource prefix="/screenshot">
     <file>Launcher.qml</file>
     <file>InteractionSurface.qml</file>
+    <file>EditorFieldSurface.qml</file>
     <file>EditorIndicatorPalette.qml</file>
     <file>Editor.qml</file>
     <file>EditorProperties.qml</file>

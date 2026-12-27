@@ -39,7 +39,7 @@ ScrollView {
             Layout.fillWidth: true
             implicitHeight: 1
             Layout.topMargin: section.dividerSpacing
-            color: Qt.alpha(sidebar.palette.mid, 0.45)
+            color: sidebar.palette.mid
         }
         Label {
             text: section.title

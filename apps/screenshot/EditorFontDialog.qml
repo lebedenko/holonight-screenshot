@@ -79,6 +79,7 @@ EditorPropertyPopover {
         }
         TextField {
             id: search
+            EditorFieldSurface { control: search }
             objectName: "editor-font-search"
             Layout.fillWidth: true
             placeholderText: qsTr("Search font families")
@@ -90,7 +91,6 @@ EditorPropertyPopover {
             Layout.preferredHeight: 136
             control: families
             color: picker.palette.base
-            border.color: picker.palette.mid
             keyboardFocus: families.activeFocus && families.keyboardNavigation
             radius: 4
 
@@ -155,6 +155,7 @@ EditorPropertyPopover {
             Label { text: qsTr("Weight") }
             ComboBox {
                 id: weightBox
+                EditorFieldSurface { control: weightBox }
                 objectName: "editor-font-weight"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Font weight")
@@ -170,6 +171,7 @@ EditorPropertyPopover {
             }
             TextField {
                 id: sizeField
+                EditorFieldSurface { control: sizeField }
                 onAccepted: picker.apply()
                 rightPadding: sizeUnit.implicitWidth + 12
                 Label {
@@ -206,7 +208,6 @@ EditorPropertyPopover {
             Layout.preferredHeight: 76
             control: preview
             color: picker.palette.base
-            border.color: picker.palette.mid
             keyboardFocus: preview.activeFocus
             radius: 4
 
