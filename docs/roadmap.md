@@ -19,6 +19,7 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M9 | Editor color indicators and canvas visibility | Medium | Medium | [Complete](aidlc/2026-12-26-editor-color-indicators.md) |
 | M10 | Inspector border consistency | Low | Small | [Complete](aidlc/2026-12-27-inspector-borders.md) |
 | M11 | Space+drag canvas panning | Low | Small | [Complete](aidlc/2026-12-27-space-pan.md) |
+| M12 | Minimum-height tool rail | Low | Small | [Complete](aidlc/2026-12-27-rail-targets.md) |
 
 ### M1 — Test reliability and isolation
 
@@ -113,7 +114,6 @@ These items remain separate from the committed milestones until their value or t
 
 | Follow-up | Priority | Decision |
 |---|---|---|
-| Minimum-height tool rail | Low | Measure actual target sizes and usability before redesigning. |
 | Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
 | Checkerboard rendering optimization | Low | Require profiling evidence before implementation. |
 

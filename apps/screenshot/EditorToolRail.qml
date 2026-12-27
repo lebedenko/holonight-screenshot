@@ -51,6 +51,10 @@ Rectangle {
         icon.source: "qrc:/screenshot/icons/" + iconName + ".svg"
         icon.color: surface.foreground
         Accessible.name: text
+        onVisualFocusChanged: {
+            if (visualFocus)
+                viewport.reveal(button);
+        }
         ToolTip {
             objectName: "editor-rail-tooltip"
             x: button.width + 4
@@ -80,16 +84,49 @@ Rectangle {
     readonly property int inset: 8
     readonly property int buttonCount: annotationButtons.count + historyButtons.children.length + 1
     readonly property int gapCount: annotationButtons.count + 2
-    readonly property int buttonHeight: Math.max(0, Math.min(44, Math.floor(
-        (height - 2 * inset - gapCount * railButtons.spacing - divider.height) / buttonCount)))
+    readonly property int minimumTarget: 24
+    readonly property real available: height - 2 * inset - divider.height
+    readonly property int buttonHeight: Math.max(minimumTarget, Math.min(44, Math.floor(
+        (available - gapCount * railButtons.spacing) / buttonCount)))
+
+    Flickable {
+        id: viewport
+        objectName: "editor-rail-viewport"
+        anchors.fill: parent
+        anchors.margins: rail.inset
+        contentWidth: width
+        contentHeight: railButtons.height
+        interactive: rail.available < rail.buttonCount * rail.minimumTarget
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+
+        function reveal(button: Item) {
+            const top = button.mapToItem(contentItem, 0, 0).y;
+            contentY = Math.max(0, Math.min(top, Math.max(contentY, top + button.height - height)));
+        }
+
+        onHeightChanged: {
+            const item = Window.window?.activeFocusItem;
+            if (item instanceof RailButton)
+                Qt.callLater(reveal, item);
+        }
+
+        ScrollBar.vertical: ScrollBar {
+            parent: rail
+            anchors.right: parent.right
+            anchors.top: viewport.top
+            anchors.bottom: viewport.bottom
+            width: rail.inset
+            policy: viewport.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+        }
+    }
 
     Column {
         id: railButtons
-        anchors.top: parent.top
-        anchors.topMargin: rail.inset
-        anchors.horizontalCenter: parent.horizontalCenter
+        parent: viewport.contentItem
         width: 44
-        spacing: 4
+        spacing: Math.max(0, Math.min(4, Math.floor(
+            (rail.available - rail.buttonCount * rail.minimumTarget) / rail.gapCount)))
 
         Repeater {
             id: annotationButtons

@@ -4322,7 +4322,7 @@ text_font_size = 36
       QVERIFY(top.y() >= previousBottom);
       QCOMPARE(top.x(), 8);
       QCOMPARE(button->width(), 44);
-      QVERIFY(button->height() >= 20);
+      QVERIFY(button->height() >= 24);
       previousBottom = top.y() + button->height();
       QVERIFY(previousBottom <= rail->height());
     }
@@ -4380,6 +4380,20 @@ text_font_size = 36
     click(redo);
     QVERIFY(undo->isEnabled() && !redo->isEnabled());
     QCOMPARE(document->crop(), QRect(10, 10, 140, 80));
+
+    // Simulate a large footer taking progressively more of the available height.
+    auto* railViewport = rail->findChild<QQuickItem*>("editor-rail-viewport");
+    QVERIFY(railViewport);
+    rail->setHeight(350);
+    QCOMPARE(crop->height(), 24);
+    QVERIFY(!railViewport->property("interactive").toBool());
+    rail->setHeight(300);
+    QCOMPARE(crop->height(), 24);
+    QVERIFY(railViewport->property("interactive").toBool());
+    undo->forceActiveFocus(Qt::TabFocusReason);
+    QVERIFY(undo->mapToItem(railViewport, {0, undo->height()}).y() <= railViewport->height());
+    buttons.first()->forceActiveFocus(Qt::BacktabFocusReason);
+    QCOMPARE(railViewport->property("contentY").toReal(), 0);
     window->resize(originalSize);
 
     document->setTool(screenshot::EditorDocument::Pen);
