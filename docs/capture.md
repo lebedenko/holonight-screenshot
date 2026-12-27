@@ -86,7 +86,7 @@ The app-local editor document stores the original capture, an ordered list of ma
 |---|---|
 | `?` | Open Keyboard shortcuts |
 | Ctrl+Wheel | Zoom at the pointer |
-| Middle-button drag | Pan with any idle tool |
+| Middle-button drag or Space + left drag on the focused canvas | Pan with any idle tool |
 | `Ctrl++`, `Ctrl+-` | Step through the toolbar zoom levels |
 | `Ctrl+0` | Restore Fit |
 | `S`, `P`, `R`, `E` | Select, Pen, Rectangle, Ellipse |
@@ -101,7 +101,7 @@ Canvas zoom uses the existing 12.5%–400% levels. From Fit, each direction sele
 
 The canvas maps the pointer (or viewport center for controls and shortcuts) through scroll offsets, centered raster position, scale and crop origin. It clamps margins to the nearest source point and synchronously restores that point after scaling. Each axis scrolls only within its own bounds. Fitting axes remain centered at zero offset. Fit resets both axes.
 
-Ctrl+Wheel and middle drag share the shortcut restrictions below. Middle drag uses viewport deltas even above handles and margins, blocks concurrent drawing and zoom, and ends on release or grab loss. Navigation changes only the view and remains available during asynchronous export without changing the submitted snapshot.
+Ctrl+Wheel and both pan gestures share the shortcut restrictions below. With the canvas focused, hold Space before pressing the left button to pan. Releasing Space during the drag keeps the pan active until you release the button. Panning uses viewport deltas even above handles and margins, blocks concurrent drawing and zoom, and ends on release or grab loss. Navigation changes only the view and remains available during asynchronous export without changing the submitted snapshot.
 
 Tool, zoom, and help shortcuts are inactive during an edit or gesture, while an editable field has focus, or while an editor popup is open. Zoom in accepts both a dedicated Plus key and Plus typed with Shift.
 
@@ -131,7 +131,7 @@ The shared PNG encoder streams saves to QSaveFile for atomic replacement. The di
 
 The tests deliver timer expiry directly and use a colored grid to check frame delivery, cursor forwarding, cancellation, failure and late events. A mixed-scale mosaic checks pixels on either side of the recorded output boundary. The same negative-origin, rotated mixed-scale fixture verifies the crop across raster edge 1920 and color metadata retention. Selection tests exercise redraw, release, cancellation, clips and gap-only rectangles. Annotation tests cover gesture commit and discard, Undo, redraw, confirmation gating, preview/export alignment at a mixed-scale seam, clipping and profile retention.
 
-Fake helpers exercise the live provider stages, including a rotated mixed-scale layout, fractional canvas clipping, PNG decoding, child errors and deadlines, layout changes and cancellation. The [README](../README.md) gives a temporary Hyprland shortcut for checking that the delayed capture preserves an open menu and a stationary tooltip while the source application keeps focus.
+Fake helpers exercise the live provider stages, including a rotated mixed-scale layout, fractional canvas clipping, PNG decoding, child errors and deadlines, layout changes and cancellation. The [developer guide](DEVELOPMENT.md#check-delayed-region-capture-on-hyprland) gives a temporary Hyprland shortcut for checking that the delayed capture preserves an open menu and a stationary tooltip while the source application keeps focus.
 
 When the portal becomes a second consumer, extract capture and selection into an installed package and test both consumers against it. The portal milestone owns authorization before acquisition and advertising the Screenshot interface once Screenshot and PickColor both work.
 

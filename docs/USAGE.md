@@ -64,7 +64,9 @@ Bind `holonight-screenshot --region` to one compositor shortcut. Drag out a regi
 
 The launcher and CLI region captures with `--output` or `--editor` offer **Capture** and **Cancel**. **Enter** confirms and **Shift+Enter** has no action. The launcher follows its **Open annotation editor** checkbox. With `--output PATH` alone, the CLI saves directly to that path. With `--editor --output PATH`, the CLI opens the editor and writes to that path when you choose **Save**.
 
-Use `--delay-ms N` for a delay in milliseconds (0–2147483647) and `--include-cursor` to request the pointer. The delay starts after any launcher or window picker hides. Screen and Active Window clipboard and direct-save captures use no GUI. PNG output replaces the destination atomically. Direct CLI captures exit with status 0 on success, 1 on error, or 2 when the region selector or window picker is canceled. Help and version work outside a Wayland session.
+Use `--delay-ms N` for a delay in milliseconds (0–2147483647) and `--include-cursor` to request the pointer. The delay starts after any launcher or window picker hides. For Region, the desktop freezes when the delay expires. Screen and Active Window clipboard and direct-save captures open no application window. Even these commands can show a countdown badge for delays of at least 500 ms on supported compositors. The badge clears before capture.
+
+PNG output replaces the destination atomically. Direct CLI captures exit with status 0 on success, 1 on error, or 2 when the region selector or window picker is canceled. Help and version work outside a Wayland session.
 
 ## Wayland support
 

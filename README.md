@@ -2,9 +2,9 @@
 
 HoloNight Screenshot captures and annotates screenshots on Wayland and provides a command-line interface for shortcuts and scripts.
 
-![Decorated HoloNight Screenshot launcher showing Region, Window, and Screen capture options](docs/screenshots/launcher.png)
+![Launcher with Region selected, no delay and both checkboxes off](docs/screenshots/launcher.png)
 
-*HoloNight Screenshot launcher with Region selected*
+*Choose Region, Window or Screen, then set a delay, include the cursor or open the editor after capture.*
 
 ## Install
 
@@ -29,12 +29,16 @@ Qt 6.11+, LayerShellQt 6.6+, toml++, libwayland-client, `wayland-scanner`, and
 the `wayland-protocols` XML files. See the [developer guide](docs/DEVELOPMENT.md#build-and-run)
 for the Qt modules and package notes.
 
-Download the `holonight-screenshot-<version>.tar.gz` release asset from the
+Download the `holonight-screenshot-<version>.tar.gz` archive and `SHA256SUMS` from the
 [latest release](https://github.com/lebedenko/holonight-screenshot/releases/latest).
-Extract it and run the installer from the extracted source directory without `sudo`.
+In the download directory, replace `<version>` with the downloaded version. Verify the archive and run the installer without `sudo`.
 
 ```sh
-./scripts/install.sh
+archive='holonight-screenshot-<version>.tar.gz'
+awk -v file="$archive" '$2 == file' SHA256SUMS | sha256sum --check &&
+    tar -xzf "$archive" &&
+    cd "${archive%.tar.gz}" &&
+    ./scripts/install.sh
 ```
 
 Launch the apps from the desktop menu or add `~/.local/bin` to your shell's `PATH`
@@ -50,20 +54,28 @@ The launcher supports Hyprland, Sway, and labwc. Available targets depend on the
 Open **HoloNight Screenshot** from the desktop menu or run `holonight-screenshot` without arguments. Choose a target, set a delay or include the cursor if needed, then select **Capture**.
 
 - **Region** freezes the desktop. Each display shows a hint until you start dragging. Drag to select an area across one or more displays, then move or resize it as needed. Press **Enter** or click **Capture** to confirm using the launcher's **Open annotation editor** setting. Press **Esc** to cancel.
-- **Window** opens a live picker. Use the arrow keys and Enter to select a window.
+- **Window** opens a live picker. Type part of a title or application name to select the first match. Use **Up** and **Down** to change the selection, then press **Enter**.
 - **Screen** captures the entire desktop across all displays.
 
 By default, Capture copies a PNG to the clipboard, submits a notification, and exits. The launcher remembers your target, delay, cursor, and editor settings. Delay presets are **None**, **3 s**, **5 s**, and **10 s**. On first launch, the delay is **None** and cursor capture and the editor are unchecked.
 
-The Capture button shows the selected delay, for example **Capture (3 s)**. Press **Esc** to close the launcher. If capture fails, details open automatically. Press **Esc** to dismiss them, then **Enter** to retry or **Esc** again to close. The warning button reopens the details.
+The Capture button shows the selected delay, for example **Capture (3 s)**. On supported compositors, a countdown badge shows the remaining seconds and disappears before capture.
 
-![Frozen region overlay on a sample Wayland desktop with Copy and Open in editor visible](docs/screenshots/region-overlay.png)
+Press **Esc** to close the launcher. If capture fails, details open automatically. Press **Esc** to dismiss them, then **Enter** to retry or **Esc** again to close. The warning button reopens the details.
 
 ### Review and annotate a capture
 
-Check **Open annotation editor** before capturing to crop, mark up, blur, or redact the image. Choose **Copy** or **Save** to export the result. Closing the editor manually returns to the launcher with the same settings. See the [editor guide](docs/USAGE.md#review-and-annotate-a-capture) for controls and shortcuts.
+Check **Open annotation editor** before capturing to crop, mark up, blur, or redact the image. Double-click a text box or an Annotation Box label to edit it. Select a mark to change its properties in the sidebar.
 
-![Decorated HoloNight Screenshot annotation editor showing a Ghostty terminal on the desktop with the Ellipse tool selected](docs/screenshots/annotation-editor.png)
+Use **Ctrl+Wheel** to zoom at the pointer. Pan with the middle mouse button or hold **Space** and drag with the left button on the focused canvas. Press **Ctrl+0** to fit the image.
+
+**Copy** and **Save** export a snapshot in the background. You can keep editing while the PNG is encoded. Export again to include later changes.
+
+Closing the editor manually returns to the launcher with the same settings. See the [editor guide](docs/USAGE.md#review-and-annotate-a-capture) for controls and shortcuts.
+
+![An arrow and a selected ellipse highlight Saturday’s 32 km on a weekly distance chart. The inspector shows fill, stroke and width.](docs/screenshots/annotation-editor.png)
+
+*The inspector shows Selected mark when changes apply to the highlighted ellipse.*
 
 ## Command line
 
@@ -74,7 +86,11 @@ holonight-screenshot --target area --delay-ms 3000 --output capture.png
 holonight-screenshot --editor
 ```
 
-With `--region` alone, press **Enter** to copy the selection or **Shift+Enter** to open it in the annotation editor. In the delayed example, **Enter** saves directly to `capture.png`.
+With `--region` alone, press **Enter** to copy the selection or **Shift+Enter** to open it in the annotation editor. In the delayed example, the desktop freezes after three seconds. Select a region and press **Enter** to save directly to `capture.png`.
+
+![A frozen chart selected with resize handles above Copy, Open in editor and Cancel](docs/screenshots/region-overlay.png)
+
+*With `--region` alone, choose whether to copy or annotate after selecting the area.*
 
 <a id="list-targets"></a>
 Run `holonight-screenshot --list-targets` to see the targets available in your session. See the [CLI reference](docs/USAGE.md#command-line) for all options and exit codes.
