@@ -20,6 +20,7 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M10 | Inspector border consistency | Low | Small | [Complete](aidlc/2026-12-27-inspector-borders.md) |
 | M11 | Space+drag canvas panning | Low | Small | [Complete](aidlc/2026-12-27-space-pan.md) |
 | M12 | Minimum-height tool rail | Low | Small | [Complete](aidlc/2026-12-27-rail-targets.md) |
+| M13 | [Performance baseline](performance-v0.2.0.md) | Medium | Medium | [Complete](aidlc/2026-12-27-performance-baseline.md) |
 
 ### M1 — Test reliability and isolation
 
@@ -115,7 +116,10 @@ These items remain separate from the committed milestones until their value or t
 | Follow-up | Priority | Decision |
 |---|---|---|
 | Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
-| Checkerboard rendering optimization | Low | Require profiling evidence before implementation. |
+| Faster lossless PNG encoding | High | Benchmark compression, size and pixel fidelity. Encoding dominates export time. |
+| Mixed-scale acquisition | High | Separate acquisition, transport and decoding costs before changing capture. |
+| Canvas recomposition | Medium | Prototype incremental updates and verify against full renders. |
+| Checkerboard rendering optimization | Low | Investigate tiling. The [profile](performance-v0.2.0.md) measured about 3 ms of potential savings. |
 
 ### Explicitly excluded
 
