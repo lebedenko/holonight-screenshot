@@ -18,6 +18,7 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M8 | Launcher and editor interaction states | High | Medium–Large | [Complete](aidlc/2026-12-26-launcher-editor-interaction-states.md) |
 | M9 | Editor color indicators and canvas visibility | Medium | Medium | [Complete](aidlc/2026-12-26-editor-color-indicators.md) |
 | M10 | Inspector border consistency | Low | Small | [Complete](aidlc/2026-12-27-inspector-borders.md) |
+| M11 | Space+drag canvas panning | Low | Small | [Complete](aidlc/2026-12-27-space-pan.md) |
 
 ### M1 — Test reliability and isolation
 
@@ -112,7 +113,6 @@ These items remain separate from the committed milestones until their value or t
 
 | Follow-up | Priority | Decision |
 |---|---|---|
-| Space+drag canvas panning | Low | Reassess after middle-button panning ships. |
 | Minimum-height tool rail | Low | Measure actual target sizes and usability before redesigning. |
 | Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
 | Checkerboard rendering optimization | Low | Require profiling evidence before implementation. |

@@ -17,7 +17,7 @@ FocusScope {
     readonly property bool dialogOpen: closeConfirmation.visible || modalEditorOpen
     readonly property bool modalEditorOpen: keyboardHelp.visible || propertiesPanel.dialogOpen
     onModalEditorOpenChanged: workflow.setEditorDialogOpen(modalEditorOpen)
-    readonly property bool toolAndZoomShortcutsEnabled: !canvas.middlePanning && navigationEnabled
+    readonly property bool toolAndZoomShortcutsEnabled: !canvas.dragPanning && navigationEnabled
     readonly property bool navigationEnabled: !document.busy && !textFocused
         && !zoom.popup.visible && !propertiesPanel.controlPopupOpen && !editor.dialogOpen
 
@@ -84,11 +84,24 @@ FocusScope {
     focus: true
     Component.onCompleted: forceActiveFocus()
 
-    Keys.onReleased: event => canvas.checkWheelModifier(event.key)
+    Keys.onReleased: event => {
+        canvas.checkWheelModifier(event.key);
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat && canvas.spaceHeld) {
+            canvas.spaceHeld = false;
+            event.accepted = true;
+        }
+    }
     Keys.priority: Keys.AfterItem
     Keys.onPressed: event => {
         canvas.checkWheelModifier(event.key);
-        if (canvas.middlePanning || editor.document.tool !== 0 || editor.document.busy || editor.textFocused
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat && event.modifiers === Qt.NoModifier
+                && editor.navigationEnabled && (editor.Window.window.activeFocusItem === editor
+                    || editor.Window.window.activeFocusItem === canvas)) {
+            canvas.spaceHeld = true;
+            event.accepted = true;
+            return;
+        }
+        if (canvas.dragPanning || editor.document.tool !== 0 || editor.document.busy || editor.textFocused
                 || zoom.popup.visible || editor.dialogOpen || (event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier)
             return;
 
@@ -477,6 +490,7 @@ FocusScope {
                         [qsTr("Fit"), fitShortcut.nativeText],
                         [qsTr("Zoom at pointer"), qsTr("Ctrl+Wheel"), true],
                         [qsTr("Pan with any tool"), qsTr("Middle-button drag"), true],
+                        [qsTr("Pan with Space"), qsTr("Space + left drag"), true],
                         [qsTr("Pan in Select mode"), qsTr("Arrow keys or H, J, K, L"), true]
                     ]
                 }
@@ -521,7 +535,7 @@ FocusScope {
             ComboBox {
                 id: zoom
                 objectName: "editor-zoom"
-                enabled: !canvas.middlePanning
+                enabled: !canvas.dragPanning
                 Accessible.name: qsTr("Zoom")
                 ToolTip.text: qsTr("Zoom level — Fit (%1)").arg(fitShortcut.nativeText)
                 ToolTip.delay: 500

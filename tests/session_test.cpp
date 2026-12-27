@@ -2613,6 +2613,17 @@ text_font_size = 36
       const auto before = offset();
       pan(center, {-4, -6});
       QCOMPARE(offset(), before + QPointF(4, 6));
+      viewport->parentItem()->forceActiveFocus();
+      QTest::keyPress(window, Qt::Key_Space);
+      auto* drag = window->findChild<QQuickItem*>("editor-pan-drag");
+      QVERIFY(drag);
+      QCOMPARE(drag->cursor().shape(), Qt::OpenHandCursor);
+      QTest::mousePress(window, Qt::LeftButton, {}, scene(center));
+      QCOMPARE(drag->cursor().shape(), Qt::ClosedHandCursor);
+      QTest::mouseMove(window, scene(center) + QPoint(4, 6));
+      QTest::keyRelease(window, Qt::Key_Space);
+      QTest::mouseRelease(window, Qt::LeftButton, {}, scene(center) + QPoint(4, 6));
+      QCOMPARE(offset(), before);
       QCOMPARE(document->tool(), tool);
       QVERIFY(!document->busy());
       QVERIFY(document->dirty() && document->canUndo() && !document->canRedo());
@@ -2628,6 +2639,15 @@ text_font_size = 36
       QCOMPARE(index(), 5);
       QCOMPARE(offset(), before);
     };
+    QTest::keyPress(window, Qt::Key_Space);
+    QTest::mousePress(window, Qt::LeftButton, {}, start);
+    QVERIFY(window->mouseGrabberItem());
+    window->mouseGrabberItem()->ungrabMouse();
+    QTest::mouseMove(window, end);
+    QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+    QTest::keyRelease(window, Qt::Key_Space);
+    QCOMPARE(document->render(), original);
+    QVERIFY(!document->busy());
     auto* width = window->findChild<QQuickItem*>("editor-stroke-width");
     QVERIFY(width);
     auto* field = width->property("contentItem").value<QQuickItem*>();
@@ -4014,7 +4034,7 @@ text_font_size = 36
       for (auto* child : item->childItems()) self(self, child);
     };
     collect(collect, scroll);
-    for (auto label : {"Zoom at pointer", "Ctrl+Wheel", "Pan with any tool", "Middle-button drag",
+    for (auto label : {"Zoom at pointer", "Ctrl+Wheel", "Pan with any tool", "Middle-button drag", "Space + left drag",
                        "Apply color or font size field", "Apply color or font draft"})
       QVERIFY(labels.contains(label));
     auto* list = scroll->property("contentItem").value<QQuickItem*>();

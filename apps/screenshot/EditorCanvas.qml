@@ -8,8 +8,23 @@ Rectangle {
 
     required property var document
     required property bool navigationEnabled
-    onNavigationEnabledChanged: canvasWheel.remainder = 0
-    readonly property bool middlePanning: middleDrag.pressed
+    property bool spaceHeld: false
+    onNavigationEnabledChanged: {
+        canvasWheel.remainder = 0;
+        if (!navigationEnabled)
+            spaceHeld = false;
+    }
+    Connections {
+        target: canvas.Window.window
+        function onActiveChanged() {
+            if (!canvas.Window.window.active)
+                canvas.spaceHeld = false;
+        }
+        function onActiveFocusItemChanged() {
+            canvas.spaceHeld = false;
+        }
+    }
+    readonly property bool dragPanning: panDrag.pressed
     required property bool showGuides
     readonly property bool textInputFocused: draftInput.activeFocus
     signal editorFocusRequested()
@@ -42,7 +57,7 @@ Rectangle {
     readonly property int zoomOutIndex: zoomLevels.filter(level => level < scaleFactor).length
 
     function zoomTo(index: int, anchor = Qt.point(viewport.width / 2, viewport.height / 2)) {
-        if (middlePanning || index === zoomIndex)
+        if (dragPanning || index === zoomIndex)
             return;
 
         const view = document.view;
@@ -368,12 +383,16 @@ Rectangle {
     }
 
     MouseArea {
-        id: middleDrag
+        id: panDrag
         anchors.fill: parent
-        acceptedButtons: Qt.MiddleButton
-        enabled: canvas.navigationEnabled && !pointerArea.pressed
+        objectName: "editor-pan-drag"
+        // Keep the grab until button release even when Space is released first.
+        acceptedButtons: Qt.MiddleButton | (canvas.spaceHeld || pressed ? Qt.LeftButton : Qt.NoButton)
+        hoverEnabled: canvas.spaceHeld
+        onCanceled: canvas.spaceHeld = false
+        enabled: canvas.navigationEnabled && !pointerArea.pressed && (canvas.Window.window?.active ?? false)
         preventStealing: true
-        cursorShape: pressed ? Qt.ClosedHandCursor : undefined
+        cursorShape: pressed ? Qt.ClosedHandCursor : canvas.spaceHeld ? Qt.OpenHandCursor : undefined
         property point lastPoint
 
         onPressed: mouse => {
@@ -402,7 +421,7 @@ Rectangle {
             if (modifiers !== event.modifiers || event.phase === Qt.ScrollBegin)
                 remainder = 0;
             modifiers = event.modifiers;
-            if (canvas.middlePanning)
+            if (canvas.dragPanning)
                 return;
             if (!horizontal && (event.modifiers & Qt.ControlModifier)) {
                 event.accepted = true;

@@ -16,9 +16,9 @@ Use the left rail to select, move, or delete marks and to add pen strokes, recta
 
 The canvas opens at **Fit**. Use **Ctrl+Wheel** to zoom around the pointer. Over a margin, zoom follows the nearest image edge. The toolbar, percentage list and **Ctrl++** or **Ctrl+-** keep the center in view until you reach an edge. **Ctrl+0** fits and centers the whole image.
 
-Drag with the middle mouse button to pan with any tool, even over a selected mark or resize handle. Scroll normally or use **Shift+Wheel** to pan horizontally. Shift takes priority over Ctrl. In **Select**, you can also drag empty image space or use the arrow keys or **H/J/K/L**.
+Drag with the middle mouse button or hold **Space** and drag with the left button on the focused canvas to pan with any tool, even over a selected mark or resize handle. Scroll normally or use **Shift+Wheel** to pan horizontally. Shift takes priority over Ctrl. In **Select**, you can also drag empty image space or use the arrow keys or **H/J/K/L**.
 
-Finish drawing, moving, resizing, editing text or cropping before using Ctrl+Wheel or middle drag. Close any popup or dialog and leave editable settings fields first. You can navigate while a copy or save runs.
+Finish drawing, moving, resizing, editing text or cropping before using Ctrl+Wheel, middle drag or Space+drag. Close any popup or dialog and leave editable settings fields first. You can navigate while a copy or save runs.
 
 Choose **Obscure** (B) and drag a rectangle. **Blur** softens the covered area. **Redact** replaces the covered source pixels with opaque black, including where the area intersects a blur or another mark. Select an existing obscuring mark to change its mode. Tooltips show the keyboard shortcuts.
 
