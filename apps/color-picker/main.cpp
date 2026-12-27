@@ -173,7 +173,8 @@ class Picker final : public QObject {
     // Clipboard success is final, regardless of the notification service's reply.
     auto* pending = new QDBusPendingCallWatcher(bus_.asyncCall(message, 1000), this);
     connect(pending, &QDBusPendingCallWatcher::finished, this, [] { QCoreApplication::exit(0); });
-  }
+    // The stack-owned Picker destroys its child watcher when the event loop exits.
+  }  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
 
   void fail(const QString& error) {
     done_ = true;
