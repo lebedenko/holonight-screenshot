@@ -9,6 +9,11 @@ assets=$(realpath -- "$1")
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 (cd "$assets" && sha256sum -c SHA256SUMS)
 
+image=$(<"$root/scripts/ci/image.txt")
+docker run --rm --network none -v "$assets:/assets:ro" \
+  -v "$root/scripts/ci/check_qt_dependencies.py:/check_qt_dependencies.py:ro" \
+  --entrypoint python3 "$image" /check_qt_dependencies.py /assets
+
 runtime_image=docker.io/library/archlinux@sha256:3c64b538588416593f69a1aebd2f2ec0f2541b29159f32556fa7def2167147a0
 docker run --rm --platform linux/amd64 -v "$assets:/assets:ro" \
   -v "$root/scripts/ci/check-release-runtime.sh:/check-release-runtime.sh:ro" \
@@ -17,7 +22,6 @@ if [[ $# == 2 ]]; then
   exit 0
 fi
 
-image=$(<"$root/scripts/ci/image.txt")
 # shellcheck disable=SC2016
 docker run --rm -v "$assets:/assets:ro" --entrypoint bash "$image" -euc '
   printf "%s\n" "Server = https://geo.mirror.pkgbuild.com/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist

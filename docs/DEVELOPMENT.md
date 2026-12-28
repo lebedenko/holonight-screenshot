@@ -110,6 +110,17 @@ Run `scripts/package-release.sh HEAD build/release-input` from a committed
 candidate to generate the source archive and the Arch recipe. Run `makepkg`
 as an unprivileged user in the generated recipe directory on Arch x86_64.
 
+Source builds and downstream CMake consumers require Qt 6.11 or newer.
+During packaging, `pkg-config` reports the build versions of `Qt6Core` and
+`Qt6Qml`. Their major.minor versions set the binary minimums for `qt6-base`
+and `qt6-declarative` respectively. A Qt 6.12.1 build requires both packages
+at 6.12 or newer. The `qt6-svg` dependency stays unversioned.
+
+After checksums pass, `scripts/ci/check-release-assets.sh` checks these
+minimums against `.BUILDINFO` and the ELF version requirements of Screenshot
+and Color Picker before installation. This offline check also runs with
+`--runtime-only`.
+
 GitHub-hosted Ubuntu runners build the package in a signature-verified Arch
 x86_64 cloud image. The VM uses KVM when available and QEMU software emulation
 otherwise. A separate runner verifies both downloads in clean Arch containers.
