@@ -15,8 +15,13 @@ install(TARGETS screenshot-capture EXPORT HolonightScreenshotTargets ARCHIVE DES
 install(FILES capture_session.h capture_frame.h capture_controller.h desktop_acquisition.h grim_acquisition.h
   annotations.h region_selection.h region_overlay.h png_encoder.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/holonight/screenshot)
 
-foreach(protocol ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture)
-  set(xml "${wayland_protocols_dir}/staging/${protocol}/${protocol}-v1.xml")
+foreach(protocol ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture
+    holonight-window-capture holonight-workspace-membership wlr-foreign-toplevel-management-unstable)
+  if(protocol MATCHES "^ext-")
+    set(xml "${wayland_protocols_dir}/staging/${protocol}/${protocol}-v1.xml")
+  else()
+    set(xml "${PROJECT_SOURCE_DIR}/protocols/${protocol}-v1.xml")
+  endif()
   if(NOT EXISTS "${xml}")
     message(FATAL_ERROR "Wayland protocol XML not found: ${xml}")
   endif()

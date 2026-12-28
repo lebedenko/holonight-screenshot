@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<protocol name="holonight_window_capture_v1">
+  <interface name="holonight_window_capture_manager_v1" version="1">
+    <description summary="isolated window snapshots">
+      Create an ext image source for a live foreign toplevel. Each source
+      fixes its own composition policy. Use an image-copy session with
+      matching paint_cursors policy. A closed or denied source is inert.
+      Shadows, resize extents and unrelated windows are always excluded.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <enum name="options" bitfield="true">
+      <entry name="decorations" value="1" summary="include server frame if present"/>
+      <entry name="cursor" value="2" summary="include pointer if over target"/>
+    </enum>
+    <request name="create_source">
+      <arg name="id" type="new_id" interface="ext_image_capture_source_v1"/>
+      <arg name="handle" type="object" interface="ext_foreign_toplevel_handle_v1"/>
+      <arg name="options" type="uint" enum="options"/>
+    </request>
+  </interface>
+  <interface name="holonight_desktop_capture_manager_v1" version="1">
+    <description summary="desktop snapshot before software pointer composition">
+      The source covers the current output layout at its largest scale,
+      upright with black gaps. The pointer is composited once when requested.
+      Requires output and image copy privileges independently of window access.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="create_source">
+      <arg name="id" type="new_id" interface="ext_image_capture_source_v1"/>
+      <arg name="cursor" type="uint" summary="one to include, zero to exclude"/>
+    </request>
+  </interface>
+</protocol>

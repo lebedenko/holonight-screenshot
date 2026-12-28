@@ -45,6 +45,9 @@ class GrimAcquisition final : public DesktopAcquisition {
   DesktopMapping mapping_;
   QSize canvas_;
   QByteArray png_;
+  std::unique_ptr<CaptureSession> desktopSession_;
+  std::unique_ptr<DesktopAcquisition> snapshot_;
+  std::optional<CaptureFrame> desktopFrame_;
   QString pendingFailure_;
   bool layoutFailure_ = false;
 };

@@ -39,6 +39,9 @@ class CaptureFrame {
   [[nodiscard]] QImage magnifySrgb(QPointF desktopPoint) const;
 
  private:
+  friend class WaylandAcquisition;
+  friend class GrimAcquisition;
+  CaptureFrame() = default;
   [[nodiscard]] const OutputGeometry* outputAt(QPointF point) const;
   [[nodiscard]] std::optional<QPoint> rasterPixel(QPointF point) const;
 

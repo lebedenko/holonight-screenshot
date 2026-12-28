@@ -4,6 +4,8 @@ See the [README](../README.md) for installation and a first capture.
 
 ## Choose a window
 
+On HoloNight Desktop, select **Window** and enable **Include window decorations** for the compositor titlebar, buttons and borders. The checkbox starts off. The launcher remembers it independently and disables it when unavailable. Client-drawn frames remain part of the image either way. Fullscreen windows have no server frame. Shadows and invisible resize regions are excluded.
+
 Select **Window** in the launcher or run `holonight-screenshot --target window`. Search has focus and no window is selected when the picker opens. Start typing part of a title or application name. Each edit selects the first match and leaves focus in search, so you can keep typing, press **Enter** to capture it, or use **Down** and **Up** to choose another match before pressing **Enter**. Search ignores case and surrounding spaces. Clearing the query clears the selection. Press **Ctrl+F** to return to search and select the query.
 
 Click a row and choose **Capture**, or double-click to capture immediately. **Down** and **Up** move through the results from the list or search field. With no selection, Down starts at the first result and Up at the last. In the list, **J** and **K** also move down and up. In search they type normally.
@@ -58,6 +60,7 @@ If you close during export, the editor waits for it to finish. On success, the u
 | `holonight-screenshot --output PATH` | Save a Screen capture directly. Combine with a target to save that target directly. |
 | `holonight-screenshot --editor [--output PATH]` | Open the annotation editor. Defaults to Screen. With a path, Save writes to it when invoked. |
 | `holonight-screenshot --target active-window --output PATH` | Save the window focused when the delay expires. Active Window is CLI-only and supports clipboard output, direct save, and the editor. |
+| `holonight-screenshot --target active-window --include-decorations --include-cursor --output window.png` | Capture a framed window with the pointer if it is over the target. The decoration flag also works with `--target window`. Unsupported compositors reject the flag. |
 | `holonight-screenshot --list-targets` | Print the session’s supported target names as a JSON array. |
 
 Bind `holonight-screenshot --region` to one compositor shortcut. Drag out a region, then press **Enter** or click **Copy** to copy the crop and exit. Press **Shift+Enter** or click **Open in editor** to annotate it. The clipboard stays untouched until you choose **Copy** in the editor. Choose **Save** to export to a file. **Esc** cancels region selection.
@@ -70,15 +73,18 @@ PNG output replaces the destination atomically. Direct CLI captures exit with st
 
 ## Wayland support
 
-Screen and Region require `grim`, an output capture protocol, and the layout helper below. Region also requires layer-shell for the selection overlay. Window captures directly through the compositor’s foreign toplevel list, image source, image-copy, and shared-memory protocols. Active Window requires `grim -T`, the foreign toplevel list and image-copy protocols, and the focus helper below. Run [`holonight-screenshot --list-targets`](#command-line) for the capabilities available in your current session.
+Screen and Region use the layout helper below and either the HoloNight Desktop snapshot protocol or `grim` with output capture. Region also requires layer-shell for the selection overlay. Window captures directly through the compositor’s foreign toplevel list, image source, image-copy, and shared-memory protocols. On Hyprland and Sway, Active Window requires `grim -T`, the foreign toplevel list and image-copy protocols, and the focus helper below. Run [`holonight-screenshot --list-targets`](#command-line) for the capabilities available in your current session.
 
 | Compositor | Target prerequisites | Tested configurations and limitations |
 | --- | --- | --- |
+| HoloNight Desktop | `wlr-randr --json` for layout. Native focus and capture protocols for Active Window. | Optional server frames and independent cursor settings on M13b. |
 | Hyprland | `hyprctl` for layout and Active Window | Hyprland 0.57.2 nested at 1× and previously at 1×/2×. In the nested software-cursor test, the pointer appeared with both policies in the app and direct grim. |
 | Sway | `wlr-randr --json` for layout and `swaymsg` for Active Window | Sway 1.12 headless at 1× verified large PNG clipboard persistence after exit. Earlier headless checks covered region capture at 1×/1.5×. |
 | labwc | `wlr-randr --json` for layout. Window is available when its protocols are present. | Headless 1×/2× region selection and physical 1.25×/1.5× crop, mark alignment, cancellation, and cable disconnect and reconnect recovery were verified. Active Window is unavailable. |
 
 See the [Wayland validation record](aidlc/2026-12-09-wayland-capture-validation.md) for the test conditions and results.
+
+On Sway 1.12 and stock labwc 0.20.3 with wlroots 0.20.3, a software cursor can persist in Screen and Region after an inclusive capture. Native window sources can omit the requested cursor. Check the captured image before sharing.
 
 ## Configuration and state
 

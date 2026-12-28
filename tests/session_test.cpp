@@ -4,6 +4,9 @@
 #include "ext-image-capture-source-server.h"
 #include "ext-image-copy-capture-server.h"
 #include "grim_acquisition.h"
+#include "holonight-window-capture-server.h"
+#include "holonight-workspace-membership-server.h"
+#include "wlr-foreign-toplevel-management-unstable-server.h"
 #include "workflow.h"
 
 #include <QAccessible>
@@ -196,6 +199,75 @@ struct Registry {
     ext_foreign_toplevel_handle_v1_send_title(handle, "Duplicate title");
     ext_foreign_toplevel_handle_v1_send_app_id(handle, "test.app");
     ext_foreign_toplevel_handle_v1_send_done(handle);
+  }
+
+  uint32_t snapshotOptions = 0;
+  int activeCount = 1;
+  QByteArray focusId = "second";
+
+  void advertiseDesktop() {
+    wl_global_create(
+        display, &holonight_window_capture_manager_v1_interface, 1, this,
+        [](wl_client* client, void* data, uint32_t, uint32_t id) {
+          auto* manager = wl_resource_create(client, &holonight_window_capture_manager_v1_interface, 1, id);
+          static const struct holonight_window_capture_manager_v1_interface requests{
+              .destroy = destroyResource,
+              .create_source = [](wl_client* client, wl_resource* manager, uint32_t id, wl_resource* handle,
+                                  uint32_t flags) {
+                auto& self = *static_cast<Registry*>(wl_resource_get_user_data(manager));
+                self.snapshotOptions = flags;
+                self.capturedId = self.windowIds.value(handle);
+                auto* source = wl_resource_create(client, &ext_image_capture_source_v1_interface, 1, id);
+                static const struct ext_image_capture_source_v1_interface sourceRequests{.destroy = destroyResource};
+                wl_resource_set_implementation(source, &sourceRequests, nullptr, nullptr);
+              }};
+          wl_resource_set_implementation(manager, &requests, data, nullptr);
+        });
+    wl_global_create(display, &zwlr_foreign_toplevel_manager_v1_interface, 1, this,
+                     [](wl_client* client, void* data, uint32_t, uint32_t id) {
+                       auto* manager = wl_resource_create(client, &zwlr_foreign_toplevel_manager_v1_interface, 1, id);
+                       auto& self = *static_cast<Registry*>(data);
+                       for (int i = 0; i < 2; ++i) {
+                         auto* handle = wl_resource_create(client, &zwlr_foreign_toplevel_handle_v1_interface, 1, 0);
+                         static const auto requests = [] {
+                           struct zwlr_foreign_toplevel_handle_v1_interface impl{};
+                           impl.destroy = destroyResource;
+                           return impl;
+                         }();
+                         wl_resource_set_implementation(handle, &requests, i == 0 ? data : nullptr, nullptr);
+                         zwlr_foreign_toplevel_manager_v1_send_toplevel(manager, handle);
+                         wl_array states;
+                         wl_array_init(&states);
+                         if (i < self.activeCount) {
+                           *static_cast<uint32_t*>(wl_array_add(&states, sizeof(uint32_t))) =
+                               ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
+                         }
+                         zwlr_foreign_toplevel_handle_v1_send_state(handle, &states);
+                         wl_array_release(&states);
+                         zwlr_foreign_toplevel_handle_v1_send_done(handle);
+                       }
+                     });
+    wl_global_create(
+        display, &holonight_workspace_membership_v1_interface, 2, this,
+        [](wl_client* client, void* data, uint32_t, uint32_t id) {
+          auto* membership = wl_resource_create(client, &holonight_workspace_membership_v1_interface, 2, id);
+          static const struct holonight_workspace_membership_v1_interface requests{
+              .destroy = destroyResource,
+              .observe =
+                  [](wl_client* client, wl_resource*, uint32_t id, wl_resource* handle) {
+                    auto* obs = wl_resource_create(client, &holonight_workspace_observation_v1_interface, 2, id);
+                    static const struct holonight_workspace_observation_v1_interface impl{destroyResource, nullptr,
+                                                                                          nullptr};
+                    wl_resource_set_implementation(obs, &impl, nullptr, nullptr);
+                    auto* registry = static_cast<Registry*>(wl_resource_get_user_data(handle));
+                    holonight_workspace_observation_v1_send_assignment(obs, "desktop", 0);
+                    holonight_workspace_observation_v1_send_capture_identifier(
+                        obs, registry ? registry->focusId.constData() : "first");
+                    holonight_workspace_observation_v1_send_done(obs);
+                  },
+              .subscribe_layout = nullptr};
+          wl_resource_set_implementation(membership, &requests, data, nullptr);
+        });
   }
 
   void advertiseCapture(bool source = true, bool copy = true, bool shm = true) {
@@ -536,6 +608,7 @@ class SessionTest final : public QObject {
       settings.setValue("target", "area");
       settings.setValue("delayMs", 10000);
       settings.setValue("includeCursor", true);
+      settings.setValue("includeDecorations", true);
       settings.sync();
       QCOMPARE(settings.status(), QSettings::NoError);
     }
@@ -561,6 +634,7 @@ class SessionTest final : public QObject {
     QCOMPARE(settings.value("target").toString(), QString("window"));
     QCOMPARE(settings.value("delayMs").toInt(), 10000);
     QVERIFY(settings.value("includeCursor").toBool());
+    QVERIFY(settings.value("includeDecorations").toBool());
   }
 
   void slowProbe() {
@@ -745,6 +819,39 @@ class SessionTest final : public QObject {
     QVERIFY(captured.isEmpty());
   }
 
+  void desktopFocusAtExpiry() {
+    Registry registry;
+    registry.advertiseWindows(true);
+    registry.advertiseCapture();
+    registry.advertiseDesktop();
+    QVERIFY(registry.connectInProcess());
+    CaptureSession session;
+    QSignalSpy discovered(&session, &CaptureSession::discovered);
+    session.discover();
+    QTRY_COMPARE(discovered.size(), 1);
+    QCOMPARE(session.capabilities().focus, FocusLookup::HoloNight);
+    QVERIFY(session.capabilities().supports(CaptureTarget::ActiveWindow));
+    QVERIFY(session.capabilities().decorations);
+    registry.focusId = "first";
+    auto acquisition = session.activeWindowAcquisition(true);
+    CaptureController controller(*acquisition, std::chrono::milliseconds(25), CursorPolicy::Include);
+    QSignalSpy result(&controller, &CaptureController::captured);
+    registry.focusId = "second";
+    QTRY_COMPARE(result.size(), 1);
+    QCOMPARE(registry.capturedId, "second");
+    QCOMPARE(registry.snapshotOptions, 3U);
+    QCOMPARE(registry.cursorOptions, 1U);
+    for (int count : {0, 2, 1}) {
+      registry.activeCount = count;
+      registry.focusId = "closed";
+      auto invalid = session.activeWindowAcquisition();
+      QSignalSpy failed(invalid.get(), &DesktopAcquisition::failed);
+      invalid->start(CursorPolicy::Exclude);
+      QTRY_COMPARE(failed.size(), 1);
+      QCOMPARE(registry.frameRequests, 1);
+    }
+  }
+
   void focusAtExpiry_data() {
     QTest::addColumn<QString>("desktop");
     QTest::newRow("hyprland") << QString("Hyprland");
@@ -789,6 +896,7 @@ class SessionTest final : public QObject {
 
   void launcherRestoresEditorAndPresetDelay() {
     Registry registry;
+    registry.advertiseDesktop();
     registry.advertiseWindows(true);
     registry.advertiseCapture();
     QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
@@ -818,6 +926,9 @@ class SessionTest final : public QObject {
       launcher.setDelayMs(5000);
       launcher.setDelayMs(1234);
       QCOMPARE(launcher.delayMs(), 5000);
+      QVERIFY(!launcher.includeDecorations());
+      launcher.setIncludeDecorations(true);
+      QVERIFY(!launcher.includeCursor());
       launcher.setOpenEditor(true);
     }
 
@@ -826,6 +937,7 @@ class SessionTest final : public QObject {
     launcher.start();
     QCOMPARE(launcher.delayMs(), 5000);
     QVERIFY(launcher.openEditor());
+    QVERIFY(launcher.includeDecorations());
     QTRY_COMPARE(launcher.target(), QString("window"));
     launcher.startCapture();
     QCOMPARE(launcher.page(), QString("picker"));

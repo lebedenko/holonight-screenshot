@@ -57,7 +57,7 @@ Open **HoloNight Screenshot** from the desktop menu or run `holonight-screenshot
 - **Window** opens a live picker. Type part of a title or application name to select the first match. Use **Up** and **Down** to change the selection, then press **Enter**.
 - **Screen** captures the entire desktop across all displays.
 
-By default, Capture copies a PNG to the clipboard, submits a notification, and exits. The launcher remembers your target, delay, cursor, and editor settings. Delay presets are **None**, **3 s**, **5 s**, and **10 s**. On first launch, the delay is **None** and cursor capture and the editor are unchecked.
+By default, Capture copies a PNG to the clipboard, submits a notification, and exits. On HoloNight Desktop, **Include window decorations** adds the server frame to Window captures. It defaults off. The launcher remembers it separately from your target, delay, cursor, and editor settings. Delay presets are **None**, **3 s**, **5 s**, and **10 s**. On first launch, the delay is **None** and cursor capture and the editor are unchecked.
 
 The Capture button shows the selected delay, for example **Capture (3 s)**. On supported compositors, a countdown badge shows the remaining seconds and disappears before capture.
 
@@ -81,6 +81,7 @@ Closing the editor manually returns to the launcher with the same settings. See 
 
 ```sh
 holonight-screenshot --target screen
+holonight-screenshot --target active-window --include-decorations --output window.png
 holonight-screenshot --region
 holonight-screenshot --target area --delay-ms 3000 --output capture.png
 holonight-screenshot --editor

@@ -282,6 +282,14 @@ ApplicationWindow {
         }
 
         CheckBox {
+            objectName: "include-decorations"
+            text: qsTr("Include window decorations")
+            enabled: root.workflow.target === "window" && root.workflow.decorationsAvailable === true
+            checked: enabled && root.workflow.includeDecorations
+            onToggled: root.workflow.includeDecorations = checked
+        }
+
+        CheckBox {
             objectName: "open-editor"
             text: qsTr("Open annotation editor")
             checked: root.workflow.openEditor

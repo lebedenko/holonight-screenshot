@@ -34,6 +34,8 @@ std::optional<screenshot::Options> parseOptions(int argc, char** argv) {
   const QCommandLineOption delay(QStringLiteral("delay-ms"), QStringLiteral("Wait N milliseconds before capture."),
                                  QStringLiteral("N"), QStringLiteral("0"));
   const QCommandLineOption cursor(QStringLiteral("include-cursor"), QStringLiteral("Include the pointer."));
+  const QCommandLineOption decorations(QStringLiteral("include-decorations"),
+                                       QStringLiteral("Include server decorations for window or active-window."));
   const QCommandLineOption region(QStringLiteral("region"), QStringLiteral("Alias for --target area."));
   const QCommandLineOption target(QStringLiteral("target"),
                                   QStringLiteral("Capture screen, area, window, or active-window."),
@@ -41,11 +43,12 @@ std::optional<screenshot::Options> parseOptions(int argc, char** argv) {
   const QCommandLineOption list(QStringLiteral("list-targets"),
                                 QStringLiteral("Print supported targets as a JSON array."));
   const QCommandLineOption editor(QStringLiteral("editor"), QStringLiteral("Open the annotation editor."));
-  parser.addOptions({output, delay, cursor, region, target, list, editor});
+  parser.addOptions({output, delay, cursor, decorations, region, target, list, editor});
   parser.process(app);
 
   screenshot::Options options;
   options.path = parser.value(output);
+  options.decorations = parser.isSet(decorations);
   options.list = parser.isSet(list);
   options.editor = parser.isSet(editor);
   if (parser.values(output).size() > 1 || (parser.isSet(output) && options.path.isEmpty()) ||
@@ -53,8 +56,8 @@ std::optional<screenshot::Options> parseOptions(int argc, char** argv) {
     reportFailure(QStringLiteral("Specify --output PATH at most once. Positional arguments are invalid."));
     return std::nullopt;
   }
-  if (options.list && (parser.isSet(output) || parser.isSet(delay) || parser.isSet(cursor) || parser.isSet(region) ||
-                       parser.isSet(target) || options.editor)) {
+  if (options.list && (options.decorations || parser.isSet(output) || parser.isSet(delay) || parser.isSet(cursor) ||
+                       parser.isSet(region) || parser.isSet(target) || options.editor)) {
     reportFailure(QStringLiteral("--list-targets cannot be combined with capture options."));
     return std::nullopt;
   }
@@ -76,6 +79,10 @@ std::optional<screenshot::Options> parseOptions(int argc, char** argv) {
   } else if (!options.target &&
              (parser.isSet(output) || parser.isSet(delay) || parser.isSet(cursor) || options.editor)) {
     options.target = CaptureTarget::Screen;
+  }
+  if (options.decorations && options.target != CaptureTarget::Window && options.target != CaptureTarget::ActiveWindow) {
+    reportFailure(QStringLiteral("--include-decorations requires --target window or active-window."));
+    return std::nullopt;
   }
   bool validDelay = false;
   options.delayMs = parser.value(delay).toInt(&validDelay);

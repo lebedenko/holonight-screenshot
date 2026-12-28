@@ -24,6 +24,8 @@
 class FakeWorkflow final : public QObject {
   Q_OBJECT
   Q_PROPERTY(int delayMs MEMBER delayMs NOTIFY preferencesChanged)
+  Q_PROPERTY(bool decorationsAvailable MEMBER decorationsAvailable NOTIFY modesChanged)
+  Q_PROPERTY(bool includeDecorations MEMBER includeDecorations NOTIFY preferencesChanged)
   Q_PROPERTY(bool openEditor MEMBER openEditor NOTIFY preferencesChanged)
   Q_PROPERTY(bool includeCursor MEMBER includeCursor NOTIFY preferencesChanged)
   Q_PROPERTY(QString page MEMBER page NOTIFY pageChanged)
@@ -45,6 +47,8 @@ class FakeWorkflow final : public QObject {
   int unfilteredWindowCount() const { return pickerModel.rowCount(); }
   QString selectedWindow;
   int delayMs = 0;
+  bool decorationsAvailable = false;
+  bool includeDecorations = false;
   bool includeCursor = false;
   bool openEditor = false;
   int delay = -1;
@@ -269,6 +273,11 @@ class LauncherTest final : public QObject {
     QCOMPARE(capture->mapToScene(QPointF()), capturePosition);
     QVERIFY(heights.isEmpty() && widths.isEmpty() && minimumHeights.isEmpty() && captureMoves.isEmpty());
     QCOMPARE(capture->isEnabled(), !selected.isEmpty());
+    auto* decorations = find("include-decorations");
+    QVERIFY(decorations && !decorations->isEnabled());
+    workflow.decorationsAvailable = true;
+    workflow.publish(available, selected);
+    QCOMPARE(decorations->isEnabled(), selected == "window");
     for (const auto& name : {"area", "window", "screen"}) {
       auto* button = find(QStringLiteral("target-") + name);
       const bool supported = available.contains(name);

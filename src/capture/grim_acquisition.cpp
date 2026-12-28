@@ -229,6 +229,7 @@ void GrimAcquisition::start(CursorPolicy cursor) {
         run(QStringLiteral("swaymsg"), {QStringLiteral("-r"), QStringLiteral("-t"), QStringLiteral("get_tree")},
             layoutTimeoutMs);
         break;
+      case FocusLookup::HoloNight:
       case FocusLookup::None:
         fail(QStringLiteral("Active window lookup is unavailable in this session."));
         break;
@@ -236,6 +237,17 @@ void GrimAcquisition::start(CursorPolicy cursor) {
     return;
   }
   stage_ = Stage::Before;
+  // Portal requests have no launcher session. Discover just the output
+  // source on Qt's connection without enumerating application windows.
+  if (!session_ && wlr_ && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")) {
+    desktopSession_ = std::make_unique<CaptureSession>();
+    session_ = desktopSession_.get();
+    connect(session_, &CaptureSession::discovered, this, [this] {
+      if (stage_ == Stage::Before) queryLayout();
+    });
+    desktopSession_->discoverDesktop();
+    return;
+  }
   queryLayout();
 }
 
@@ -273,6 +285,8 @@ void GrimAcquisition::stop() {
   stage_ = Stage::Done;
   timeout_.stop();
   png_.clear();
+  desktopFrame_.reset();
+  if (snapshot_) snapshot_->cancel();
   if (process_.state() != QProcess::NotRunning) {
     process_.kill();
   }
@@ -366,6 +380,19 @@ void GrimAcquisition::finished(int exitCode, QProcess::ExitStatus status) {
     layout_ = std::move(layout->identity);
     mapping_ = std::move(layout->mapping);
     canvas_ = layout->canvas;
+    if (session_ && session_->capabilities().desktopSnapshot) {
+      stage_ = Stage::Capture;
+      snapshot_ = session_->desktopAcquisition();
+      connect(snapshot_.get(), &DesktopAcquisition::failed, this, &GrimAcquisition::fail);
+      connect(snapshot_.get(), &DesktopAcquisition::captured, this, [this](const CaptureFrame& frame) {
+        if (stage_ != Stage::Capture) return;
+        desktopFrame_ = frame;
+        stage_ = Stage::After;
+        queryLayout();
+      });
+      snapshot_->start(cursor_);
+      return;
+    }
     // Favor encoding speed for the temporary desktop PNG sent over the pipe.
     QStringList arguments{QStringLiteral("-s"), QString::number(mapping_.captureScale, 'g', scalePrecision),
                           QStringLiteral("-t"), QStringLiteral("png"),
@@ -387,6 +414,17 @@ void GrimAcquisition::finished(int exitCode, QProcess::ExitStatus status) {
   if (stage_ == Stage::Verifying) {
     stage_ = Stage::Done;
     emit layoutVerified();
+    return;
+  }
+  if (desktopFrame_) {
+    if (desktopFrame_->image().size() != canvas_) {
+      fail(QStringLiteral("Desktop capture returned an unexpected canvas size."));
+      return;
+    }
+    auto frame = std::move(*desktopFrame_);
+    frame.mapping_ = std::move(mapping_);
+    cancel();
+    emit captured(frame);
     return;
   }
   const auto image = QImage::fromData(png_, "PNG");

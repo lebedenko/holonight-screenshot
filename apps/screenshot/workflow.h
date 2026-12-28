@@ -33,6 +33,7 @@ struct Options {
   std::optional<CaptureTarget> target;
   bool list = false;
   bool editor = false;
+  bool decorations = false;
 };
 
 class WindowPickerModel final : public QAbstractListModel {
@@ -70,6 +71,8 @@ class Workflow final : public QObject {
   Q_PROPERTY(QVariantList modes READ modes NOTIFY modesChanged)
   Q_PROPERTY(int delayMs READ delayMs WRITE setDelayMs NOTIFY preferencesChanged)
   Q_PROPERTY(bool includeCursor READ includeCursor WRITE setIncludeCursor NOTIFY preferencesChanged)
+  Q_PROPERTY(bool includeDecorations READ includeDecorations WRITE setIncludeDecorations NOTIFY preferencesChanged)
+  Q_PROPERTY(bool decorationsAvailable READ decorationsAvailable NOTIFY modesChanged)
   Q_PROPERTY(QString target READ target NOTIFY modesChanged)
   Q_PROPERTY(QAbstractItemModel* windows READ windows CONSTANT)
   Q_PROPERTY(QString windowSearch READ windowSearch WRITE setWindowSearch NOTIFY windowSearchChanged)
@@ -94,6 +97,9 @@ class Workflow final : public QObject {
   QString target() const;
   int delayMs() const { return options_.delayMs; }
   bool includeCursor() const { return options_.cursor == CursorPolicy::Include; }
+  bool includeDecorations() const { return options_.decorations; }
+  bool decorationsAvailable() const { return ready_ && session_.capabilities().decorations; }
+  void setIncludeDecorations(bool include);
   void setDelayMs(int delay);
   void setIncludeCursor(bool include);
   QAbstractItemModel* windows() { return &filteredWindows_; }

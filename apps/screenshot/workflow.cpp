@@ -507,6 +507,10 @@ void Workflow::start() {
       return;
     }
 
+    if (options_.decorations && !decorationsAvailable()) {
+      failed(QStringLiteral("This compositor does not support --include-decorations."));
+      return;
+    }
     const auto reason = session_.capabilities().reason(*options_.target);
     if (!reason.isEmpty()) {
       failed(reason);
@@ -537,6 +541,7 @@ void Workflow::loadPreferences() {
   options_.delayMs = validDelay && presetDelay(delay) ? delay : 0;
   options_.cursor =
       settings.value("includeCursor").toString() == "true" ? CursorPolicy::Include : CursorPolicy::Exclude;
+  options_.decorations = settings.value("includeDecorations", false).toBool();
   options_.editor = settings.value("openEditor", false).toBool();
   emit preferencesChanged();
 }
@@ -564,6 +569,16 @@ void Workflow::setDelayMs(int delay) {
   }
   options_.delayMs = delay;
   savePreference("delayMs", delay);
+  emit preferencesChanged();
+}
+
+void Workflow::setIncludeDecorations(bool include) {
+  if (!launcher_ || !decorationsAvailable() || options_.target != CaptureTarget::Window ||
+      include == includeDecorations()) {
+    return;
+  }
+  options_.decorations = include;
+  savePreference("includeDecorations", include);
   emit preferencesChanged();
 }
 
@@ -724,7 +739,10 @@ void Workflow::captureAfterHide(const QString& id) {
 
 void Workflow::capture(const QString& id, CountdownOutput output) {
   if (*options_.target == CaptureTarget::Window) {
-    acquisition_ = session_.windowAcquisition(id);
+    acquisition_ = session_.windowAcquisition(id, options_.decorations && decorationsAvailable());
+  } else if (*options_.target == CaptureTarget::ActiveWindow &&
+             session_.capabilities().focus == FocusLookup::HoloNight) {
+    acquisition_ = session_.activeWindowAcquisition(options_.decorations);
   } else {
     acquisition_ = std::make_unique<GrimAcquisition>(session_, *options_.target);
   }

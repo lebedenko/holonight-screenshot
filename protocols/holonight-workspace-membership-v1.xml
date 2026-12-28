@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<protocol name="holonight_workspace_membership_v1">
+  <interface name="holonight_workspace_membership_v1" version="5">
+    <request name="destroy" type="destructor"/>
+    <request name="observe">
+      <description summary="observe one advertised window">
+        Existing observations survive manager destruction. A stale handle
+        produces an immediately closed observation.
+      </description>
+      <arg name="id" type="new_id" interface="holonight_workspace_observation_v1"/>
+      <arg name="handle" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </request>
+    <request name="subscribe_layout" since="4">
+      <arg name="id" type="new_id" interface="holonight_workspace_layout_v1"/>
+    </request>
+  </interface>
+  <interface name="holonight_workspace_observation_v1" version="5">
+    <request name="destroy" type="destructor"/>
+    <event name="assignment">
+      <description summary="initial or changed assignment">
+        The opaque ext-workspace ID is valid for the workspace lifetime.
+        Ignore it when pinned is 1 (visible on all workspaces).
+      </description>
+      <arg name="workspace" type="string"/>
+      <arg name="pinned" type="uint"/>
+    </event>
+    <event name="done">
+      <description summary="commit the pending assignment"/>
+    </event>
+    <event name="closed">
+      <description summary="terminal event, client should destroy this observation"/>
+    </event>
+    <event name="capture_identifier" since="2">
+      <description summary="paired ext_foreign_toplevel_handle_v1 identifier">
+        Sent with each assignment before done. Empty clears the mapping
+        without affecting membership. This event grants no capture access.
+      </description>
+      <arg name="identifier" type="string"/>
+    </event>
+    <request name="move_to_workspace" since="3">
+      <description summary="move this window without following it">
+        Both IDs are opaque ext-workspace IDs. Success is reported by
+        assignment and done. A closed observation remains terminal.
+      </description>
+      <arg name="source" type="string"/>
+      <arg name="destination" type="string"/>
+      <arg name="serial" type="uint" summary="client request cookie"/>
+    </request>
+    <event name="move_rejected" since="3">
+      <description summary="request refused without changing the assignment"/>
+      <arg name="serial" type="uint"/>
+    </event>
+    <request name="place" since="5">
+      <description summary="place without following">
+        Use the output lifetime and topology from the latest layout batch.
+        Coordinates specify the logical content origin. For managed states
+        the compositor retains the state and computes geometry. Success means
+        the compositor applied the request, not that a client has redrawn.
+      </description>
+      <arg name="source" type="string"/>
+      <arg name="destination" type="string"/>
+      <arg name="output_id" type="uint"/>
+      <arg name="topology" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="serial" type="uint"/>
+    </request>
+    <event name="placed" since="5">
+      <arg name="serial" type="uint"/>
+    </event>
+    <event name="placement_rejected" since="5">
+      <arg name="serial" type="uint"/>
+    </event>
+  </interface>
+  <interface name="holonight_workspace_layout_v1" version="5">
+    <description summary="complete logical desktop snapshots">
+      Each batch replaces the previous layout at done. Outputs and window
+      content use global logical coordinates. Windows are sent bottom to top
+      within each workspace. Pinned, minimized and unmapped views are omitted.
+      Ignore destroyed observations. An empty batch clears all placement
+      while locked or access is denied. This grants no capture permission.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <event name="output">
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+    <event name="window">
+      <arg name="observation" type="object" interface="holonight_workspace_observation_v1"/>
+      <arg name="workspace" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+    <event name="done"/>
+    <event name="output_details" since="5">
+      <description summary="identity and logical usable area of the preceding output"/>
+      <arg name="output_id" type="uint"/>
+      <arg name="topology" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+    <enum name="policy" since="5">
+      <entry name="fixed" value="0"/>
+      <entry name="floating" value="1"/>
+      <entry name="maximized" value="2"/>
+      <entry name="fullscreen" value="3"/>
+      <entry name="tiled" value="4"/>
+    </enum>
+    <event name="placement_policy" since="5">
+      <description summary="allowed placement for the preceding window"/>
+      <arg name="mode" type="uint" enum="policy"/>
+    </event>
+    <event name="tile_target" since="5">
+      <description summary="logical content rectangle for the preceding tiled window">
+        Sent once per compatible output. The compositor retains the edge or named region.
+      </description>
+      <arg name="output_id" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+  </interface>
+</protocol>

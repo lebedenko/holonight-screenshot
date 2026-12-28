@@ -33,8 +33,13 @@ if(NOT SCREENSHOT_USE_INSTALLED_CAPTURE)
   add_test(NAME countdown COMMAND countdown-test)
   set_tests_properties(countdown PROPERTIES TIMEOUT 20)
 
-  foreach(protocol ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture)
-    set(xml "${wayland_protocols_dir}/staging/${protocol}/${protocol}-v1.xml")
+  foreach(protocol ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture
+    holonight-window-capture holonight-workspace-membership wlr-foreign-toplevel-management-unstable)
+    if(protocol MATCHES "^ext-")
+      set(xml "${wayland_protocols_dir}/staging/${protocol}/${protocol}-v1.xml")
+    else()
+      set(xml "${PROJECT_SOURCE_DIR}/protocols/${protocol}-v1.xml")
+    endif()
     set(header "${CMAKE_CURRENT_BINARY_DIR}/${protocol}-server.h")
     add_custom_command(OUTPUT "${header}"
       COMMAND Wayland::Scanner server-header "${xml}" "${header}"

@@ -4,6 +4,9 @@
 #include "wayland-ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "wayland-ext-image-capture-source-v1-client-protocol.h"
 #include "wayland-ext-image-copy-capture-v1-client-protocol.h"
+#include "wayland-holonight-window-capture-v1-client-protocol.h"
+#include "wayland-holonight-workspace-membership-v1-client-protocol.h"
+#include "wayland-wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wayland_display_p.h"
 
 #include <QCryptographicHash>
@@ -275,6 +278,108 @@ class DisplaySync final : public QObject {
   wl_callback* callback_;
 };
 
+// Bind only at timer expiry. The first sync collects handles, the second
+// commits the identifier observations requested for those handles.
+class FocusSnapshot final {
+ public:
+  FocusSnapshot(zwlr_foreign_toplevel_manager_v1* manager, holonight_workspace_membership_v1* membership)
+      : manager_(manager), membership_(membership) {
+    static const zwlr_foreign_toplevel_manager_v1_listener listener{
+        .toplevel = [](void* data, auto*, auto* handle) { static_cast<FocusSnapshot*>(data)->observe(handle); },
+        .finished = [](void* data, auto*) { static_cast<FocusSnapshot*>(data)->finished_ = true; }};
+    zwlr_foreign_toplevel_manager_v1_add_listener(manager_, &listener, this);
+  }
+
+  ~FocusSnapshot() {
+    for (auto& [handle, row] : rows_) {
+      holonight_workspace_observation_v1_destroy(row.observation);
+      zwlr_foreign_toplevel_handle_v1_destroy(handle);
+    }
+    zwlr_foreign_toplevel_manager_v1_destroy(manager_);
+    holonight_workspace_membership_v1_destroy(membership_);
+  }
+
+  QString identifier() const {
+    if (finished_) {
+      return {};
+    }
+    const Row* active = nullptr;
+    for (const auto& [handle, row] : rows_) {
+      if (row.closed) {
+        continue;
+      }
+      if (!row.committed || row.dirty || (row.active && active)) {
+        return {};
+      }
+      if (row.active) {
+        active = &row;
+      }
+    }
+    return active ? active->id : QString();
+  }
+
+ private:
+  struct Row {
+    holonight_workspace_observation_v1* observation;
+    QString id, pending;
+    bool active = false, pendingActive = false, committed = false, dirty = true, closed = false;
+  };
+
+  void observe(zwlr_foreign_toplevel_handle_v1* handle) {
+    auto& row = rows_[handle];
+    static const zwlr_foreign_toplevel_handle_v1_listener listener{
+        .title = [](void*, auto*, const char*) {},
+        .app_id = [](void*, auto*, const char*) {},
+        .output_enter = [](void*, auto*, wl_output*) {},
+        .output_leave = [](void*, auto*, wl_output*) {},
+        .state =
+            [](void* data, auto*, wl_array* states) {
+              auto& row = *static_cast<Row*>(data);
+              row.dirty = true;
+              row.pendingActive = false;
+              const auto* values = static_cast<const uint32_t*>(states->data);
+              for (size_t i = 0; i < states->size / sizeof(uint32_t); ++i) {
+                row.pendingActive |= values[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
+              }
+            },
+        .done =
+            [](void* data, auto*) {
+              auto& row = *static_cast<Row*>(data);
+              row.active = row.pendingActive;
+              row.dirty = false;
+            },
+        .closed = [](void* data, auto*) { static_cast<Row*>(data)->closed = true; },
+        .parent = [](void*, auto*, zwlr_foreign_toplevel_handle_v1*) {}};
+    zwlr_foreign_toplevel_handle_v1_add_listener(handle, &listener, &row);
+    row.observation = holonight_workspace_membership_v1_observe(membership_, handle);
+    static const holonight_workspace_observation_v1_listener observation{
+        .assignment =
+            [](void* data, auto*, const char*, uint32_t) {
+              auto& row = *static_cast<Row*>(data);
+              row.committed = false;
+              row.pending.clear();
+            },
+        .done =
+            [](void* data, auto*) {
+              auto& row = *static_cast<Row*>(data);
+              row.id = row.pending;
+              row.committed = true;
+            },
+        .closed = [](void* data, auto*) { static_cast<Row*>(data)->closed = true; },
+        .capture_identifier = [](void* data, auto*,
+                                 const char* id) { static_cast<Row*>(data)->pending = QString::fromUtf8(id); },
+        .move_rejected = nullptr,
+        .placed = nullptr,
+        .placement_rejected = nullptr};
+    holonight_workspace_observation_v1_add_listener(row.observation, &observation, &row);
+  }
+
+  zwlr_foreign_toplevel_manager_v1* manager_;
+  holonight_workspace_membership_v1* membership_;
+  std::map<zwlr_foreign_toplevel_handle_v1*, Row> rows_;
+  bool finished_ = false;
+};
+
 class LayerShellMonitor final : public QObject {
  public:
   LayerShellMonitor(wl_display* display, QObject* context, std::function<void(bool)> discovered,
@@ -403,20 +508,24 @@ struct CaptureSession::State {
     const bool sway = swayDesktop || !qEnvironmentVariableIsEmpty("SWAYSOCK");
     capabilities.wlrLayout = !hypr && (has("zwlr_output_manager_v1") || sway || labwc);
 
-    if (hypr && helpers.hyprctl) {
+    if (has("holonight_workspace_membership_v1") && has("zwlr_foreign_toplevel_manager_v1")) {
+      capabilities.focus = FocusLookup::HoloNight;
+      capabilities.wlrLayout = true;
+    } else if (hypr && helpers.hyprctl) {
       capabilities.focus = FocusLookup::Hyprland;
     } else if (!hypr && !labwc && sway && helpers.swaymsg) {
       capabilities.focus = FocusLookup::Sway;
     }
 
+    capabilities.desktopSnapshot = has("holonight_desktop_capture_manager_v1") && has(copyManager) && shm;
     QString screen;
     QString active;
     if (!connectionError.isEmpty()) {
       screen = active = connectionError;
-    } else if (!helpers.grim) {
+    } else if (!helpers.grim && !capabilities.desktopSnapshot) {
       screen = active = QStringLiteral("grim is required.");
     } else {
-      if (!has("zwlr_screencopy_manager_v1") &&
+      if (!capabilities.desktopSnapshot && !has("zwlr_screencopy_manager_v1") &&
           !(has(copyManager) && has("ext_output_image_capture_source_manager_v1"))) {
         screen = QStringLiteral("The compositor does not provide output capture.");
       } else if (capabilities.wlrLayout && !has("zwlr_output_manager_v1")) {
@@ -438,6 +547,10 @@ struct CaptureSession::State {
     QString window = connectionError;
     if (window.isEmpty() && (!list || !has(toplevelSource) || !has(copyManager) || !has(wl_shm_interface.name))) {
       window = QStringLiteral("The compositor does not provide window capture.");
+    }
+    capabilities.decorations = window.isEmpty() && has("holonight_window_capture_manager_v1");
+    if (capabilities.focus == FocusLookup::HoloNight) {
+      active = window;
     }
     if (active.isEmpty() && capabilities.focus == FocusLookup::None) {
       active = QStringLiteral("Active window lookup is unavailable in this session.");
@@ -526,17 +639,18 @@ struct CaptureSession::State {
     helperThread.start();
   }
 
-  void discover() {
+  void discover(bool desktopOnly = false) {
     if (started) {
       return;
     }
     started = true;
+    desktopDiscovery = desktopOnly;
     display = qtDisplay();
     if (!display) {
       ownsDisplay = true;
       display = wl_display_connect(nullptr);
       if (!display) {
-        discoverHelpers();
+        helperReady = true;
         connectionFailed(QStringLiteral("Could not connect to Wayland."));
         return;
       }
@@ -554,14 +668,22 @@ struct CaptureSession::State {
       QObject::connect(write, &QSocketNotifier::activated, &owner, [this] { flush(); });
     }
 
-    discoverHelpers();
+    if (desktopOnly) {
+      helperReady = true;
+    } else {
+      discoverHelpers();
+    }
     registry = wl_display_get_registry(display);
     static const wl_registry_listener listener{
         .global =
-            [](void* data, wl_registry*, uint32_t name, const char* interface, uint32_t) {
+            [](void* data, wl_registry*, uint32_t name, const char* interface, uint32_t version) {
               auto& self = *static_cast<State*>(data);
+              if (QByteArrayView(interface) == "holonight_workspace_membership_v1" && version < 2) {
+                return;
+              }
               self.globals.insert(name, QByteArray(interface));
-              if (!self.list && self.globals.value(name) == ext_foreign_toplevel_list_v1_interface.name) {
+              if (!self.desktopDiscovery && !self.list &&
+                  self.globals.value(name) == ext_foreign_toplevel_list_v1_interface.name) {
                 self.bind(name);
               }
               if (!self.shm && self.globals.value(name) == wl_shm_interface.name) {
@@ -605,6 +727,7 @@ struct CaptureSession::State {
   QThread helperThread;
   HelperCapabilities helpers;
   QString connectionError;
+  bool desktopDiscovery = false;
   bool ownsDisplay = false;
   bool started = false;
   bool registryReady = false;
@@ -612,40 +735,104 @@ struct CaptureSession::State {
   bool published = false;
 };
 
-class WindowAcquisition final : public DesktopAcquisition {
+class WaylandAcquisition final : public DesktopAcquisition {
  public:
-  WindowAcquisition(CaptureSession& session, QString id) : session_(&session), id_(std::move(id)) {
+  WaylandAcquisition(const CaptureSession& session, CaptureTarget target, QString id = {}, bool decorations = false)
+      : session_(&session), id_(std::move(id)), decorations_(decorations), target_(target) {
     timeout_.setSingleShot(true);
     timeout_.setTimerType(Qt::PreciseTimer);
     connect(&timeout_, &QTimer::timeout, this, [this] { fail(QStringLiteral("Window capture timed out.")); });
   }
 
-  ~WindowAcquisition() override { cancel(); }
+  ~WaylandAcquisition() override { cancel(); }
 
   void start(CursorPolicy cursor) override {
     if (std::exchange(started_, true)) {
       return;
     }
-    if (!session_ || !session_->containsWindow(id_)) {
+    if (!session_) {
+      fail(QStringLiteral("Window session ended."));
+      return;
+    }
+    auto& state = *session_->state_;
+    connect(state.syncContext, &QObject::destroyed, this, [this] { cancel(); });
+    if (target_ != CaptureTarget::ActiveWindow) {
+      capture(cursor);
+      return;
+    }
+    if (state.capabilities.focus != FocusLookup::HoloNight || !state.has("holonight_workspace_membership_v1") ||
+        !state.has("zwlr_foreign_toplevel_manager_v1")) {
+      fail(QStringLiteral("Active window lookup is unavailable in this session."));
+      return;
+    }
+    auto* manager = bind<zwlr_foreign_toplevel_manager_v1>(zwlr_foreign_toplevel_manager_v1_interface);
+    auto* membership = bind<holonight_workspace_membership_v1>(holonight_workspace_membership_v1_interface, 2);
+    if (!manager || !membership) {
+      if (manager) zwlr_foreign_toplevel_manager_v1_destroy(manager);
+      if (membership) holonight_workspace_membership_v1_destroy(membership);
+      fail(QStringLiteral("Could not query window focus."));
+      return;
+    }
+    focus_ = std::make_unique<FocusSnapshot>(manager, membership);
+    syncFocus(cursor, false);
+  }
+
+ private:
+  void syncFocus(CursorPolicy cursor, bool observed) {
+    auto& state = *session_->state_;
+    focusSync_ = new DisplaySync(state.display, this, [this, cursor, observed](bool ok) {
+      focusSync_ = nullptr;
+      if (!focus_) return;
+      if (!ok) {
+        fail(QStringLiteral("Window focus lookup timed out."));
+      } else if (!observed) {
+        syncFocus(cursor, true);
+      } else {
+        id_ = focus_->identifier();
+        focus_.reset();
+        if (id_.isEmpty()) {
+          fail(QStringLiteral("There is no unique focused window with a capture ID."));
+          return;
+        }
+        capture(cursor);
+      }
+    });
+    state.flush();
+  }
+
+  void capture(CursorPolicy cursor) {
+    if (target_ != CaptureTarget::Screen && !session_->containsWindow(id_)) {
       fail(QStringLiteral("The selected window closed before capture."));
       return;
     }
     auto& state = *session_->state_;
-    auto* sourceManager = bind<ext_foreign_toplevel_image_capture_source_manager_v1>(
-        ext_foreign_toplevel_image_capture_source_manager_v1_interface);
     auto* copy = bind<ext_image_copy_capture_manager_v1>(ext_image_copy_capture_manager_v1_interface);
-    if (sourceManager && copy && state.shm && state.has(wl_shm_interface.name)) {
+    if (copy && state.shm && state.has(wl_shm_interface.name)) {
       const auto window =
           std::ranges::find_if(state.toplevels, [this](const auto& entry) { return entry.second.published.id == id_; });
-      source_ = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(sourceManager, window->first);
-      if (source_) {
-        const uint32_t options =
-            cursor == CursorPolicy::Include ? EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS : 0;
-        capture_ = ext_image_copy_capture_manager_v1_create_session(copy, source_, options);
+      const bool pointer = cursor == CursorPolicy::Include;
+      if (target_ == CaptureTarget::Screen) {
+        if (auto* manager =
+                bind<holonight_desktop_capture_manager_v1>(holonight_desktop_capture_manager_v1_interface)) {
+          source_ = holonight_desktop_capture_manager_v1_create_source(manager, pointer);
+          holonight_desktop_capture_manager_v1_destroy(manager);
+        }
+      } else if (decorations_ || state.capabilities.decorations) {
+        if (auto* manager = bind<holonight_window_capture_manager_v1>(holonight_window_capture_manager_v1_interface)) {
+          const uint32_t flags = (decorations_ ? HOLONIGHT_WINDOW_CAPTURE_MANAGER_V1_OPTIONS_DECORATIONS : 0) |
+                                 (pointer ? HOLONIGHT_WINDOW_CAPTURE_MANAGER_V1_OPTIONS_CURSOR : 0);
+          source_ = holonight_window_capture_manager_v1_create_source(manager, window->first, flags);
+          holonight_window_capture_manager_v1_destroy(manager);
+        }
+      } else if (auto* manager = bind<ext_foreign_toplevel_image_capture_source_manager_v1>(
+                     ext_foreign_toplevel_image_capture_source_manager_v1_interface)) {
+        source_ = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(manager, window->first);
+        ext_foreign_toplevel_image_capture_source_manager_v1_destroy(manager);
       }
-    }
-    if (sourceManager) {
-      ext_foreign_toplevel_image_capture_source_manager_v1_destroy(sourceManager);
+      if (source_) {
+        capture_ = ext_image_copy_capture_manager_v1_create_session(
+            copy, source_, pointer ? EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS : 0);
+      }
     }
     if (copy) {
       ext_image_copy_capture_manager_v1_destroy(copy);
@@ -655,42 +842,44 @@ class WindowAcquisition final : public DesktopAcquisition {
       fail(QStringLiteral("Could not start Wayland window capture."));
       return;
     }
-    connect(state.syncContext, &QObject::destroyed, this, [this] { cancel(); });
     connect(session_, &CaptureSession::windowsChanged, this, [this] {
-      if (capture_ && !session_->containsWindow(id_)) {
+      if (capture_ && target_ != CaptureTarget::Screen && !session_->containsWindow(id_)) {
         fail(QStringLiteral("The selected window closed during capture."));
       }
     });
     static const ext_image_copy_capture_session_v1_listener listener{
         .buffer_size =
             [](void* data, ext_image_copy_capture_session_v1*, uint32_t width, uint32_t height) {
-              auto& self = *static_cast<WindowAcquisition*>(data);
+              auto& self = *static_cast<WaylandAcquisition*>(data);
               self.pending_.width = width;
               self.pending_.height = height;
             },
         .shm_format = [](void* data, ext_image_copy_capture_session_v1*,
-                         uint32_t format) { static_cast<WindowAcquisition*>(data)->pending_.formats.insert(format); },
+                         uint32_t format) { static_cast<WaylandAcquisition*>(data)->pending_.formats.insert(format); },
         .dmabuf_device = [](void*, ext_image_copy_capture_session_v1*, wl_array*) {},
         .dmabuf_format = [](void*, ext_image_copy_capture_session_v1*, uint32_t, wl_array*) {},
         .done =
             [](void* data, ext_image_copy_capture_session_v1*) {
-              auto& self = *static_cast<WindowAcquisition*>(data);
+              auto& self = *static_cast<WaylandAcquisition*>(data);
               self.constraints_ = std::exchange(self.pending_, {});
               // The compositor can submit several batches in one dispatch, for example while resizing.
               QTimer::singleShot(0, &self, [&self] { self.requestFrame(); });
             },
         .stopped =
             [](void* data, ext_image_copy_capture_session_v1*) {
-              static_cast<WindowAcquisition*>(data)->fail(QStringLiteral("The compositor stopped window capture."));
+              static_cast<WaylandAcquisition*>(data)->fail(QStringLiteral("The compositor stopped window capture."));
             }};
     ext_image_copy_capture_session_v1_add_listener(capture_, &listener, this);
     timeout_.start(15000);
     state.flush();
   }
 
+ public:
   void cancel() override {
     started_ = true;
     timeout_.stop();
+    delete std::exchange(focusSync_, nullptr);
+    focus_.reset();
     const bool hadResources = source_ || capture_;
     if (frame_) {
       ext_image_copy_capture_frame_v1_destroy(std::exchange(frame_, nullptr));
@@ -714,17 +903,17 @@ class WindowAcquisition final : public DesktopAcquisition {
 
  private:
   template <typename Proxy>
-  Proxy* bind(const wl_interface& interface) {
+  Proxy* bind(const wl_interface& interface, uint32_t version = 1) {
     const auto& state = *session_->state_;
     const auto global = std::ranges::find(state.globals, QByteArray(interface.name));
     return global == state.globals.end()
                ? nullptr
-               : static_cast<Proxy*>(wl_registry_bind(state.registry, global.key(), &interface, 1));
+               : static_cast<Proxy*>(wl_registry_bind(state.registry, global.key(), &interface, version));
   }
 
   void fail(const QString& reason) {
     cancel();
-    emit failed(reason);
+    emit failed(target_ == CaptureTarget::Screen ? QStringLiteral("Desktop capture failed.") : reason);
   }
 
   void requestFrame() {
@@ -780,13 +969,13 @@ class WindowAcquisition final : public DesktopAcquisition {
     }
     static const ext_image_copy_capture_frame_v1_listener listener{
         .transform = [](void* data, ext_image_copy_capture_frame_v1*,
-                        uint32_t transform) { static_cast<WindowAcquisition*>(data)->transform_ = transform; },
+                        uint32_t transform) { static_cast<WaylandAcquisition*>(data)->transform_ = transform; },
         .damage = [](void*, ext_image_copy_capture_frame_v1*, int32_t, int32_t, int32_t, int32_t) {},
         .presentation_time = [](void*, ext_image_copy_capture_frame_v1*, uint32_t, uint32_t, uint32_t) {},
-        .ready = [](void* data, ext_image_copy_capture_frame_v1*) { static_cast<WindowAcquisition*>(data)->ready(); },
+        .ready = [](void* data, ext_image_copy_capture_frame_v1*) { static_cast<WaylandAcquisition*>(data)->ready(); },
         .failed =
             [](void* data, ext_image_copy_capture_frame_v1*, uint32_t) {
-              static_cast<WindowAcquisition*>(data)->fail(
+              static_cast<WaylandAcquisition*>(data)->fail(
                   QStringLiteral("The compositor rejected the window capture frame."));
             }};
     ext_image_copy_capture_frame_v1_add_listener(frame_, &listener, this);
@@ -843,11 +1032,18 @@ class WindowAcquisition final : public DesktopAcquisition {
       return;
     }
     cancel();
-    emit captured(CaptureFrame(image));
+    // readImage already detached the pixels from the Wayland buffer.
+    CaptureFrame result;
+    result.image_ = std::move(image);
+    emit captured(result);
   }
 
-  QPointer<CaptureSession> session_;
+  QPointer<const CaptureSession> session_;
   QString id_;
+  bool decorations_;
+  CaptureTarget target_;
+  std::unique_ptr<FocusSnapshot> focus_;
+  DisplaySync* focusSync_ = nullptr;
   QTimer timeout_;
   struct Constraints {
     QSet<uint32_t> formats;
@@ -869,8 +1065,18 @@ class WindowAcquisition final : public DesktopAcquisition {
   bool started_ = false;
 };
 
-std::unique_ptr<DesktopAcquisition> CaptureSession::windowAcquisition(QString id) {
-  return std::make_unique<WindowAcquisition>(*this, std::move(id));
+std::unique_ptr<DesktopAcquisition> CaptureSession::windowAcquisition(QString id, bool decorations) {
+  return std::make_unique<WaylandAcquisition>(*this, CaptureTarget::Window, std::move(id), decorations);
+}
+
+std::unique_ptr<DesktopAcquisition> CaptureSession::activeWindowAcquisition(bool decorations) {
+  return std::make_unique<WaylandAcquisition>(*this, CaptureTarget::ActiveWindow, QString(), decorations);
+}
+
+void CaptureSession::discoverDesktop() { state_->discover(true); }
+
+std::unique_ptr<DesktopAcquisition> CaptureSession::desktopAcquisition() const {
+  return std::make_unique<WaylandAcquisition>(*this, CaptureTarget::Screen);
 }
 
 CaptureSession::CaptureSession(QObject* parent) : QObject(parent), state_(std::make_unique<State>(*this)) {}
@@ -894,8 +1100,9 @@ QList<CaptureWindow> CaptureSession::windows() const {
 }
 
 bool CaptureSession::containsWindow(const QString& id) const {
-  return !id.isEmpty() &&
-         std::ranges::any_of(state_->toplevels, [&](const auto& entry) { return entry.second.published.id == id; });
+  return !id.isEmpty() && std::ranges::count_if(state_->toplevels, [&](const auto& entry) {
+                            return entry.second.published.id == id;
+                          }) == 1;
 }
 
 void CaptureSession::afterHide(QObject* context, std::function<void(bool)> done) {
