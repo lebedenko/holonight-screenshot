@@ -24,7 +24,7 @@ M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent inves
 | M12 | Minimum-height tool rail | Low | Small | [Complete](aidlc/2026-12-27-rail-targets.md) |
 | M13 | [Performance baseline](performance-v0.2.0.md) | Medium | Medium | [Complete](aidlc/2026-12-27-performance-baseline.md) |
 | M14 | [Local v0.2.0 release candidate](releases/v0.2.0.md) | High | Medium | [Verified](aidlc/2026-12-27-release-candidate.md) |
-| M15 | Binary Qt dependency correctness | Medium | Small | Planned |
+| M15 | Binary Qt dependency correctness | Medium | Small | [Complete](aidlc/2026-12-28-binary-qt-dependencies.md) |
 | M16 | Physical hardware qualification | High | Small–Medium | Planned |
 | M17 | Faster lossless PNG encoding | High | Medium | Planned |
 | M18 | Desktop acquisition profiling | High | Medium | Planned |

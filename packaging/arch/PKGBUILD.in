@@ -22,7 +22,23 @@ build() {
   cmake --build build
 }
 
+_qt_minor() {
+  local version
+  if ! version=$(pkg-config --modversion "$1") ||
+     [[ ! $version =~ ^6\.([1-9][0-9]+)\.[0-9]+$ ]] || (( BASH_REMATCH[1] < 11 )); then
+    echo "Expected $1 version 6.11.0 or newer in Qt 6, got '$version'" >&2
+    return 1
+  fi
+  printf '6.%s\n' "${BASH_REMATCH[1]}"
+}
+
 package() {
+  local base declarative
+  base=$(_qt_minor Qt6Core) || return 1
+  declarative=$(_qt_minor Qt6Qml) || return 1
+  depends=("${depends[@]/#qt6-base>=*/qt6-base>=$base}")
+  depends=("${depends[@]/#qt6-declarative>=*/qt6-declarative>=$declarative}")
+
   # shellcheck disable=SC2154 # makepkg supplies pkgdir.
   DESTDIR="$pkgdir" cmake --install build
 }
