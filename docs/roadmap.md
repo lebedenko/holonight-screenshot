@@ -1,8 +1,10 @@
-# HoloNight Screenshot — Quality and UX Roadmap
+# HoloNight Screenshot — Post-v0.2.0 Roadmap
 
 ## Overview
 
-Improve reliability, capture usability, annotation workflows and visual consistency through independently deliverable milestones. Preserve existing capture semantics, annotation colors, saved preferences and standalone compatibility.
+Focus the next cycle on performance, reliability, packaging correctness and targeted usability improvements. Preserve capture semantics, annotation fidelity, saved preferences, application defaults, standalone compatibility and the current UI architecture.
+
+M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent investigations and do not automatically block release. This roadmap commits to neither a release date nor a version bump.
 
 ## Roadmap
 
@@ -22,6 +24,14 @@ Improve reliability, capture usability, annotation workflows and visual consiste
 | M12 | Minimum-height tool rail | Low | Small | [Complete](aidlc/2026-12-27-rail-targets.md) |
 | M13 | [Performance baseline](performance-v0.2.0.md) | Medium | Medium | [Complete](aidlc/2026-12-27-performance-baseline.md) |
 | M14 | [Local v0.2.0 release candidate](releases/v0.2.0.md) | High | Medium | [Verified](aidlc/2026-12-27-release-candidate.md) |
+| M15 | Binary Qt dependency correctness | Medium | Small | Planned |
+| M16 | Physical hardware qualification | High | Small–Medium | Planned |
+| M17 | Faster lossless PNG encoding | High | Medium | Planned |
+| M18 | Desktop acquisition profiling | High | Medium | Planned |
+| M19 | Optional CLI countdown bypass | Medium | Small | Planned |
+| M20 | Export snapshot feedback | Medium | Small | Planned |
+| M21 | Incremental canvas rendering investigation | Medium | Large | Planned |
+| M22 | ThreadSanitizer investigation | Medium | Medium–Large | Planned |
 
 ### M1 — Test reliability and isolation
 
@@ -110,17 +120,141 @@ Restore a deterministic test baseline before introducing UI changes.
 - [Standalone Color Picker feedback](aidlc/2026-12-26-color-picker-feedback.md) requests a short desktop notification after copying.
 - [Shared PickColor preview](aidlc/2026-12-26-color-picker-feedback.md) displays integer RGB and hex from the same rounded channels.
 
+## Phase 1 — Release reliability
+
+### M15 — Binary Qt dependency correctness
+
+- Derive Arch binary package Qt dependency minimums from the build environment.
+- Preserve the Qt 6.11 source-build minimum.
+- Validate packaged ELF version requirements against declared dependencies.
+- Extend release verification to reject incompatible package metadata.
+
+**Exit criterion:** Generated binary packages declare compatible Qt runtime requirements. Automated release checks detect the mismatch identified in v0.2.0.
+
+### M16 — Physical hardware qualification
+
+Verify the remaining interactions on physical hardware running Wayland.
+
+- Multi-monitor pointer travel across fractional and integer scales.
+- Region selection across output boundaries.
+- Keyboard focus, window selection and canvas navigation.
+- Live appearance changes with active editor interactions.
+- GPU frame pacing during drawing, resizing, zooming and export.
+
+Record compositor, GPU, display geometry, scale factors and observed behavior. Retain the [verified countdown results](aidlc/2026-12-26-countdown-implementation.md).
+
+**Exit criterion:** Physical verification results are documented, with reproducible defects tracked separately and any unavailable configurations explicitly identified.
+
+## Phase 2 — Capture and export performance
+
+### M17 — Faster lossless PNG encoding
+
+Use the [v0.2.0 performance baseline](performance-v0.2.0.md) to evaluate improvements.
+
+- Benchmark alternative lossless PNG compression settings.
+- Compare clipboard and file export independently.
+- Test flat UI, source code, photographs, noisy images and mixed-scale desktops.
+- Measure encoding latency, CPU time, output size and peak memory.
+- Verify decoded pixels, alpha, color profiles, clipboard lifetime and snapshot isolation.
+- Adopt faster settings only when measurements demonstrate a worthwhile improvement with acceptable storage and memory costs.
+
+**Exit criterion:** Reproducible benchmarks establish the preferred encoding settings. Any implemented optimization preserves output correctness and editor responsiveness.
+
+### M18 — Desktop acquisition profiling
+
+Identify the dominant contributors to Screen and Region acquisition latency.
+
+- Measure layout discovery, grim acquisition, PNG transport, decoding and scaling separately.
+- Compare single-output, multiple-output and mixed-scale configurations.
+- Include comparable raster sizes to isolate scaling overhead.
+- Control compositor repaint timing and host contention.
+- Evaluate improvements within the existing backend before considering replacement.
+
+**Exit criterion:** A reproducible profiling report identifies the dominant costs and recommends evidence-backed optimizations. Cross-output pixel correctness remains verified.
+
+Backend replacement requires a separate architectural decision.
+
+## Phase 3 — Workflow improvements
+
+### M19 — Optional CLI countdown bypass
+
+Add the CLI-only `--no-countdown` option.
+
+```bash
+holonight-screenshot --target screen \
+    --delay-ms 3000 --no-countdown \
+    --output screenshot.png
+```
+
+- Preserve the requested capture delay.
+- Skip countdown surface creation and dismissal acknowledgement.
+- Support all delayed CLI capture targets, including editor workflows.
+- Treat the flag as harmless when no countdown would otherwise appear.
+- Preserve existing launcher behavior and CLI defaults.
+- Update CLI help, usage documentation and regression tests.
+
+**Exit criterion:** Delayed CLI captures can run invisibly without countdown-related failure conditions. Existing behavior remains unchanged when the flag is omitted.
+
+### M20 — Export snapshot feedback
+
+Improve existing desktop notifications when the document changes during asynchronous export.
+
+Suggested Copy notification:
+
+> **Screenshot copied**
+>
+> Changes made during copying are not included.
+
+Suggested Save notification:
+
+> **Screenshot saved**
+>
+> Changes made during saving are not included.
+
+- Compare the current committed state with the exported snapshot when export completes.
+- Preserve standard notifications when the states match, including after undo.
+- Preserve snapshot isolation, dirty-state tracking, automatic closing and error handling.
+- Avoid additional dialogs, banners and preferences.
+
+**Exit criterion:** Users receive accurate feedback when the copied or saved image differs from the current committed document. Existing export lifecycle tests continue to pass.
+
+## Phase 4 — Rendering and concurrency
+
+### M21 — Incremental canvas rendering investigation
+
+Investigate reducing full-image recomposition during interactive editing.
+
+- Compare transient gesture rendering and dirty-region updates.
+- Begin with ordinary vector annotations.
+- Measure drawing, movement and resizing across the existing benchmark layouts.
+- Measure additional memory consumption.
+- Verify annotation stacking, crops, transparency, color conversion, blur and redaction.
+- Retain the existing full renderer as the authoritative export and correctness reference.
+
+**Exit criterion:** A measured prototype establishes whether incremental rendering provides sufficient improvement to justify its complexity. Production adoption requires demonstrated correctness and acceptable memory consumption.
+
+### M22 — ThreadSanitizer investigation
+
+Continue from the [existing dependency investigation](aidlc/2026-12-18-tsan-dependencies.md).
+
+- Investigate unresolved painter-worker interactions.
+- Investigate message storage and condition-variable diagnostics.
+- Improve completion and diagnostic coverage of instrumented session tests.
+- Distinguish application defects, dependency defects and instrumentation limitations.
+- Correct confirmed application-level defects through separate focused changes.
+- Preserve existing assertions and avoid blanket suppressions.
+
+**Exit criterion:** Remaining diagnostics have updated evidence, classifications and reproducible follow-up steps. Complete TSan qualification is claimed only when supported by verification.
+
+## Delivery and verification
+
+- Start a separate [AI-DLC change record](aidlc/README.md) when work begins on each milestone.
+- Run focused regression tests first. For code changes, follow with `task test` and relevant integration, sanitizer or compositor checks.
+- Validate local Markdown links and run `git diff --check` for roadmap updates.
+
 ## Follow-up backlog
 
-These items remain separate from the committed milestones until their value or technical feasibility is established.
-
-| Follow-up | Priority | Decision |
-|---|---|---|
-| Launcher maximization | Low | Review compositor-specific behavior before imposing size restrictions. |
-| Faster lossless PNG encoding | High | Benchmark compression, size and pixel fidelity. Encoding dominates export time. |
-| Mixed-scale acquisition | High | Separate acquisition, transport and decoding costs before changing capture. |
-| Canvas recomposition | Medium | Prototype incremental updates and verify against full renders. |
-| Checkerboard rendering optimization | Low | Investigate tiling. The [profile](performance-v0.2.0.md) measured about 3 ms of potential savings. |
+The [theme audit](aidlc/2026-12-26-theme-compliance.md#application-audit) records the original UI findings. M17, M18 and M21 now cover PNG encoding, desktop acquisition and canvas recomposition respectively. Low-priority follow-ups remain outside the active cycle.
 
 ### Explicitly excluded
 
