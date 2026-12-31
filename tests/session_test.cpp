@@ -270,6 +270,24 @@ struct Registry {
         });
   }
 
+  void advertiseDesktopSnapshot() {
+    wl_global_create(
+        display, &holonight_desktop_capture_manager_v1_interface, 1, this,
+        [](wl_client* client, void* data, uint32_t, uint32_t id) {
+          auto* manager = wl_resource_create(client, &holonight_desktop_capture_manager_v1_interface, 1, id);
+          static const struct holonight_desktop_capture_manager_v1_interface requests{
+              .destroy = destroyResource,
+              .create_source = [](wl_client* client, wl_resource* manager, uint32_t id, uint32_t cursor) {
+                auto& self = *static_cast<Registry*>(wl_resource_get_user_data(manager));
+                self.snapshotOptions = cursor;
+                auto* source = wl_resource_create(client, &ext_image_capture_source_v1_interface, 1, id);
+                static const struct ext_image_capture_source_v1_interface sourceRequests{.destroy = destroyResource};
+                wl_resource_set_implementation(source, &sourceRequests, nullptr, nullptr);
+              }};
+          wl_resource_set_implementation(manager, &requests, data, nullptr);
+        });
+  }
+
   void advertiseCapture(bool source = true, bool copy = true, bool shm = true) {
     if (shm) {
       QCOMPARE(wl_display_init_shm(display), 0);
@@ -817,6 +835,45 @@ class SessionTest final : public QObject {
     QTRY_COMPARE(registry.liveCaptureFrames, 0);
     QCOMPARE(registry.liveCaptureSessions, 0);
     QVERIFY(captured.isEmpty());
+  }
+
+  void desktopSnapshot() {
+    Registry registry;
+    registry.advertiseDesktopSnapshot();
+    registry.advertiseCapture(false);
+    registry.advertise(layoutProtocol);
+    registry.advertise(layerProtocol);
+    QByteArray geometry(layout);
+    geometry.replace("\"width\":1,\"height\":1", "\"width\":3,\"height\":2");
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", geometry));
+    QVERIFY(registry.connectInProcess());
+    CaptureSession session;
+    QSignalSpy discovered(&session, &CaptureSession::discovered);
+    session.discover();
+    QTRY_COMPARE(discovered.size(), 1);
+    QVERIFY(session.capabilities().desktopSnapshot);
+    for (auto target : {CaptureTarget::Screen, CaptureTarget::Area}) {
+      QVERIFY(session.capabilities().supports(target));
+      GrimAcquisition acquisition(session, target);
+      std::optional<CaptureFrame> result;
+      connect(&acquisition, &GrimAcquisition::captured, this, [&](const CaptureFrame& frame) { result = frame; });
+      const bool cursor = target == CaptureTarget::Screen;
+      acquisition.start(cursor ? CursorPolicy::Include : CursorPolicy::Exclude);
+      QTRY_VERIFY(result.has_value());
+      QCOMPARE(registry.snapshotOptions, uint32_t(cursor));
+      QCOMPARE(registry.cursorOptions, uint32_t(cursor));
+      QCOMPARE(result->image().size(), QSize(3, 2));
+      QCOMPARE(result->image().pixelColor(2, 1), QColor(80, 40, 120));
+      QVERIFY(result->desktopMapping());
+      QCOMPARE(result->desktopMapping()->outputs.size(), 1);
+    }
+    registry.reply = Registry::Reply::Reject;
+    GrimAcquisition failed(session, CaptureTarget::Screen);
+    QSignalSpy failure(&failed, &GrimAcquisition::failed);
+    failed.start(CursorPolicy::Exclude);
+    QTRY_COMPARE(failure.size(), 1);
+    QCOMPARE(failure.first().first().toString(), QString("Desktop capture failed."));
+    QCOMPARE(registry.frameRequests, 3);
   }
 
   void desktopFocusAtExpiry() {
