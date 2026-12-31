@@ -2066,6 +2066,46 @@ text_font_size = 36
     }
   }
 
+  void editorSaveDuringEdit() {
+    Registry registry;
+    registry.advertise(screenProtocol);
+    registry.advertise(layoutProtocol);
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", layout));
+    QVERIFY(writeHelper(QDir(helpers.path()), "grim", grimScript(true)));
+    QVERIFY(registry.connectInProcess());
+    const auto destination = helpers.filePath("snapshot.png");
+    Workflow workflow(Options{.path = destination, .target = CaptureTarget::Screen, .editor = true});
+    workflow.start();
+    QTRY_COMPARE(workflow.page(), QString("editor"));
+    auto* document = qobject_cast<EditorDocument*>(workflow.document());
+    QVERIFY(document);
+    QImage fixture(160, 100, QImage::Format_RGB32);
+    fixture.fill(Qt::black);
+    fixture.setColorSpace(QColorSpace::DisplayP3);
+    document->reset(fixture);
+    document->setTool(EditorDocument::Pen);
+    document->begin({10, 10}, 1);
+    document->finish({30, 30});
+    const auto snapshot = document->render();
+    QSignalSpy confirmation(&workflow, &Workflow::editorCloseConfirmationRequested);
+    workflow.save();
+    QVERIFY(workflow.exporting() && workflow.saving());
+    // Completion is queued, so the edit precedes it even if the worker has finished writing.
+    document->begin({60, 60}, 1);
+    document->finish({90, 90});
+    QVERIFY(document->render() != snapshot);
+    workflow.closeWindow();
+    QCOMPARE(confirmation.count(), 0);
+    QTRY_VERIFY(!workflow.exporting());
+    QCOMPARE(confirmation.count(), 1);
+    QVERIFY(document->dirty());
+    const QImage decoded(destination);
+    QCOMPARE(decoded.convertToFormat(snapshot.format()), snapshot);
+    QCOMPARE(decoded.colorSpace(), snapshot.colorSpace());
+    document->undo();
+    QVERIFY(!document->dirty());
+  }
+
   void editorExportInFlight() {
     QFETCH(QString, scenario);
     Registry registry;

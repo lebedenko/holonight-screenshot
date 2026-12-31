@@ -34,9 +34,26 @@ class PngOutputTest final : public QObject {
     }
   }
 
+  void copyAndSavePreservePixelsAndColorSpace_data() {
+    QTest::addColumn<QImage>("expected");
+    QTest::newRow("opaque") << image();
+    QImage rgba(3, 1, QImage::Format_RGBA8888);
+    rgba.setPixelColor(0, 0, QColor(22, 44, 66, 0));
+    rgba.setPixelColor(1, 0, QColor(128, 64, 32, 128));
+    rgba.setPixelColor(2, 0, Qt::red);
+    QTest::newRow("untagged") << rgba;
+    rgba.setColorSpace(QColorSpace::SRgb);
+    QTest::newRow("sRGB") << rgba;
+    rgba.setColorSpace(QColorSpace::DisplayP3);
+    QTest::newRow("premultiplied") << rgba.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    auto wide = rgba.convertToFormat(QImage::Format_RGBA64);
+    wide.setPixelColor(1, 0, QColor::fromRgba64(12345, 23456, 34567, 45678));
+    QTest::newRow("rgba64") << wide;
+  }
+
   void copyAndSavePreservePixelsAndColorSpace() {
-    const auto expected = image();
-    const auto destination = directory_.filePath("saved.png");
+    QFETCH(QImage, expected);
+    const auto destination = directory_.filePath(QString::fromLatin1(QTest::currentDataTag()) + ".png");
     const auto clipboard = directory_.filePath("clipboard.png");
     QVERIFY(qputenv("SCREENSHOT_TEST_CLIPBOARD", clipboard.toLocal8Bit()));
     QVERIFY(
@@ -50,11 +67,13 @@ class PngOutputTest final : public QObject {
     QCOMPARE(savePng(destination, expected), QString());
     QCOMPARE(original.readAll(), QByteArray("old"));
     QCOMPARE(copyPng(expected), QString());
+    const auto format = expected.format() == QImage::Format_RGBA64 ? QImage::Format_RGBA64 : QImage::Format_RGBA8888;
     for (const auto& path : {destination, clipboard}) {
       const QImage decoded(path);
-      QCOMPARE(decoded.convertToFormat(expected.format()), expected);
+      QCOMPARE(decoded.convertToFormat(format), expected.convertToFormat(format));
       QCOMPARE(decoded.colorSpace(), expected.colorSpace());
     }
+    QVERIFY(QFile::remove(directory_.filePath("wl-copy")));
   }
 
   void failedWriteAndDialogCancellationPreserveDestination() {

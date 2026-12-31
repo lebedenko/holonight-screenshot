@@ -1,6 +1,7 @@
 #include "png_output.h"
 
 #include "png_encoder.h"
+#include "png_output_p.h"
 
 #include <QBuffer>
 #include <QDateTime>
@@ -17,6 +18,10 @@ QString copyPng(const QImage& image) {
     return QStringLiteral("Could not encode clipboard PNG: %1").arg(error);
   }
 
+  return detail::handoffPng(buffer.data());
+}
+
+QString detail::handoffPng(const QByteArray& png) {
   QProcess helper;
   helper.setStandardOutputFile(QProcess::nullDevice());
   helper.setStandardErrorFile(QProcess::nullDevice());
@@ -27,7 +32,7 @@ QString copyPng(const QImage& image) {
   if (!helper.waitForStarted(static_cast<int>(deadline.remainingTime()))) {
     return QStringLiteral("Could not start wl-copy: %1").arg(helper.errorString());
   }
-  helper.write(buffer.data());
+  helper.write(png);
   helper.closeWriteChannel();
   if (!helper.waitForFinished(static_cast<int>(deadline.remainingTime()))) {
     if (helper.state() != QProcess::NotRunning) {
@@ -36,7 +41,7 @@ QString copyPng(const QImage& image) {
     }
     return QStringLiteral("wl-copy did not finish successfully: %1").arg(helper.errorString());
   }
-  if (helper.exitStatus() != QProcess::NormalExit || helper.exitCode() != 0 || written != buffer.size()) {
+  if (helper.exitStatus() != QProcess::NormalExit || helper.exitCode() != 0 || written != png.size()) {
     return QStringLiteral("wl-copy failed to accept the PNG.");
   }
   return {};

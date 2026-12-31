@@ -6,6 +6,8 @@ Focus the next cycle on performance, reliability, packaging correctness and targ
 
 M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent investigations and do not automatically block release. This roadmap commits to neither a release date nor a version bump.
 
+M18, desktop acquisition profiling, is next. Continue with M19–M20 while suitable physical hardware is unavailable. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
+
 ## Roadmap
 
 | Milestone | Focus | Priority | Estimated effort | Status |
@@ -25,9 +27,9 @@ M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent inves
 | M13 | [Performance baseline](performance-v0.2.0.md) | Medium | Medium | [Complete](aidlc/2026-12-27-performance-baseline.md) |
 | M14 | [Local v0.2.0 release candidate](releases/v0.2.0.md) | High | Medium | [Verified](aidlc/2026-12-27-release-candidate.md) |
 | M15 | Binary Qt dependency correctness | Medium | Small | [Complete](aidlc/2026-12-28-binary-qt-dependencies.md) |
-| M16 | Physical hardware qualification | High | Small–Medium | Planned |
-| M17 | Faster lossless PNG encoding | High | Medium | Planned |
-| M18 | Desktop acquisition profiling | High | Medium | Planned |
+| M16 | Physical hardware qualification | High | Small–Medium | Deferred |
+| M17 | Faster lossless PNG encoding | High | Medium | [Complete](aidlc/2026-12-31-faster-png-encoding.md) |
+| M18 | Desktop acquisition profiling | High | Medium | Next |
 | M19 | Optional CLI countdown bypass | Medium | Small | Planned |
 | M20 | Export snapshot feedback | Medium | Small | Planned |
 | M21 | Incremental canvas rendering investigation | Medium | Large | Planned |
@@ -133,6 +135,8 @@ Restore a deterministic test baseline before introducing UI changes.
 
 ### M16 — Physical hardware qualification
 
+Revisit M16 when suitable physical hardware running Wayland becomes available.
+
 Verify the remaining interactions on physical hardware running Wayland.
 
 - Multi-monitor pointer travel across fractional and integer scales.
@@ -147,7 +151,11 @@ Record compositor, GPU, display geometry, scale factors and observed behavior. R
 
 ## Phase 2 — Capture and export performance
 
+Continue with M18 while M16 is deferred.
+
 ### M17 — Faster lossless PNG encoding
+
+The [M17 benchmark](aidlc/2026-12-31-faster-png-encoding.md) found that faster settings exceeded the size limits on flat UI captures. Copy and Save retain Qt’s default compression.
 
 Use the [v0.2.0 performance baseline](performance-v0.2.0.md) to evaluate improvements.
 
@@ -175,6 +183,8 @@ Identify the dominant contributors to Screen and Region acquisition latency.
 Backend replacement requires a separate architectural decision.
 
 ## Phase 3 — Workflow improvements
+
+Continue with M19 and M20 if M16 is still deferred.
 
 ### M19 — Optional CLI countdown bypass
 
