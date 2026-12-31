@@ -12,6 +12,9 @@
 #include <QAccessible>
 #include <QApplication>
 #include <QColorSpace>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVirtualObject>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEnterEvent>
@@ -452,6 +455,42 @@ void sendWheel(QQuickWindow* window, QPoint pos, QPoint angle, QPoint pixel = {}
   QWheelEvent event(pos, window->mapToGlobal(pos), pixel, angle, Qt::NoButton, modifiers, phase, false);
   QCoreApplication::sendEvent(window, &event);
 }
+
+class Notifications final : public QDBusVirtualObject {
+ public:
+  bool start() { return bus.registerVirtualObject(path, this) && bus.registerService(service); }
+
+  ~Notifications() override {
+    bus.unregisterService(service);
+    bus.unregisterObject(path);
+  }
+
+  QString introspect(const QString&) const override { return {}; }
+
+  bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
+    if (message.interface() != service || message.member() != "Notify") {
+      return false;
+    }
+    calls.append(message);
+    connection.send(message.createReply(QVariant::fromValue(1U)));
+    return true;
+  }
+
+  void check(const QString& title, const QString& body = {}) const {
+    QTRY_COMPARE(calls.size(), 1);
+    const auto arguments = calls.first().arguments();
+    QCOMPARE(arguments.size(), 8);
+    QCOMPARE(arguments.at(3).toString(), title);
+    QCOMPARE(arguments.at(4).toString(), body);
+  }
+
+  QList<QDBusMessage> calls;
+
+ private:
+  const QString service = QStringLiteral("org.freedesktop.Notifications");
+  const QString path = QStringLiteral("/org/freedesktop/Notifications");
+  QDBusConnection bus = QDBusConnection::sessionBus();
+};
 
 class SessionTest final : public QObject {
   Q_OBJECT
@@ -2171,12 +2210,14 @@ text_font_size = 36
   void editorExportInFlight_data() {
     QTest::addColumn<QString>("scenario");
     for (const auto* name :
-         {"unchanged", "undo", "edit", "branch", "draft", "text", "crop", "modal", "failure", "destroy"}) {
+         {"unchanged", "view", "undo", "edit", "branch", "draft", "text", "crop", "modal", "failure", "destroy"}) {
       QTest::newRow(name) << QString(name);
     }
   }
 
   void editorSaveDuringEdit() {
+    Notifications notifications;
+    QVERIFY(notifications.start());
     Registry registry;
     registry.advertise(screenProtocol);
     registry.advertise(layoutProtocol);
@@ -2209,6 +2250,7 @@ text_font_size = 36
     QTRY_VERIFY(!workflow.exporting());
     QCOMPARE(confirmation.count(), 1);
     QVERIFY(document->dirty());
+    notifications.check("Screenshot saved", "Changes made during saving are not included.");
     const QImage decoded(destination);
     QCOMPARE(decoded.convertToFormat(snapshot.format()), snapshot);
     QCOMPARE(decoded.colorSpace(), snapshot.colorSpace());
@@ -2218,6 +2260,8 @@ text_font_size = 36
 
   void editorExportInFlight() {
     QFETCH(QString, scenario);
+    Notifications notifications;
+    QVERIFY(notifications.start());
     Registry registry;
     registry.advertise(screenProtocol);
     registry.advertise(layoutProtocol);
@@ -2244,7 +2288,8 @@ text_font_size = 36
     auto* copy = window->findChild<QQuickItem*>("editor-copy");
     auto* save = window->findChild<QQuickItem*>("editor-save");
     QVERIFY(copy && save && document);
-    QImage fixture(scenario == "edit" ? QSize(1200, 900) : QSize(160, 100), QImage::Format_RGB32);
+    const bool navigate = scenario == "edit" || scenario == "view";
+    QImage fixture(navigate ? QSize(1200, 900) : QSize(160, 100), QImage::Format_RGB32);
     fixture.fill(Qt::black);
     fixture.setColorSpace(QColorSpace::DisplayP3);
     document->reset(fixture);
@@ -2254,7 +2299,7 @@ text_font_size = 36
     const auto snapshot = document->render();
     QSignalSpy confirmation(workflow.get(), &Workflow::editorCloseConfirmationRequested);
     QSignalSpy transitions(workflow.get(), &Workflow::exportingChanged);
-    window->resize(scenario == "edit" ? QSize(760, 520) : QSize(1400, 820));
+    window->resize(navigate ? QSize(760, 520) : QSize(1400, 820));
     QTRY_COMPARE(window->contentItem()->width(), window->width());
     window->grabWindow();
     const auto copyRect = copy->mapRectToScene(copy->boundingRect());
@@ -2262,7 +2307,7 @@ text_font_size = 36
     workflow->copy();
     QTRY_VERIFY(QFileInfo::exists(gate.filePath("calls")));
     QVERIFY(workflow->exporting());
-    if (scenario == "edit") {
+    if (navigate) {
       auto* viewport = window->findChild<QQuickItem*>("editor-viewport");
       QVERIFY(viewport);
       const auto pos = viewport->mapToScene(viewport->boundingRect().center()).toPoint();
@@ -2337,10 +2382,17 @@ text_font_size = 36
     }
     connect(workflow.get(), &Workflow::exportingChanged, this,
             [&] { QTimer::singleShot(0, workflow.get(), [] { QCoreApplication::exit(42); }); });
-    const bool exits = scenario == "unchanged" || scenario == "undo";
+    const bool exits = scenario == "unchanged" || scenario == "view" || scenario == "undo";
     QCOMPARE(QCoreApplication::exec(), exits ? 0 : 42);
     QCOMPARE(transitions.count(), 2);
     QVERIFY(!workflow->exporting());
+    if (scenario == "failure") {
+      notifications.check("Could not copy screenshot", "wl-copy failed to accept the PNG.");
+    } else if (scenario == "edit" || scenario == "branch" || scenario == "modal") {
+      notifications.check("Screenshot copied", "Changes made during copying are not included.");
+    } else {
+      notifications.check("Copied to clipboard.");
+    }
     QVERIFY(!QFileInfo::exists(destination));
     QFile calls(gate.filePath("calls"));
     QVERIFY(calls.open(QIODevice::ReadOnly));
@@ -2402,6 +2454,8 @@ text_font_size = 36
   }
 
   void editorOutputLifecycle() {
+    Notifications notifications;
+    QVERIFY(notifications.start());
     QFETCH(bool, save);
     QFETCH(bool, close);
     QFETCH(QString, outcome);
@@ -2427,7 +2481,8 @@ text_font_size = 36
                             .arg(helpers.path(), close ? "true" : "false");
     QVERIFY(writeConfig(config.toUtf8()));
     const auto destination =
-        save && outcome == "error" ? helpers.filePath("missing/save.png") : helpers.filePath("saved.png");
+        save && outcome == "error" ? helpers.filePath("missing/save&test.png") : helpers.filePath("saved.png");
+    QString selectedPath = destination;
     QVERIFY(registry.connectInProcess());
     Workflow workflow({.path = interactive ? QString() : destination, .target = CaptureTarget::Screen, .editor = true});
     workflow.start();
@@ -2484,6 +2539,7 @@ text_font_size = 36
               dialog->reject();
             } else {
               dialog->selectFile(destination);
+              selectedPath = dialog->selectedFiles().first();
               static_cast<QDialog*>(dialog)->done(QDialog::Accepted);
             }
           }
@@ -2497,6 +2553,21 @@ text_font_size = 36
     QCOMPARE(QCoreApplication::exec(), shouldClose ? 0 : 42);
     QVERIFY(!workflow.exporting());
     QCOMPARE(transitions.count(), outcome == "cancel" ? 0 : 2);
+    if (outcome == "cancel") {
+      QCOMPARE(notifications.calls.size(), 0);
+    } else if (success) {
+      notifications.check(save ? "Screenshot saved." : "Copied to clipboard.");
+    } else if (save) {
+      QTRY_COMPARE(notifications.calls.size(), 1);
+      const auto arguments = notifications.calls.first().arguments();
+      QCOMPARE(arguments.size(), 8);
+      QCOMPARE(arguments.at(3).toString(), QString("Could not save screenshot"));
+      const auto prefix = QString("Could not save PNG to %1: ").arg(selectedPath.toHtmlEscaped());
+      const auto body = arguments.at(4).toString();
+      QVERIFY2(body.startsWith(prefix) && body.size() > prefix.size(), qPrintable(body));
+    } else {
+      notifications.check("Could not copy screenshot", "wl-copy failed to accept the PNG.");
+    }
     QCOMPARE(document->dirty(), !success);
     document->undo();
     QCOMPARE(document->dirty(), success);

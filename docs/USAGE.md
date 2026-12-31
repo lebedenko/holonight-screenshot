@@ -44,7 +44,9 @@ In **Crop** mode, draw, move, or resize the crop and press Enter or **Apply** to
 
 Copy uses `wl-copy` from the `wl-clipboard` package. **Save…** opens a PNG dialog when the CLI has supplied no destination. **Save** writes directly to a supplied destination. Canceling the Save dialog leaves the editor open with its edits intact. Canceling the dialog or capture preserves any existing destination.
 
-A successful export sends a desktop notification. The app closes automatically only if the corresponding preference is enabled, the exported snapshot is still current, and no edit or modal dialog is active. Both preferences are enabled by default.
+A successful export sends a desktop notification. If your committed edits differ from the exported snapshot when Copy or Save finishes, the notification tells you that the PNG leaves out changes made during export. Export again to include them. Undoing back to the exported state restores the usual success message. A gesture in progress, a text draft, a pending crop or a view change alone also gives the usual message.
+
+The app closes automatically only if the corresponding preference is enabled, the exported snapshot is still current, and no edit or modal dialog is active. Both preferences are enabled by default.
 
 Closing from the toolbar or window manager asks for confirmation when there are unexported changes or an edit in progress. Before the first successful export, the initial capture counts as clean. After that, undoing or redoing to the most recently copied or saved snapshot restores its clean status.
 

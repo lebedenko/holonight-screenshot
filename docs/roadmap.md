@@ -6,7 +6,7 @@ Focus the next cycle on performance, reliability, packaging correctness and targ
 
 M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent investigations and do not automatically block release. This roadmap commits to neither a release date nor a version bump.
 
-M20, export snapshot feedback, is next. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
+M21, the incremental canvas rendering investigation, is next. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
 
 ## Roadmap
 
@@ -31,8 +31,8 @@ M20, export snapshot feedback, is next. M16 remains a high priority for v0.3.0 a
 | M17 | Faster lossless PNG encoding | High | Medium | [Complete](aidlc/2026-12-31-faster-png-encoding.md) |
 | M18 | Desktop acquisition profiling | High | Medium | [Complete](aidlc/2026-12-31-desktop-acquisition-profiling.md) |
 | M19 | Optional CLI countdown bypass | Medium | Small | [Complete](aidlc/2026-12-31-no-countdown.md) |
-| M20 | Export snapshot feedback | Medium | Small | Next |
-| M21 | Incremental canvas rendering investigation | Medium | Large | Planned |
+| M20 | Export snapshot feedback | Medium | Small | [Complete](aidlc/2026-12-31-export-snapshot-feedback.md) |
+| M21 | Incremental canvas rendering investigation | Medium | Large | Next |
 | M22 | ThreadSanitizer investigation | Medium | Medium–Large | Planned |
 
 ### M1 — Test reliability and isolation
@@ -151,7 +151,7 @@ Record compositor, GPU, display geometry, scale factors and observed behavior. R
 
 ## Phase 2 — Capture and export performance
 
-M17 through M19 are complete. Continue with M20 while M16 is deferred.
+M17 through M20 are complete. Continue with M21 while M16 is deferred.
 
 ### M17 — Faster lossless PNG encoding
 
@@ -207,15 +207,15 @@ holonight-screenshot --target screen \
 
 ### M20 — Export snapshot feedback
 
-Improve existing desktop notifications when the document changes during asynchronous export.
+Editor notifications now report when the committed document differs from the exported snapshot at completion. See the [M20 verification record](aidlc/2026-12-31-export-snapshot-feedback.md).
 
-Suggested Copy notification:
+Copy notification:
 
 > **Screenshot copied**
 >
 > Changes made during copying are not included.
 
-Suggested Save notification:
+Save notification:
 
 > **Screenshot saved**
 >

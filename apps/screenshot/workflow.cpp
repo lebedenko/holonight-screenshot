@@ -178,7 +178,7 @@ void exitWithError(const QString& reason) {
   QCoreApplication::exit(1);
 }
 
-void notifyOutput(QObject* context, const QString& title, const QString& error, std::function<void()> done = {}) {
+void notifyOutput(QObject* context, const QString& title, const QString& body, std::function<void()> done = {}) {
   const auto bus = QDBusConnection::sessionBus();
   if (!bus.isConnected()) {
     if (done) {
@@ -190,7 +190,7 @@ void notifyOutput(QObject* context, const QString& title, const QString& error, 
       QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"),
       QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
   message.setArguments({QStringLiteral("HoloNight Screenshot"), uint{0}, QStringLiteral("holonight-screenshot"), title,
-                        error.toHtmlEscaped(), QStringList{}, QVariantMap{}, -1});
+                        body.toHtmlEscaped(), QStringList{}, QVariantMap{}, -1});
   constexpr int cliNotificationTimeoutMs = 1000;
   auto* watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, done ? cliNotificationTimeoutMs : -1), context);
   QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context,
@@ -968,15 +968,21 @@ void Workflow::finishExport() {
   const bool close = std::exchange(closePending_, false);
   emit exportingChanged();
 
-  const auto success = copy ? tr("Copied to clipboard.") : tr("Screenshot saved.");
-  const auto failure = copy ? tr("Could not copy screenshot") : tr("Could not save screenshot");
-  notifyOutput(this, error.isEmpty() ? success : failure, error);
+  const bool dirty = document_.dirty();
   if (!error.isEmpty()) {
+    notifyOutput(this, copy ? tr("Could not copy screenshot") : tr("Could not save screenshot"), error);
     return;
+  }
+  if (dirty) {
+    notifyOutput(this, copy ? tr("Screenshot copied") : tr("Screenshot saved"),
+                 copy ? tr("Changes made during copying are not included.")
+                      : tr("Changes made during saving are not included."));
+  } else {
+    notifyOutput(this, copy ? tr("Copied to clipboard.") : tr("Screenshot saved."), {});
   }
   if (close) {
     closeWindow();
-  } else if (!document_.dirty() && !document_.busy() && !editorDialogOpen_ &&
+  } else if (!dirty && !document_.busy() && !editorDialogOpen_ &&
              (copy ? config_.closeAfterCopy : config_.closeAfterSave)) {
     QCoreApplication::exit(0);
   }
