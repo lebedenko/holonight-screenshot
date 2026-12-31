@@ -393,10 +393,10 @@ void GrimAcquisition::finished(int exitCode, QProcess::ExitStatus status) {
       snapshot_->start(cursor_);
       return;
     }
-    // Favor encoding speed for the temporary desktop PNG sent over the pipe.
+    // Skip compression for the temporary desktop PNG sent over the local pipe.
     QStringList arguments{QStringLiteral("-s"), QString::number(mapping_.captureScale, 'g', scalePrecision),
                           QStringLiteral("-t"), QStringLiteral("png"),
-                          QStringLiteral("-l"), QStringLiteral("1")};
+                          QStringLiteral("-l"), QStringLiteral("0")};
     if (cursor_ == CursorPolicy::Include) {
       arguments.append(QStringLiteral("-c"));
     }

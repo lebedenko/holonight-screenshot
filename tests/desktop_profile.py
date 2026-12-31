@@ -91,7 +91,7 @@ def build():
         ('    arguments.append(QStringLiteral("-"));',
          '''    const auto mode = qgetenv("M18_MODE");
     if (mode == "ppm") arguments = {QStringLiteral("-s"), arguments[1], QStringLiteral("-t"), QStringLiteral("ppm")};
-    if (mode == "zero") arguments[5] = QStringLiteral("0");
+    else arguments[5] = mode == "zero" ? QStringLiteral("0") : QStringLiteral("1");
     arguments.append(QStringLiteral("-"));'''),
         ('  const auto image = QImage::fromData(png_, "PNG");',
          '''  profile::mark("decode");
