@@ -29,6 +29,7 @@ class EditorExport;
 struct Options {
   QString path;
   int delayMs = 0;
+  bool noCountdown = false;
   CursorPolicy cursor = CursorPolicy::Exclude;
   std::optional<CaptureTarget> target;
   bool list = false;

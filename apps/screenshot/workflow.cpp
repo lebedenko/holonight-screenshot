@@ -748,7 +748,7 @@ void Workflow::capture(const QString& id, CountdownOutput output) {
   }
   // Area still needs the original Grim provider for its post-selection layout check.
   auto* provider = acquisition_.get();
-  if (options_.delayMs >= Countdown::minimumDelay) {
+  if (!options_.noCountdown && options_.delayMs >= Countdown::minimumDelay) {
     const auto target = *options_.target;
     countdown_ =
         std::make_unique<Countdown>(*acquisition_, target == CaptureTarget::Screen || target == CaptureTarget::Area);

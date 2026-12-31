@@ -6,7 +6,7 @@ Focus the next cycle on performance, reliability, packaging correctness and targ
 
 M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent investigations and do not automatically block release. This roadmap commits to neither a release date nor a version bump.
 
-M19, optional CLI countdown bypass, is next. Continue with M20 while suitable physical hardware is unavailable. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
+M20, export snapshot feedback, is next. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
 
 ## Roadmap
 
@@ -30,8 +30,8 @@ M19, optional CLI countdown bypass, is next. Continue with M20 while suitable ph
 | M16 | Physical hardware qualification | High | Small–Medium | Deferred |
 | M17 | Faster lossless PNG encoding | High | Medium | [Complete](aidlc/2026-12-31-faster-png-encoding.md) |
 | M18 | Desktop acquisition profiling | High | Medium | [Complete](aidlc/2026-12-31-desktop-acquisition-profiling.md) |
-| M19 | Optional CLI countdown bypass | Medium | Small | Next |
-| M20 | Export snapshot feedback | Medium | Small | Planned |
+| M19 | Optional CLI countdown bypass | Medium | Small | [Complete](aidlc/2026-12-31-no-countdown.md) |
+| M20 | Export snapshot feedback | Medium | Small | Next |
 | M21 | Incremental canvas rendering investigation | Medium | Large | Planned |
 | M22 | ThreadSanitizer investigation | Medium | Medium–Large | Planned |
 
@@ -151,7 +151,7 @@ Record compositor, GPU, display geometry, scale factors and observed behavior. R
 
 ## Phase 2 — Capture and export performance
 
-M17 and M18 are complete. Continue with M19 while M16 is deferred.
+M17 through M19 are complete. Continue with M20 while M16 is deferred.
 
 ### M17 — Faster lossless PNG encoding
 
@@ -186,11 +186,9 @@ Backend replacement requires a separate architectural decision.
 
 ## Phase 3 — Workflow improvements
 
-Continue with M19 and M20 if M16 is still deferred.
-
 ### M19 — Optional CLI countdown bypass
 
-Add the CLI-only `--no-countdown` option.
+The [verified CLI-only `--no-countdown` option](aidlc/2026-12-31-no-countdown.md) hides the badge for delayed captures.
 
 ```bash
 holonight-screenshot --target screen \

@@ -876,6 +876,50 @@ class SessionTest final : public QObject {
     QCOMPARE(registry.frameRequests, 3);
   }
 
+  void screenWithoutCountdown() {
+    Registry registry;
+    registry.advertiseDesktopSnapshot();
+    registry.advertiseCapture(false);
+    registry.advertise(layoutProtocol);
+    QByteArray geometry(layout);
+    geometry.replace("\"width\":1,\"height\":1", "\"width\":3,\"height\":2");
+    QVERIFY(writeHelper(QDir(helpers.path()), "wlr-randr", geometry));
+    const auto destination = helpers.filePath("delayed.png");
+    QProcess cli;
+    QElapsedTimer elapsed;
+    elapsed.start();
+    QVERIFY(
+        registry.startCli(cli, {"--no-countdown", "--delay-ms", "500", "--include-cursor", "--output", destination}));
+    QTRY_COMPARE(registry.frameRequests, 1);
+    QVERIFY(elapsed.elapsed() >= 500);
+    QTRY_COMPARE(cli.state(), QProcess::NotRunning);
+    QCOMPARE(cli.exitCode(), 0);
+    QCOMPARE(registry.frameRequests, 1);
+    QCOMPARE(registry.snapshotOptions, 1U);
+    const QImage saved(destination);
+    QCOMPARE(saved.size(), QSize(3, 2));
+    QCOMPARE(saved.pixelColor(2, 1), QColor(80, 40, 120));
+  }
+
+  void activeWindowWithoutCountdown() {
+    Registry registry;
+    registry.advertiseWindows(true);
+    registry.advertiseCapture();
+    registry.advertiseDesktop();
+    registry.focusId = "first";
+    QProcess cli;
+    QVERIFY(registry.startCli(cli, {"--target", "active-window", "--delay-ms", "500", "--no-countdown", "--output",
+                                    helpers.filePath("active.png")}));
+    QTRY_VERIFY(registry.windowList);
+    QTest::qWait(100);
+    QCOMPARE(registry.frameRequests, 0);
+    registry.focusId = "second";
+    QTRY_COMPARE(cli.state(), QProcess::NotRunning);
+    QCOMPARE(cli.exitCode(), 0);
+    QCOMPARE(registry.capturedId, "second");
+    QCOMPARE(registry.frameRequests, 1);
+  }
+
   void desktopFocusAtExpiry() {
     Registry registry;
     registry.advertiseWindows(true);
@@ -1120,20 +1164,25 @@ class SessionTest final : public QObject {
   void pickerTypingCapture_data() {
     QTest::addColumn<bool>("cli");
     QTest::addColumn<bool>("navigate");
-    QTest::newRow("launcher first") << false << false;
-    QTest::newRow("launcher next") << false << true;
-    QTest::newRow("cli first") << true << false;
-    QTest::newRow("cli next") << true << true;
+    QTest::addColumn<int>("delay");
+    QTest::newRow("launcher first") << false << false << 0;
+    QTest::newRow("launcher next") << false << true << 0;
+    QTest::newRow("cli first") << true << false << 0;
+    QTest::newRow("cli next") << true << true << 0;
+    QTest::newRow("cli without countdown") << true << true << 500;
   }
 
   void pickerTypingCapture() {
     QFETCH(bool, cli);
     QFETCH(bool, navigate);
+    QFETCH(int, delay);
     Registry registry;
     registry.advertiseWindows(true);
     registry.advertiseCapture();
     QVERIFY(registry.connectInProcess());
-    Workflow workflow(cli ? Options{.target = CaptureTarget::Window, .editor = true} : Options{});
+    Workflow workflow(
+        cli ? Options{.delayMs = delay, .noCountdown = delay > 0, .target = CaptureTarget::Window, .editor = true}
+            : Options{});
     workflow.start();
     if (!cli) {
       QTRY_COMPARE(workflow.target(), QString("window"));
@@ -1155,7 +1204,11 @@ class SessionTest final : public QObject {
       QTest::keyClick(window, Qt::Key_Down);
       QCOMPARE(workflow.selectedWindow(), QString("second"));
     }
+    QElapsedTimer elapsed;
+    elapsed.start();
     QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(registry.frameRequests, 1);
+    QVERIFY(elapsed.elapsed() >= delay);
     QTRY_COMPARE(workflow.page(), QString("editor"));
     QCOMPARE(registry.capturedId, navigate ? QString("second") : QString("first"));
   }
