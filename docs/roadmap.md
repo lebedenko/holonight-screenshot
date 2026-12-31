@@ -6,7 +6,7 @@ Focus the next cycle on performance, reliability, packaging correctness and targ
 
 M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent investigations and do not automatically block release. This roadmap commits to neither a release date nor a version bump.
 
-M21, the incremental canvas rendering investigation, is next. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
+M22, the ThreadSanitizer investigation, is next. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
 
 ## Roadmap
 
@@ -32,8 +32,8 @@ M21, the incremental canvas rendering investigation, is next. M16 remains a high
 | M18 | Desktop acquisition profiling | High | Medium | [Complete](aidlc/2026-12-31-desktop-acquisition-profiling.md) |
 | M19 | Optional CLI countdown bypass | Medium | Small | [Complete](aidlc/2026-12-31-no-countdown.md) |
 | M20 | Export snapshot feedback | Medium | Small | [Complete](aidlc/2026-12-31-export-snapshot-feedback.md) |
-| M21 | Incremental canvas rendering investigation | Medium | Large | Next |
-| M22 | ThreadSanitizer investigation | Medium | Medium–Large | Planned |
+| M21 | Incremental canvas rendering investigation | Medium | Large | [Complete](aidlc/2026-12-31-incremental-canvas.md) |
+| M22 | ThreadSanitizer investigation | Medium | Medium–Large | Next |
 
 ### M1 — Test reliability and isolation
 
@@ -151,7 +151,7 @@ Record compositor, GPU, display geometry, scale factors and observed behavior. R
 
 ## Phase 2 — Capture and export performance
 
-M17 through M20 are complete. Continue with M21 while M16 is deferred.
+M17 through M21 are complete. Continue with M22 while M16 is deferred.
 
 ### M17 — Faster lossless PNG encoding
 
@@ -231,6 +231,8 @@ Save notification:
 ## Phase 4 — Rendering and concurrency
 
 ### M21 — Incremental canvas rendering investigation
+
+The [M21 benchmark](performance-m21.md) found that patches and tiles reduced paint time but missed the mixed-layout drawing latency target. Keep the full-image provider.
 
 Investigate reducing full-image recomposition during interactive editing.
 
