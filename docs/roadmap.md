@@ -6,7 +6,7 @@ Focus the next cycle on performance, reliability, packaging correctness and targ
 
 M15–M20 form the recommended core of v0.3.0. M21 and M22 are independent investigations and do not automatically block release. This roadmap commits to neither a release date nor a version bump.
 
-M22, the ThreadSanitizer investigation, is next. M16 remains a high priority for v0.3.0 and is deferred until physical Wayland testing can resume.
+M22 is complete as an investigation. The standard TSan gate still fails. M16 remains a high priority for v0.3.0. Single-display testing is complete and mixed-scale checks await a second display.
 
 ## Roadmap
 
@@ -27,13 +27,13 @@ M22, the ThreadSanitizer investigation, is next. M16 remains a high priority for
 | M13 | [Performance baseline](performance-v0.2.0.md) | Medium | Medium | [Complete](aidlc/2026-12-27-performance-baseline.md) |
 | M14 | [Local v0.2.0 release candidate](releases/v0.2.0.md) | High | Medium | [Verified](aidlc/2026-12-27-release-candidate.md) |
 | M15 | Binary Qt dependency correctness | Medium | Small | [Complete](aidlc/2026-12-28-binary-qt-dependencies.md) |
-| M16 | Physical hardware qualification | High | Small–Medium | Deferred |
+| M16 | Physical hardware qualification | High | Small–Medium | [In progress](aidlc/2027-01-01-m16-wayland.md) |
 | M17 | Faster lossless PNG encoding | High | Medium | [Complete](aidlc/2026-12-31-faster-png-encoding.md) |
 | M18 | Desktop acquisition profiling | High | Medium | [Complete](aidlc/2026-12-31-desktop-acquisition-profiling.md) |
 | M19 | Optional CLI countdown bypass | Medium | Small | [Complete](aidlc/2026-12-31-no-countdown.md) |
 | M20 | Export snapshot feedback | Medium | Small | [Complete](aidlc/2026-12-31-export-snapshot-feedback.md) |
 | M21 | Incremental canvas rendering investigation | Medium | Large | [Complete](aidlc/2026-12-31-incremental-canvas.md) |
-| M22 | ThreadSanitizer investigation | Medium | Medium–Large | Next |
+| M22 | ThreadSanitizer investigation | Medium | Medium–Large | [Complete](aidlc/2026-12-31-tsan-investigation.md) |
 
 ### M1 — Test reliability and isolation
 
@@ -135,15 +135,12 @@ Restore a deterministic test baseline before introducing UI changes.
 
 ### M16 — Physical hardware qualification
 
-Revisit M16 when suitable physical hardware running Wayland becomes available.
+The [single-display run](aidlc/2027-01-01-m16-wayland.md) recorded native Labwc interactions, GPU frame submissions and a selected-row contrast defect in the Window picker.
 
-Verify the remaining interactions on physical hardware running Wayland.
+Complete the remaining physical Wayland checks on two adjacent outputs.
 
-- Multi-monitor pointer travel across fractional and integer scales.
-- Region selection across output boundaries.
-- Keyboard focus, window selection and canvas navigation.
-- Live appearance changes with active editor interactions.
-- GPU frame pacing during drawing, resizing, zooming and export.
+- Pointer travel in both directions across fractional and integer scales.
+- Region selection, handle movement, exported crop boundaries and mark alignment across the seam.
 
 Record compositor, GPU, display geometry, scale factors and observed behavior. Retain the [verified countdown results](aidlc/2026-12-26-countdown-implementation.md).
 
@@ -151,7 +148,7 @@ Record compositor, GPU, display geometry, scale factors and observed behavior. R
 
 ## Phase 2 — Capture and export performance
 
-M17 through M21 are complete. Continue with M22 while M16 is deferred.
+M17 through M22 are complete. Resume M16 when a second physical display is available.
 
 ### M17 — Faster lossless PNG encoding
 
@@ -247,7 +244,7 @@ Investigate reducing full-image recomposition during interactive editing.
 
 ### M22 — ThreadSanitizer investigation
 
-Continue from the [existing dependency investigation](aidlc/2026-12-18-tsan-dependencies.md).
+The [M22 investigation](aidlc/2026-12-31-tsan-investigation.md) extends the [dependency investigation](aidlc/2026-12-18-tsan-dependencies.md). It records the painter and D-Bus traces, the remaining evidence gaps and the failed standard gate. All 12 ordinary targets passed.
 
 - Investigate unresolved painter-worker interactions.
 - Investigate message storage and condition-variable diagnostics.
