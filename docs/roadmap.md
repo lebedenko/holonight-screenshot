@@ -98,7 +98,7 @@ Restore a deterministic test baseline before introducing UI changes.
 ### M7 — Window picker search and selection
 
 - Focus search on opening, select the first match while typing and track selection by window ID during live updates.
-- Keep keyboard focus distinct from hover and solid accent selection. Maintain 4.5:1 contrast for both lines through hover and press.
+- Keep keyboard focus distinct from hover and [accent-tinted selection](aidlc/2027-01-01-picker-contrast.md). Maintain 4.5:1 contrast for both lines at rest, on hover and on press.
 
 **Exit criterion:** Users can find and capture a window by keyboard or pointer from the launcher or CLI. Hidden or closed windows cannot be confirmed.
 

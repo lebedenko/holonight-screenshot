@@ -35,14 +35,17 @@ class FakeWorkflow final : public QObject {
   Q_PROPERTY(QAbstractItemModel* windows READ windows CONSTANT)
   Q_PROPERTY(QString windowSearch MEMBER windowSearch NOTIFY windowSearchChanged)
   Q_PROPERTY(int unfilteredWindowCount READ unfilteredWindowCount CONSTANT)
-  Q_PROPERTY(QString selectedWindow MEMBER selectedWindow CONSTANT)
+  Q_PROPERTY(QString selectedWindow MEMBER selectedWindow NOTIFY selectionChanged)
 
  public:
   QString page = QStringLiteral("launcher");
   QString target;
   QStandardItemModel pickerModel;
   QAbstractItemModel* windows() { return &pickerModel; }
-  Q_INVOKABLE int selectedWindowRow() const { return selectedWindow.isEmpty() ? -1 : 0; }
+  Q_INVOKABLE int selectedWindowRow() const {
+    const auto matches = pickerModel.findItems(selectedWindow, Qt::MatchExactly);
+    return matches.isEmpty() ? -1 : matches.first()->row();
+  }
   QString windowSearch;
   int unfilteredWindowCount() const { return pickerModel.rowCount(); }
   QString selectedWindow;
@@ -62,12 +65,26 @@ class FakeWorkflow final : public QObject {
                                   {Qt::UserRole + 1, "title"},
                                   {Qt::UserRole + 2, "appName"},
                                   {Qt::UserRole + 3, "appIcon"}});
-    auto* row = new QStandardItem;
-    row->setData("one", Qt::UserRole);
+    addWindow(selectedWindow);
+  }
+
+  void addWindow(const QString& id) {
+    auto* row = new QStandardItem(id);
+    row->setData(id, Qt::UserRole);
     row->setData(QString(200, 'W'), Qt::UserRole + 1);
     row->setData("Application", Qt::UserRole + 2);
     row->setData(QString(), Qt::UserRole + 3);
     pickerModel.appendRow(row);
+  }
+
+  Q_INVOKABLE void selectWindow(const QString& id) {
+    selectedWindow = id;
+    emit selectionChanged();
+  }
+
+  Q_INVOKABLE void moveSelection(int direction) {
+    const int row = std::clamp(selectedWindowRow() + direction, 0, pickerModel.rowCount() - 1);
+    selectWindow(pickerModel.item(row)->data(Qt::UserRole).toString());
   }
 
   Q_INVOKABLE void confirmWindow() {
@@ -393,8 +410,11 @@ class LauncherTest final : public QObject {
   }
 
   void pickerSelectionContrast() {
+    const QPalette original = QGuiApplication::palette();
+    const QScopeGuard restore([&] { QGuiApplication::setPalette(original); });
     FakeWorkflow workflow;
     workflow.addSelectedWindow();
+    workflow.addWindow("two");
     QQmlEngine engine;
     QQmlComponent component(&engine, QUrl("qrc:/screenshot/Launcher.qml"));
     std::unique_ptr<QObject> launcher(
@@ -405,46 +425,123 @@ class LauncherTest final : public QObject {
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     QCOMPARE(window->minimumSize(), QSize(400, 260));
     window->resize(window->minimumSize());
-    auto* content = window->contentItem();
-    QTRY_VERIFY(findItem(content, "window-picker-title"));
-    auto* title = findItem(content, "window-picker-title");
-    auto* subtitle = findItem(content, "window-picker-subtitle");
-    QVERIFY(subtitle && subtitle->isVisible());
-    QTRY_VERIFY(title->property("truncated").toBool());
-    auto* delegate = title->parentItem();
-    while (delegate && !delegate->property("windowId").isValid()) {
-      delegate = delegate->parentItem();
+    auto* list = findItem(window->contentItem(), "window-picker-list");
+    QVERIFY(list);
+    auto* content = list->property("contentItem").value<QQuickItem*>();
+    QVERIFY(content);
+    const auto row = [&](const QString& id) -> QQuickItem* {
+      for (auto* item : content->childItems()) {
+        if (item->property("windowId").toString() == id) {
+          return item;
+        }
+      }
+      return nullptr;
+    };
+    QTRY_VERIFY(row("one") && row("two"));
+    auto* first = row("one");
+    auto* second = row("two");
+    const auto background = [](QQuickItem* delegate) { return delegate->property("background").value<QQuickItem*>(); };
+    for (auto* delegate : {first, second}) {
+      auto* title = findItem(delegate, "window-picker-title");
+      auto* subtitle = findItem(delegate, "window-picker-subtitle");
+      QVERIFY(title && subtitle && subtitle->isVisible());
+      QTRY_VERIFY(title->property("truncated").toBool());
+      QVERIFY(background(delegate) && background(delegate)->isVisible());
+      QCOMPARE(background(delegate)->property("radius").toDouble(), 8.0);
+      QCOMPARE(background(delegate)->childItems().size(), 1);
     }
-    QVERIFY(delegate && !delegate->property("keyboardTarget").toBool());
-    QTest::keyClick(window, Qt::Key_Tab);
-    QVERIFY(delegate->property("keyboardTarget").toBool());
-    auto* fill = findItem(delegate, "hnItemDelegateSelectedOverlay");
-    if (!fill) {
-      fill = delegate->property("background").value<QQuickItem*>();
-    }
-    QVERIFY(fill && fill->isVisible());
-    const auto checkContrast = [&] {
-      const auto background = fill->property("color").value<QColor>();
-      QVERIFY(background.isValid() && background.alpha() == 255);
-      for (auto* label : {title, subtitle}) {
-        const auto ink = label->property("color").value<QColor>();
-        QVERIFY(ink.isValid() && ink.alpha() == 255);
-        QCOMPARE(label->opacity(), 1.0);
+    const auto ring = [&](QQuickItem* delegate) { return background(delegate)->childItems().first(); };
+    const auto color = [](QQuickItem* item) { return item->property("color").value<QColor>(); };
+    const auto checkNormal = [&](QQuickItem* delegate) {
+      QVERIFY(!delegate->property("highlighted").toBool());
+      const auto palette = QGuiApplication::palette();
+      QCOMPARE(color(findItem(delegate, "window-picker-title")), palette.color(QPalette::WindowText));
+      QCOMPARE(color(findItem(delegate, "window-picker-subtitle")), palette.color(QPalette::PlaceholderText));
+    };
+    const auto checkSelected = [&](QQuickItem* delegate, double strength) {
+      QVERIFY(delegate->property("highlighted").toBool());
+      const auto palette = QGuiApplication::palette();
+      const auto base = palette.color(QPalette::Window);
+      const auto accent = palette.color(QPalette::Accent);
+      const double weight = strength * accent.alphaF();
+      const auto mix = [weight](int a, int b) { return qRound(a + (b - a) * weight); };
+      const auto fill = color(background(delegate));
+      QCOMPARE(fill.alpha(), 255);
+      QCOMPARE(fill.red(), mix(base.red(), accent.red()));
+      QCOMPARE(fill.green(), mix(base.green(), accent.green()));
+      QCOMPARE(fill.blue(), mix(base.blue(), accent.blue()));
+      const auto contrast = [&](QColor ink) {
         const auto a = luminance(ink);
-        const auto b = luminance(background);
-        QVERIFY((std::max(a, b) + 0.05) / (std::min(a, b) + 0.05) >= 4.5);
+        const auto b = luminance(fill);
+        return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+      };
+      const auto text = palette.color(QPalette::WindowText);
+      const QColor fallback = contrast(Qt::black) > contrast(Qt::white) ? Qt::black : Qt::white;
+      for (const auto* name : {"window-picker-title", "window-picker-subtitle"}) {
+        auto* label = findItem(delegate, name);
+        QCOMPARE(label->opacity(), 1.0);
+        QCOMPARE(color(label), contrast(text) >= 4.5 ? text : fallback);
+        QVERIFY(contrast(color(label)) >= 4.5);
       }
     };
-    checkContrast();
-    const auto point = delegate->mapToScene(delegate->boundingRect().center()).toPoint();
+
+    const auto point = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
     window->setProperty("pickerHoverEnabled", true);
-    QTest::mouseMove(window, point);
-    QTRY_VERIFY(delegate->property("hovered").toBool());
-    checkContrast();
-    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point);
-    QVERIFY(delegate->property("down").toBool());
-    checkContrast();
-    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
+    const auto setColors = [&](QColor base, QColor accent, QColor text) {
+      QPalette palette = original;
+      palette.setColor(QPalette::Window, base);
+      palette.setColor(QPalette::Accent, accent);
+      palette.setColor(QPalette::WindowText, text);
+      palette.setColor(QPalette::PlaceholderText, QColor(0x798593));
+      QGuiApplication::setPalette(palette);
+      auto* roles = first->property("palette").value<QObject*>();
+      QVERIFY(roles);
+      QTRY_COMPARE(roles->property("windowText").value<QColor>(), text);
+      QTRY_COMPARE(roles->property("window").value<QColor>(), base);
+      QTRY_COMPARE(roles->property("accent").value<QColor>(), accent);
+    };
+    setColors(QColor(0x101820), QColor(0x1e58c4), QColor(0x081018));
+    QVERIFY(!ring(first)->isVisible());
+    QCOMPARE(color(background(first)).rgb(), qRgb(0x12, 0x21, 0x37));
+    checkSelected(first, 0.14);
+    checkNormal(second);
+    QTest::keyClick(window, Qt::Key_Down);
+    QCOMPARE(workflow.selectedWindow, QString("two"));
+    QVERIFY(!ring(first)->isVisible() && ring(second)->isVisible());
+    checkNormal(first);
+    checkSelected(second, 0.14);
+
+    QTest::mouseMove(window, point(second));
+    QTRY_VERIFY(second->property("hovered").toBool());
+    checkSelected(second, 0.20);
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point(second));
+    QVERIFY(second->property("down").toBool());
+    checkSelected(second, 0.24);
+    setColors(QColor(0xfafafa), QColor(0x2153c9), QColor(0x283344));
+    checkSelected(second, 0.24);
+    checkNormal(first);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, point(second));
+    QVERIFY(!ring(second)->isVisible());
+    checkSelected(second, 0.20);
+    QTest::mouseMove(window, QPoint(1, 1));
+    QTRY_VERIFY(!second->property("hovered").toBool());
+    checkSelected(second, 0.14);
+
+    setColors(QColor(0xf2f2f2), QColor(0xffcc22), QColor(0xfdfdfd));
+    checkSelected(second, 0.14);
+    setColors(QColor(24, 32, 42, 120), QColor(64, 160, 255, 128), QColor(0xe1ebff));
+    checkSelected(second, 0.14);
+    QTest::mouseMove(window, point(second));
+    QTRY_VERIFY(second->property("hovered").toBool());
+    checkSelected(second, 0.20);
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, point(second));
+    checkSelected(second, 0.24);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, point(second));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point(first));
+    QCOMPARE(workflow.selectedWindow, QString("one"));
+    QVERIFY(!ring(first)->isVisible() && !ring(second)->isVisible());
+    checkNormal(second);
+    checkSelected(first, 0.20);
   }
 
   void pickerKeyboard_data() {

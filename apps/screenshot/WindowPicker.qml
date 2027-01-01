@@ -194,58 +194,51 @@ ApplicationWindow {
                 ToolTip.delay: 500
                 ToolTip.text: displayTitle
 
-                // Holonight ItemDelegate owns the live palette, state fills and focus ring.
-                // Other styles need a solid selection and a separate list cursor.
-                function configureStyle(control: var): void {
-                    if (control.keyboardCursor !== undefined && control.controlColors) {
-                        control.keyboardCursor = Qt.binding(() => windowDelegate.keyboardTarget);
-                        styleColors = Qt.binding(() => control.controlColors.colors);
-                    } else {
-                        const surface = fallbackBackground.createObject(control);
-                        background = surface;
-                        selectedInk = Qt.binding(() => surface.ink);
-                    }
+                function linear(c: real): real {
+                    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
                 }
 
-                property var styleColors: null
-                Component.onCompleted: configureStyle(windowDelegate)
-                property color selectedInk: styleColors?.onPrimary ?? palette.highlightedText
-                readonly property color normalInk: styleColors?.textPrimary ?? palette.windowText
+                function luminance(c: color): real {
+                    return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
+                }
 
-                Component {
-                    id: fallbackBackground
+                readonly property color selectedInk: {
+                    const surface = luminance(fill.color);
+                    const text = luminance(palette.windowText);
+                    const contrast = (Math.max(surface, text) + 0.05) / (Math.min(surface, text) + 0.05);
+                    if (palette.windowText.a === 1 && contrast >= 4.5)
+                        return palette.windowText;
+                    return surface > 0.179 ? "black" : "white";
+                }
+
+                background: Rectangle {
+                    id: fill
+                    radius: 8
+                    color: {
+                        const roles = windowDelegate.palette;
+                        if (!windowDelegate.highlighted)
+                            return windowDelegate.down ? roles.mid : windowDelegate.hovered ? roles.midlight : "transparent";
+
+                        const strength = windowDelegate.down ? 0.24 : windowDelegate.hovered ? 0.20 : 0.14;
+                        const accent = Qt.alpha(roles.accent, roles.accent.a * strength);
+                        return Qt.tint(Qt.alpha(roles.window, 1), accent);
+                    }
 
                     Rectangle {
-                        id: fill
-                        radius: 8
-                        color: windowDelegate.highlighted ? (windowDelegate.down ? Qt.darker(windowDelegate.palette.accent, 1.15)
-                            : windowDelegate.hovered ? Qt.lighter(windowDelegate.palette.accent, 1.08) : windowDelegate.palette.accent)
-                            : windowDelegate.down ? windowDelegate.palette.mid
-                            : windowDelegate.hovered ? windowDelegate.palette.midlight : "transparent"
-
-                        // Qt has no on-accent role. Choose a contrasting foreground for each state.
-                        function linear(c: real): real {
-                            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-                        }
-                        readonly property real luminance: 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
-                        readonly property color ink: luminance > 0.179 ? "black" : "white"
+                        anchors.fill: parent
+                        radius: fill.radius
+                        visible: windowDelegate.keyboardTarget
+                        color: "transparent"
+                        border.width: 2
+                        border.color: windowDelegate.palette.highlight
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: fill.radius
-                            visible: windowDelegate.keyboardTarget
+                            anchors.margins: parent.border.width
+                            visible: windowDelegate.highlighted
+                            radius: parent.radius - anchors.margins
                             color: "transparent"
-                            border.width: 2
-                            border.color: windowDelegate.palette.highlight
-
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: parent.border.width
-                                visible: windowDelegate.highlighted
-                                radius: parent.radius - anchors.margins
-                                color: "transparent"
-                                border.color: fill.ink
-                            }
+                            border.color: windowDelegate.selectedInk
                         }
                     }
                 }
@@ -271,7 +264,7 @@ ApplicationWindow {
 
                             Layout.fillWidth: true
                             objectName: "window-picker-title"
-                            color: windowDelegate.highlighted ? windowDelegate.selectedInk : windowDelegate.normalInk
+                            color: windowDelegate.highlighted ? windowDelegate.selectedInk : windowDelegate.palette.windowText
                             text: windowDelegate.displayTitle
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
@@ -290,7 +283,7 @@ ApplicationWindow {
                             font.pointSize: windowDelegate.font.pointSize * 0.9
                             objectName: "window-picker-subtitle"
                             color: windowDelegate.highlighted ? windowDelegate.selectedInk
-                                : windowDelegate.styleColors?.textSecondary ?? windowDelegate.palette.placeholderText
+                                : windowDelegate.palette.placeholderText
                             Accessible.ignored: true
                         }
                     }
